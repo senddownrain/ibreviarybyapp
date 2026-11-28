@@ -129,6 +129,59 @@ void main() {
   );
 
   test(
+    'CAL-01: revision published over the bundle offers St Juan Diego on 9 December in all dioceses',
+    () async {
+      final celebrations = store.collection('liturgicalCelebrations');
+      final metas = store.collection('liturgicalCalendarMeta');
+      final saint = {
+        ...Map<String, dynamic>.from(celebrations.get('sv-juan-diego') as Map),
+        'enabled': true,
+        'title': 'Св. Хуана Дыега Куаўтлатаацына',
+      };
+      final meta = {
+        ...Map<String, dynamic>.from(metas.get('current') as Map),
+        'revision': store.calendarRevision + 1,
+      };
+      final version = DateTime(2040).millisecondsSinceEpoch;
+      await store.commit({
+        'liturgicalCelebrations': celebrations.planUpdate(
+          {'sv-juan-diego': saint},
+          {'sv-juan-diego': documentHash(saint)},
+          version,
+        ),
+        'liturgicalCalendarMeta': metas.planUpdate(
+          {'current': meta},
+          {'current': documentHash(meta)},
+          version,
+        ),
+      }, version);
+
+      void verify() {
+        for (final diocese in ['minsk-mohilev', 'vitebsk', 'pinsk', 'grodno']) {
+          final day = OrdoRuntime.engine.resolve('2026-12-09', diocese: diocese);
+          expect(day.primary.id, startsWith('temporal:advent-'), reason: diocese);
+          expect(
+            day.option('sv-juan-diego')?.title,
+            'Св. Хуана Дыега Куаўтлатаацына',
+            reason: diocese,
+          );
+        }
+        final service = LiturgicalContentService();
+        final choice = resolveHoursLiturgicalSelection(
+          service.contentForDate(DateTime(2026, 12, 9)).options,
+          selectedDayId: '09-12-sv-juan-diego',
+        );
+        expect(choice.selected!.optionId, 'sv-juan-diego');
+      }
+
+      verify();
+      await Hive.close();
+      await open();
+      verify();
+    },
+  );
+
+  test(
     'removed saved option falls back to current primary; switching dioceses never reuses the other Office',
     () {
       final service = LiturgicalContentService();
