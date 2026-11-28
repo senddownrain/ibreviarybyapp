@@ -73,7 +73,6 @@ class _NovenaDayScreenState extends ConsumerState<NovenaDayScreen> {
     // not shown from the cache.
     final prayers = ref.watch(novenaPublicPrayersProvider);
     final day = _day.clamp(1, days.length);
-    final compact = state.compact;
     final cs = Theme.of(context).colorScheme;
     final pompeii = session.novenaId == kPompeiiNovenaId;
 
@@ -122,22 +121,6 @@ class _NovenaDayScreenState extends ConsumerState<NovenaDayScreen> {
                     const PompeiiOrderLink(prayerId: kPompeiiNovenaId),
                   ],
                 ),
-              const SizedBox(height: 10),
-              SegmentedButton<bool>(
-                key: const Key('novena-reading-mode'),
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Поўны')),
-                  ButtonSegment(value: true, label: Text('Кампактны')),
-                ],
-                selected: {compact},
-                onSelectionChanged: (value) => runNovenaChange(
-                  context,
-                  () => ref
-                      .read(novenaProvider.notifier)
-                      .setCompact(value.single),
-                ),
-              ),
             ],
           ),
         ),
@@ -147,7 +130,7 @@ class _NovenaDayScreenState extends ConsumerState<NovenaDayScreen> {
                 child: Center(child: CircularProgressIndicator()),
               )
             : _DayContent(
-                key: ValueKey('novena-content-$day-$compact'),
+                key: ValueKey('novena-content-$day'),
                 session: session,
                 day: day,
                 today: today,
@@ -156,7 +139,7 @@ class _NovenaDayScreenState extends ConsumerState<NovenaDayScreen> {
                     prayers.containsKey(session.novenaId) &&
                     (block.prayerId == null ||
                         prayers.containsKey(block.prayerId)),
-                compact: compact,
+                compact: true,
                 textStyle: textStyle,
               ),
       ),

@@ -293,7 +293,8 @@ void main() {
     await pump(tester, location: '/prayers');
     expect(find.byKey(card), findsOneWidget);
     await pump(tester, location: novenasLocation);
-    await tap(tester, find.byKey(const Key('novena-suggestions-switch')));
+    expect(find.byKey(const Key('novena-suggestions-switch')), findsNothing);
+    await NovenaStore(box).setSuggestions(false);
     await pump(tester, location: '/prayers');
     expect(find.byKey(card), findsNothing);
   });
@@ -326,9 +327,11 @@ void main() {
     expect(find.text('Дзень 1 з 9'), findsOneWidget);
   });
 
-  testWidgets('compact mode folds prayers and keeps them in order', (
+  testWidgets('prayers are folded by default and can be opened and closed', (
     tester,
   ) async {
+    // An old full-mode preference must not change the new reader behavior.
+    await box.write('p:compact', 'off');
     await pump(tester);
     await tap(tester, find.byKey(start, skipOffstage: false));
     await tap(tester, find.byKey(pray, skipOffstage: false));
@@ -339,13 +342,13 @@ void main() {
                 as List)
             .last['prayerId']]!;
     final title = linked['title'] as String;
-    await tap(tester, find.text('Кампактны'));
+    expect(find.byKey(const Key('novena-reading-mode')), findsNothing);
     expect(find.widgetWithText(ListTile, title), findsOneWidget);
     expect(find.byIcon(Icons.add_rounded), findsOneWidget);
     await tap(tester, find.widgetWithText(ListTile, title));
     expect(find.byIcon(Icons.remove_rounded), findsOneWidget);
-    await tap(tester, find.text('Поўны', skipOffstage: false));
-    expect(find.widgetWithText(ListTile, title), findsNothing);
+    await tap(tester, find.widgetWithText(ListTile, title));
+    expect(find.byIcon(Icons.add_rounded), findsOneWidget);
   });
 
   testWidgets('a withdrawn prayer is not shown from the snapshot', (

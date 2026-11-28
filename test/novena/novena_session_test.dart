@@ -141,7 +141,6 @@ void main() {
     await store.setDay(started.sessionId, 1, true, '2027-03-10');
     await store.dismiss(['a'], '2027-03-10');
     await store.setSuggestions(false);
-    await store.setCompact(true);
     await Hive.close();
 
     // Another process, no content and no network at all.
@@ -156,7 +155,6 @@ void main() {
     expect(session.startDate, '2027-03-10');
     expect(session.completedDays, {1});
     expect(state.suggestionsEnabled, isFalse);
-    expect(state.compact, isTrue);
     expect(state.isDismissed('a', '2027-03-10'), isTrue);
     expect(state.isDismissed('a', '2027-03-11'), isFalse);
     final expected = _definition(_joseph).resolveAll(prayers)!;

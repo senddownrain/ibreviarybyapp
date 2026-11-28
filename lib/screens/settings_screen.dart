@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import 'package:mybrev_flutter/novena/novena_providers.dart';
+import 'package:mybrev_flutter/novena/ui/novena_actions.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/theme/app_theme_preference.dart';
 import 'package:mybrev_flutter/theme/glass.dart';
@@ -225,6 +227,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const LiturgicalCalendarSettingsSection(
                     key: Key('settings-calendar'),
                   ),
+                  const _NovenaSuggestionsTile(
+                    key: Key('settings-novena-suggestions'),
+                  ),
                   const _SectionDivider(),
                   KeyedSubtree(
                     key: const Key('settings-data'),
@@ -269,6 +274,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Local calendar suggestions; does not affect active novenas or progress.
+class _NovenaSuggestionsTile extends ConsumerWidget {
+  const _NovenaSuggestionsTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final enabled = ref.watch(
+      novenaProvider.select((state) => state.suggestionsEnabled),
+    );
+    final available = ref.watch(novenaBoxProvider) != null;
+    return SwitchListTile.adaptive(
+      key: const Key('novena-suggestions-switch'),
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Прапаноўваць навэнны'),
+      subtitle: Text(
+        'У дзень рэкамендаванага пачатку.',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      value: enabled,
+      onChanged: available
+          ? (value) => runNovenaChange(
+              context,
+              () => ref.read(novenaProvider.notifier).setSuggestions(value),
+            )
+          : null,
     );
   }
 }
