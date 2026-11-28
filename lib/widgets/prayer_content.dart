@@ -11,7 +11,7 @@ import 'package:mybrev_flutter/widgets/hyphenated_prose.dart';
 
 /// One document surface for ordinary prayer reading and local editor preview.
 /// Access checks belong to the containing screen, before constructing this.
-class PrayerContent extends ConsumerWidget {
+class PrayerContent extends StatelessWidget {
   const PrayerContent({
     super.key,
     required this.prayer,
@@ -27,26 +27,18 @@ class PrayerContent extends ConsumerWidget {
   final bool wrapInSelectionArea;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final alignment = ref.watch(
-      settingsProvider.select((s) => s.textAlignment),
-    );
-    final html = prayer.isMarkdown
-        ? prayerMarkdownToHtml(prayer.displayText)
-        : prayerMarkdownToHtml(prayerLegacyHtmlToMarkdown(prayer.displayText));
-    // Running-text paragraphs get Belarusian hyphenation (B2/D, adaptive);
-    // headings, lists, quotes, rubrics and verse stay with the stock renderer.
-    final body = HyphenatedHtml(
-      data: html,
-      style: prayerDocumentStyles(context, textStyle, textAlignment: alignment),
-      selected: alignment,
-      onLinkTap: onLinkTap,
-    );
+  Widget build(BuildContext context) {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        body,
+        PrayerDocumentBody(
+          markdown: prayer.isMarkdown
+              ? prayer.displayText
+              : prayerLegacyHtmlToMarkdown(prayer.displayText),
+          textStyle: textStyle,
+          onLinkTap: onLinkTap,
+        ),
         PrayerSourceNote(source: prayer.source, textStyle: textStyle),
         PrayerPagesNote(
           pages: prayer.pages,
@@ -56,6 +48,34 @@ class PrayerContent extends ConsumerWidget {
       ],
     );
     return wrapInSelectionArea ? SelectionArea(child: content) : content;
+  }
+}
+
+/// Shared safe Markdown renderer for prayerbook documents.
+class PrayerDocumentBody extends ConsumerWidget {
+  const PrayerDocumentBody({
+    super.key,
+    required this.markdown,
+    required this.textStyle,
+    this.onLinkTap,
+  });
+
+  final String markdown;
+  final TextStyle textStyle;
+  final OnTap? onLinkTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final alignment = ref.watch(
+      settingsProvider.select((s) => s.textAlignment),
+    );
+    // Running-text paragraphs inherit the reader's adaptive alignment.
+    return HyphenatedHtml(
+      data: prayerMarkdownToHtml(markdown),
+      style: prayerDocumentStyles(context, textStyle, textAlignment: alignment),
+      selected: alignment,
+      onLinkTap: onLinkTap,
+    );
   }
 }
 

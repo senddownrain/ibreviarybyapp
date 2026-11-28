@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import 'package:mybrev_flutter/novena/ui/novena_suggestion_card.dart';
 import 'package:mybrev_flutter/models/prayer.dart';
 import 'package:mybrev_flutter/providers/admin_songbook_access_provider.dart';
 import 'package:mybrev_flutter/constants/prayer_category_icons.dart';
@@ -21,6 +22,7 @@ import 'package:mybrev_flutter/theme/glass.dart';
 import 'package:mybrev_flutter/theme/reader.dart';
 import 'package:mybrev_flutter/utils/system_insets.dart';
 import 'package:mybrev_flutter/widgets/floating_top_actions.dart';
+import 'package:mybrev_flutter/widgets/prayer_category_comment.dart';
 import 'package:mybrev_flutter/widgets/prayerbook_section_tiles.dart';
 import 'package:mybrev_flutter/widgets/loading/app_load_states.dart';
 import 'package:mybrev_flutter/widgets/protected_catalog_control.dart';
@@ -70,6 +72,7 @@ class PrayersScreen extends ConsumerWidget {
                   style: ReaderTheme.of(context).displayTitle(36),
                 ),
                 const ProtectedCatalogControl(),
+                const NovenaSuggestionSlot(),
                 const SizedBox(height: 22),
                 const _SectionTitle(title: 'Абраныя'),
                 if (favorites.isEmpty)
@@ -322,10 +325,11 @@ class _PrayerCategoryScreenState extends ConsumerState<PrayerCategoryScreen> {
       buildPrayerCategoryTree(ref.watch(prayerMenuCategoriesProvider)),
       widget.categoryId,
     );
-    final category = node?.category;
-    if (category == null) {
+    if (node == null) {
       return const _MissingPrayerbookPage(title: 'Катэгорыя не знойдзена');
     }
+    final category = node.category;
+    final comment = category.comment;
     final settings = ref.watch(settingsProvider);
     final prayers = prayersForCategory(
       ref.watch(prayerCatalogProvider),
@@ -334,12 +338,21 @@ class _PrayerCategoryScreenState extends ConsumerState<PrayerCategoryScreen> {
     );
     return _PrayerListPage(
       title: category.readerName,
-      subtitle: 'Малітвы гэтай катэгорыі',
+      subtitle: null,
       scrollController: _scrollController,
       scrollKey: PageStorageKey('prayer-category-${category.id}-scroll'),
       prayers: prayers,
-      categories: [for (final child in node!.children) child.category],
+      categories: [for (final child in node.children) child.category],
       emptyTitle: 'У гэтай катэгорыі няма малітваў',
+      commentSection: comment == null
+          ? null
+          : PrayerCategoryCommentButton(
+              category: category,
+              accessGeneration: category.isProtected
+                  ? ref.watch(priestAccessProvider.select((a) => a.generation))
+                  : null,
+              onOpenPrayer: (location) => context.push(location),
+            ),
     );
   }
 }
@@ -581,16 +594,18 @@ class _PrayerListPage extends StatelessWidget {
     required this.scrollKey,
     this.searchDock,
     this.categories = const [],
+    this.commentSection,
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final List<Prayer> prayers;
   final String emptyTitle;
   final ScrollController scrollController;
   final PageStorageKey<String> scrollKey;
   final Widget? searchDock;
   final List<PrayerMenuCategory> categories;
+  final Widget? commentSection;
 
   @override
   Widget build(BuildContext context) {
@@ -618,22 +633,29 @@ class _PrayerListPage extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(subtitle, style: TextStyle(color: cs.onSurfaceVariant)),
+                if (subtitle case final subtitle?) ...[
+                  const SizedBox(height: 6),
+                  Text(subtitle, style: TextStyle(color: cs.onSurfaceVariant)),
+                ],
+                if (commentSection case final comment?) ...[
+                  const SizedBox(height: 8),
+                  comment,
+                ],
                 const ProtectedCatalogControl(),
                 const SizedBox(height: 18),
                 for (final category in categories)
                   _CategoryRow(category: category),
                 if (categories.isNotEmpty && prayers.isNotEmpty)
                   const SizedBox(height: 18),
-                if (prayers.isEmpty && categories.isEmpty)
+                if (prayers.isEmpty &&
+                    categories.isEmpty &&
+                    commentSection == null)
                   Padding(
                     key: const Key('prayer-list-empty'),
                     padding: const EdgeInsets.symmetric(vertical: 42),
                     child: Text(emptyTitle, textAlign: TextAlign.center),
-                  )
-                else
-                  for (final prayer in prayers) PrayerListRow(prayer: prayer),
+                  ),
+                for (final prayer in prayers) PrayerListRow(prayer: prayer),
               ],
             ),
           ),
