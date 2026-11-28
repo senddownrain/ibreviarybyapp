@@ -96,4 +96,42 @@ void main() {
     expect(root.querySelectorAll('.psalm-antiphon-flexa'), hasLength(1));
     expect(addOpeningAntiphonFlexa(changed), changed);
   });
+
+  // ADV-01/07/08: opening verses of Psalms 18, 81 and 147 (doc5 l.1122, 4148, 4535).
+  for (final (name, antiphon, source, expected) in [
+    (
+      'ADV-01 02.12',
+      '1 ант. Буду любіць Цябе, Пане, моц мая.',
+      '<p>Буду любіць Цябе, Пане, моц мая. †<br />† Пан – мая скала i мая цвярдыня, *<br />Ён мой Збаўца.</p>',
+      '† Пан – мая скала',
+    ),
+    (
+      'ADV-07 10.12',
+      '3 ант. Радасна спявайце Богу, нашай моцы.',
+      '<p>Радасна спявайце Богу, нашай моцы, *<br />† усклікайце Богу Якуба.</p>',
+      '† усклікайце Богу Якуба.',
+    ),
+    (
+      'ADV-08 11.12',
+      '3 ант. Хвалі, Ерузалем, Пана.',
+      '<p>Хвалі, Ерузалем, Пана, *<br />† праслаўляй, Сіён, твайго Бога.</p>',
+      '† праслаўляй, Сіён, твайго Бога.',
+    ),
+  ]) {
+    test('$name: one † opens the continuation', () {
+      final prepared = formatPsalmHtml(
+        '$source<p>Другі верш † пасярэдзіне, *<br />канец.</p>',
+      );
+      final root = parseFragment(omitEchoedPsalmOpening(prepared, antiphon));
+      final verses = root.querySelectorAll('.psalm-strophe');
+      expect(verses, hasLength(2));
+      final first = verses.first.text.replaceAll('\u00a0', ' ').trim();
+      expect(first.startsWith(expected), isTrue, reason: first);
+      expect('†'.allMatches(first), hasLength(1));
+      expect(verses.last.text, contains('Другі верш † пасярэдзіне'));
+      for (final other in ['', 'Ант. Іншая антыфона.']) {
+        expect(omitEchoedPsalmOpening(prepared, other), prepared);
+      }
+    });
+  }
 }
