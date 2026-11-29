@@ -243,8 +243,8 @@ String omitTrailingPaterNoster(String html) {
 String normalizeGospelAntiphonColor(String html) {
   final root = parseFragment(html);
   final rubric = RegExp(r'^(?:[*/†]+|(?:[1-9]\s*)?ант\.(?:\s+да\s+песні\s+(?:Захарыі|Марыі|Сімяона))?:?)$', caseSensitive: false);
-  final red = RegExp(r'^(?:red|#f00(?:000)?)$', caseSensitive: false);
-  final color = RegExp(r'(?:^|;)\s*color\s*:\s*(?:red|#f00(?:000)?|rgb\(\s*255\s*,\s*0\s*,\s*0\s*\))\s*(?:!important)?(?=;|$)', caseSensitive: false);
+  final red = RegExp(r'^(?:red|(?:#f00|#ff0000))$', caseSensitive: false);
+  final color = RegExp(r'(?:^|;)\s*color\s*:\s*(?:red|(?:#f00|#ff0000)|rgb\(\s*255\s*,\s*0\s*,\s*0\s*\))\s*(?:!important)?(?=;|$)', caseSensitive: false);
   for (final node in root.querySelectorAll('p, div, span, font')) {
     final text = node.text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (text.isEmpty || rubric.hasMatch(text)) continue;
