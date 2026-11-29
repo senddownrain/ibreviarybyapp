@@ -10,7 +10,7 @@ import 'package:mybrev_flutter/novena/ui/novena_routes.dart';
 import 'package:mybrev_flutter/novena/ui/novena_session_card.dart';
 
 /// «Мае навэнны»: the active sessions (the choice when there are several),
-/// the finished ones, and the switch of the start suggestions.
+/// and the finished ones.
 class NovenaListScreen extends ConsumerWidget {
   const NovenaListScreen({super.key});
 
@@ -86,21 +86,6 @@ class NovenaListScreen extends ConsumerWidget {
                 onPressed: () => _chooseNovena(context),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('Распачаць новую навэнну'),
-              ),
-            ),
-            const Divider(height: 32),
-            SwitchListTile(
-              key: const Key('novena-suggestions-switch'),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              title: const Text('Прапаноўваць навэнны'),
-              subtitle: const Text(
-                'Картка ў дзень рэкамендаванага пачатку. Бягучыя навэнны '
-                'і індыкатар застаюцца.',
-              ),
-              value: state.suggestionsEnabled,
-              onChanged: (value) => runNovenaChange(
-                context,
-                () => ref.read(novenaProvider.notifier).setSuggestions(value),
               ),
             ),
           ],

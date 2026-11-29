@@ -67,8 +67,6 @@ class NovenaController extends Notifier<NovenaState> {
 
   Future<void> dismiss(Iterable<String> novenaIds) =>
       _apply(_store.dismiss(novenaIds, ref.read(novenaTodayProvider)));
-
-  Future<void> setCompact(bool compact) => _apply(_store.setCompact(compact));
 }
 
 final novenaProvider = NotifierProvider<NovenaController, NovenaState>(
