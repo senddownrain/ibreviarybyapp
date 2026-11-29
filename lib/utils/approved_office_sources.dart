@@ -41,9 +41,33 @@ LiturgicalDay? resolveAdventDateAgainstPeriod(
     'officeOfReadingsR1',
     'officeOfReadingsR2',
   ];
+  // III Sunday on 17 December: these are the texts of 17 December; I Vespers
+  // (vesper1*) stays the Sunday's.
+  final thirdSundayOn17 =
+      dow == 1 && !fourthSunday && dateDay?.id == 'advent-17-12';
+  const thirdSundayDatedFields = [
+    'officeOfReadingsHymn',
+    ...datedReadingFields,
+    'laudesHymn',
+    'laudesInter',
+    'vesperHymn',
+    'vesperInter',
+    'sext1Hymn',
+    'sext2Hymn',
+    'sext3Hymn',
+  ];
   for (final field
       in (approvedOfficeSources['fields'] as List).cast<String>()) {
     if (fourthSunday && datedReadingFields.contains(field)) {
+      final dated = dateDay?.field(field);
+      if (dated != null &&
+          dated.trim().isNotEmpty &&
+          !isFromDayReference(dated)) {
+        data[field] = dated;
+        continue;
+      }
+    }
+    if (thirdSundayOn17 && thirdSundayDatedFields.contains(field)) {
       final dated = dateDay?.field(field);
       if (dated != null &&
           dated.trim().isNotEmpty &&

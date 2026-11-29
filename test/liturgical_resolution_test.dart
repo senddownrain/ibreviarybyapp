@@ -4,6 +4,7 @@ import 'package:mybrev_flutter/utils/approved_office_sources.dart';
 import 'package:mybrev_flutter/utils/liturgical_day_resolution.dart';
 import 'package:mybrev_flutter/utils/liturgical_office.dart';
 import 'package:mybrev_flutter/utils/liturgical_psalter.dart';
+import 'package:mybrev_flutter/utils/triduum_compline.dart';
 
 LiturgicalDay day(Map<String, dynamic> data) => LiturgicalDay.fromMap(data);
 
@@ -174,5 +175,40 @@ void main() {
       ),
       1,
     );
+  });
+
+  test('III Advent Sunday on 17 December takes the dated texts (2028)', () {
+    const fields = [
+      'officeOfReadingsHymn',
+      'officeOfReadingsVers',
+      'officeOfReadingsR1',
+      'officeOfReadingsR2',
+      'laudesHymn',
+      'laudesInter',
+      'vesperHymn',
+      'vesperInter',
+      'sext1Hymn',
+      'sext2Hymn',
+      'sext3Hymn',
+    ];
+    LiturgicalDay filled(String id, String mark) =>
+        day({'id': id, for (final field in fields) field: '$mark:$field'});
+    final sunday = resolveAdventDateAgainstPeriod(
+      filled('advent-17-12', '17'),
+      filled('advent-w3-d1', 'w3'),
+      1,
+    )!;
+    for (final field in fields) {
+      expect(sunday.field(field), '17:$field', reason: field);
+    }
+  });
+
+  test('Compline of 24 December carries the night rubric only that day', () {
+    final plain = day({'id': 'advent-24-12'});
+    expect(
+      complineNotice(plain, DateTime(2026, 12, 24)),
+      contains('Імшы ўначы'),
+    );
+    expect(complineNotice(plain, DateTime(2026, 12, 23)), isEmpty);
   });
 }

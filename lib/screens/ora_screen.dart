@@ -997,7 +997,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
 
   List<_OraItem> _buildCompline(Map<String, dynamic>? comp, LiturgicalDay day) {
     final items = <_OraItem>[];
-    final notice = triduumComplineNotice(day);
+    final notice = complineNotice(day, widget.date);
     if (notice.isNotEmpty) {
       items.add(_OraItem.html('<p><span style="color:red">$notice</span></p>'));
     }
