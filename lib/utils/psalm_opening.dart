@@ -37,6 +37,9 @@ String omitEchoedPsalmOpening(String psalmHtml, String? selectedAntiphonHtml) {
   // original cadence was *). Only this marker is exempt from line breaking.
   marker.innerHtml = '†';
   marker.classes.add('psalm-opening-flexa');
+  // A source may print both crosses: one closing the echoed words and one
+  // opening the continuation. Once the echo is omitted they meet; show one.
+  _dropRepeatedDagger(paragraph, marker);
 
   // Keep the dagger attached to its first word, across inline wrappers.
   dom.Node cursor = marker;
@@ -63,6 +66,25 @@ String omitEchoedPsalmOpening(String psalmHtml, String? selectedAntiphonHtml) {
     paragraph.remove();
   }
   return root.outerHtml;
+}
+
+void _dropRepeatedDagger(dom.Element paragraph, dom.Element marker) {
+  for (final other in paragraph.querySelectorAll('.psalm-marker')) {
+    if (identical(other, marker) || other.text.trim() != '†') continue;
+    if (_textBefore(paragraph, other).trim() != '†') return;
+    final parent = marker.parentNode!;
+    if (identical(other.parentNode, parent)) {
+      // Also drop the source line break between the two crosses.
+      final from = parent.nodes.indexOf(marker) + 1;
+      final to = parent.nodes.indexOf(other);
+      for (final node in parent.nodes.sublist(from, to + 1)) {
+        node.remove();
+      }
+    } else {
+      other.remove();
+    }
+    return;
+  }
 }
 
 String _words(String text) => text

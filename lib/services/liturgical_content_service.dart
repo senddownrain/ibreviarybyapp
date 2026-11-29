@@ -1,4 +1,5 @@
 import 'package:mybrev_flutter/utils/approved_office_sources.dart';
+import 'package:mybrev_flutter/utils/liturgical_cycle.dart';
 import 'package:mybrev_flutter/constants/liturgical.dart';
 import 'package:mybrev_flutter/models/day.dart';
 import 'package:mybrev_flutter/models/year_options.dart';
@@ -441,6 +442,7 @@ class LiturgicalContentService {
                     applyReviewedAdventVespers(seasonalDay),
                     resolvedPeriodDay,
                     dayOfWeek,
+                    sundayCycle: getCycleForDate(date, dayOfWeek: 1),
                   ),
             periodType: seasonalPeriodType,
             periodWeek: week,

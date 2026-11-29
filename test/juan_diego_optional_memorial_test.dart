@@ -4,10 +4,10 @@ import 'support/ordo_fixture.dart';
 
 void main() {
   test(
-    'approved BY PDF excludes Juan Diego from selection and retains its source and canonical alias',
+    '9 December offers the optional memorial of Juan Diego in all four dioceses',
     () {
       final doc = bundledCollection('liturgicalCelebrations')['sv-juan-diego']!;
-      expect(doc['enabled'], isFalse);
+      expect(doc['enabled'], isTrue);
       expect(doc['dateRule'], containsPair('month', 12));
       expect(doc['dateRule'], containsPair('day', 9));
       final retained = bundledCollection('liturgicalProperTexts');
@@ -28,13 +28,20 @@ void main() {
             diocese: diocese,
           );
           expect(
-            [
-              ...day.options,
-              ...day.commemorations,
-              ...day.suppressed,
-            ].map((o) => o.id),
-            isNot(contains('sv-juan-diego')),
+            day.primary.id,
+            isNot('sv-juan-diego'),
+            reason: '$year $diocese',
           );
+          // Not offered on a Sunday, nor on 9 December 2030, which takes the
+          // transferred Immaculate Conception.
+          if (DateTime(year, 12, 9).weekday != DateTime.sunday &&
+              year != 2030) {
+            expect(
+              day.option('sv-juan-diego'),
+              isNotNull,
+              reason: '$year $diocese',
+            );
+          }
         }
       }
     },

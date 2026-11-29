@@ -33,6 +33,12 @@ String triduumComplineNotice(LiturgicalDay day) => triduumWeekday(day) == 7
     ? 'Камплету чытаюць толькі тыя, хто не ўдзельнічае ў Пасхальнай вігіліі.'
     : '';
 
+// 24 December, «Тэксты на розныя перыяды» (Нараджэнне Пана), verbatim.
+String complineNotice(LiturgicalDay day, DateTime date) =>
+    date.month == 12 && date.day == 24
+    ? 'Камплету чытаюць толькі тыя, хто не ўдзельнічае ў Гадзіне чытанняў і ў Імшы ўначы.'
+    : triduumComplineNotice(day);
+
 String goodFridayIntercessionsRubric(LiturgicalDay day) =>
     triduumWeekday(day) == 6
     ? 'У якасці просьбаў будзе пахвальным выкарыстаць агульную малітву, якая пададзена ў Імшале на гэты дзень. Аднак на выбар могуць выкарыстоўвацца ніжэйпададзеныя просьбы або малітва ў маўчанні ў прапанаваных тут інтэнцыях.'
