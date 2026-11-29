@@ -2212,9 +2212,11 @@ class _HtmlOrText extends ConsumerWidget {
         alternativeKind == 'psalm-antiphon' ||
         alternativeKind == 'gospel-antiphon';
     final semanticBody = isAntiphon
-        ? normalizeAntiphonBody(alternativeKind == 'gospel-antiphon'
-              ? normalizeGospelAntiphonColor(officeHtml)
-              : officeHtml)
+        ? normalizeAntiphonBody(
+            alternativeKind == 'gospel-antiphon'
+                ? normalizeGospelAntiphonColor(officeHtml)
+                : officeHtml,
+          )
         : const {'hymn', 'prayer', 'intercession'}.contains(alternativeKind)
         ? normalizeSemanticBody(officeHtml)
         : officeHtml;
@@ -2315,7 +2317,12 @@ class _HtmlOrText extends ConsumerWidget {
         for (final (index, part) in parts.indexed)
           if (part.title != null && part.reference == null)
             Padding(
-              padding: EdgeInsets.only(top: index > 0 && part.title!.toUpperCase().contains('РЭСПАНСОРЫЙ') ? 22 : 0),
+              padding: EdgeInsets.only(
+                top: index > 0 &&
+                        part.title!.toUpperCase().contains('РЭСПАНСОРЫЙ')
+                    ? 22
+                    : 0,
+              ),
               child: LiturgicalSectionHeading(
                 title: part.title!,
                 bodySize: styles['body']?.fontSize?.value ?? 16,
