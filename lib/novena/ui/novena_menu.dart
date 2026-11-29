@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mybrev_flutter/novena/novena_providers.dart';
+import 'package:mybrev_flutter/novena/ui/novena_colors.dart';
 
 /// What the shared overflow menu needs to know. Menus built without a
 /// provider scope (isolated hosts) have no novenas.
@@ -44,7 +45,7 @@ class NovenaMenuBadge extends StatelessWidget {
               if (state.active.isEmpty) return const SizedBox.shrink();
               final count = state.needingAction(ref.watch(novenaTodayProvider));
               if (count == 0) return const SizedBox.shrink();
-              final cs = Theme.of(context).colorScheme;
+              final colors = NovenaColors(Theme.of(context).colorScheme);
               return IgnorePointer(
                 child: Semantics(
                   label: 'Навэнны на сёння: $count',
@@ -58,14 +59,14 @@ class NovenaMenuBadge extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: cs.tertiary,
+                      color: colors.badge,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       '$count',
                       textScaler: TextScaler.noScaling,
                       style: TextStyle(
-                        color: cs.onTertiary,
+                        color: colors.badgeInk,
                         fontSize: 11,
                         height: 1.2,
                         fontWeight: FontWeight.w700,

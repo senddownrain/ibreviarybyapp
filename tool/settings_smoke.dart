@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive/hive.dart';
 import 'package:mybrev_flutter/main.dart' show buildAppTheme;
+import 'package:mybrev_flutter/novena/novena_store.dart';
 import 'package:mybrev_flutter/providers/connectivity_provider.dart';
 import 'package:mybrev_flutter/providers/content_updates_provider.dart';
 import 'package:mybrev_flutter/providers/priest_access_provider.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
   await Hive.openBox('settings');
+  await NovenaStore.open();
   final router = GoRouter(
     initialLocation: '/settings',
     routes: [

@@ -6,6 +6,7 @@ import 'package:mybrev_flutter/novena/novena_strings.dart';
 import 'package:mybrev_flutter/novena/pompeii.dart';
 import 'package:mybrev_flutter/novena/ui/novena_actions.dart';
 import 'package:mybrev_flutter/novena/ui/novena_day_strip.dart';
+import 'package:mybrev_flutter/novena/ui/novena_colors.dart';
 
 /// Quiet surface shared by the tracker, the list and the suggestion.
 class NovenaCard extends StatelessWidget {
@@ -113,6 +114,7 @@ class NovenaSessionCard extends ConsumerWidget {
             LinearProgressIndicator(
               key: const Key('novena-bar'),
               value: session.completedCount / session.durationDays,
+              color: NovenaColors(theme.colorScheme).completed,
               semanticsLabel: novenaDoneOf(
                 session.completedCount,
                 session.durationDays,

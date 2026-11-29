@@ -36,3 +36,6 @@ jobs:
           test/welcome_screen_test.dart
           test/content_offline_test.dart
           test/prayer_formatting_widget_test.dart
+          test/novena/novena_widget_test.dart
+          test/novena/novena_pompeii_test.dart
+          test/novena/novena_session_test.dart

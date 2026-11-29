@@ -3,7 +3,7 @@
 /// ```text
 /// s:<sessionId>  session record (small; rewritten on every mark)
 /// t:<sessionId>  text snapshot of all days (written once at start)
-/// p:...          preferences (suggestions, dismissals, reading mode)
+/// p:...          preferences (suggestions, dismissals)
 /// ```
 ///
 /// Nothing here is synchronized, measured or logged.
@@ -62,7 +62,6 @@ class NovenaState {
     this.suggestionsEnabled = true,
     this.dismissedDate,
     this.dismissed = const {},
-    this.compact = false,
   });
 
   /// Newest first.
@@ -72,9 +71,6 @@ class NovenaState {
   /// «Не цяпер» holds for [dismissedDate] only.
   final String? dismissedDate;
   final Set<String> dismissed;
-
-  /// Reading mode of the day page.
-  final bool compact;
 
   List<NovenaSession> get active => [
     for (final item in sessions)
@@ -116,7 +112,6 @@ class NovenaStore {
   static const _snapshot = 't:';
   static const _suggestions = 'p:suggestions';
   static const _dismissed = 'p:dismissed';
-  static const _compact = 'p:compact';
 
   Map? _decode(String key) {
     final raw = box?.read(key);
@@ -142,7 +137,6 @@ class NovenaStore {
       suggestionsEnabled: store.read(_suggestions) != 'off',
       dismissedDate: dismissed?['date'] as String?,
       dismissed: {...?(dismissed?['ids'] as List?)?.cast<String>()},
-      compact: store.read(_compact) == 'on',
     );
   }
 
@@ -266,9 +260,6 @@ class NovenaStore {
           }),
         );
       });
-
-  Future<void> setCompact(bool compact) =>
-      _serial((box) => box.write(_compact, compact ? 'on' : 'off'));
 
   /// Opens the app's box; the tracker stays hidden when that fails.
   static Future<void> open() => Hive.openBox<String>(kNovenaBoxName);

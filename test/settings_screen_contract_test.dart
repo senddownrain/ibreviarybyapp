@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive/hive.dart';
 import 'package:mybrev_flutter/models/psalmody_preferences.dart';
+import 'package:mybrev_flutter/novena/novena_providers.dart';
+import 'package:mybrev_flutter/novena/novena_store.dart';
 import 'package:mybrev_flutter/providers/connectivity_provider.dart';
 import 'package:mybrev_flutter/providers/content_updates_provider.dart';
 import 'package:mybrev_flutter/providers/priest_access_provider.dart';
@@ -52,6 +54,8 @@ void main() {
   testWidgets('Settings V1 structure, choices, collapse and menu routes', (
     tester,
   ) async {
+    // Widget tests run in a fake clock; real Hive flush is covered separately.
+    final novenaBox = MemoryNovenaBox();
     final gateway = SparkGateway();
     addTearDown(gateway.close);
     final router = GoRouter(
@@ -79,6 +83,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          novenaBoxProvider.overrideWithValue(novenaBox),
           contentUpdatesProvider.overrideWith(_LocalUpdates.new),
           isOfflineProvider.overrideWithValue(false),
           priestAccessProvider.overrideWith(
@@ -101,6 +106,7 @@ void main() {
         const Key('settings-theme'),
         const Key('settings-text'),
         const Key('settings-calendar'),
+        const Key('settings-novena-suggestions'),
         const Key('settings-data'),
         const Key('settings-special-access'),
         const Key('settings-feedback'),
@@ -119,6 +125,7 @@ void main() {
       'Псальмодыя',
       'Каляровае вылучэнне чытанняў',
       'Літургічны каляндар',
+      'Прапаноўваць навэнны',
       'Дадзеныя афлайн',
       'Асаблівы доступ',
       'Зваротная сувязь',
@@ -133,7 +140,7 @@ void main() {
       expect(top, greaterThan(previousY), reason: title);
       previousY = top;
     }
-    expect(sections, hasLength(15));
+    expect(sections, hasLength(16));
     expect(sections.last.key, const Key('settings-version'));
     expect(find.byType(DataSettingsSection), findsOneWidget);
     for (final removed in [
@@ -202,6 +209,22 @@ void main() {
     expect(psalmody, findsNothing);
     expect(keyed('settings-readings-highlight'), findsNothing);
     expect(find.byType(SettingsReaderPreview), findsNothing);
+
+    final suggestions = keyed('novena-suggestions-switch');
+    final novenaStore = NovenaStore(novenaBox);
+    await tester.ensureVisible(suggestions);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(suggestions).value, isTrue);
+    expect(tester.widget<SwitchListTile>(suggestions).onChanged, isNotNull);
+    expect(find.text('У дзень рэкамендаванага пачатку.'), findsOneWidget);
+    await tester.tap(suggestions.hitTestable());
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(suggestions).value, isFalse);
+    expect(novenaStore.read().suggestionsEnabled, isFalse);
+    await tester.tap(suggestions.hitTestable());
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(suggestions).value, isTrue);
+    expect(novenaStore.read().suggestionsEnabled, isTrue);
 
     for (final (label, destination) in [
       ('Зваротная сувязь', '/settings/feedback'),

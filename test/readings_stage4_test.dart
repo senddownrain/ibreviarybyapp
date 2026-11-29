@@ -10,6 +10,10 @@ import 'package:go_router/go_router.dart';
 import 'package:hive/hive.dart';
 
 import 'package:mybrev_flutter/models/parsed_reading.dart';
+import 'package:mybrev_flutter/novena/novena_definition.dart';
+import 'package:mybrev_flutter/novena/novena_providers.dart';
+import 'package:mybrev_flutter/novena/novena_store.dart';
+import 'package:mybrev_flutter/novena/ui/novena_suggestion_card.dart';
 import 'package:mybrev_flutter/providers/liturgical_provider.dart';
 import 'package:mybrev_flutter/providers/liturgical_day_presentation_provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -20,6 +24,8 @@ import 'package:mybrev_flutter/screens/readings_screen.dart';
 import 'package:mybrev_flutter/utils/reading_groups.dart';
 import 'package:mybrev_flutter/utils/readings_selection.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
+
+import 'novena/support.dart';
 
 ParsedReading _reading(
   String id, {
@@ -178,6 +184,66 @@ void main() {
     ).dispatch(tester.element(find.byType(CustomScrollView)));
     await tester.pump();
     expect(controller.value, ReaderChromeMode.compact);
+  });
+
+  testWidgets('readings share the calendar novena dismissal', (tester) async {
+    final box = MemoryNovenaBox();
+    final definition = NovenaDefinition.tryParse({
+      ...readyDefinitions().firstWhere(
+        (item) => item['novenaId'] == 'edc7LXLBYXd8qxqOaqrZ',
+      ),
+      'status': 'published',
+      'trackerEnabled': true,
+    })!;
+    final prayers = bundledPrayers();
+    final container = ProviderContainer(
+      overrides: [
+        _presentationOverride,
+        liturgicalContentReadyProvider.overrideWith((ref) async {}),
+        dayOptionsProvider.overrideWithValue(const []),
+        settingsProvider.overrideWith(_TestSettingsNotifier.new),
+        liturgicalSeasonColorProvider.overrideWithValue(Colors.green),
+        readingsLoaderProvider.overrideWithValue(
+          _loader([_reading('only', title: 'Свята дня')]),
+        ),
+        novenaBoxProvider.overrideWithValue(box),
+        novenaClockProvider.overrideWithValue(() => DateTime(2026, 11, 29)),
+        novenaDefinitionsProvider.overrideWithValue({
+          definition.novenaId: definition,
+        }),
+        novenaPublicPrayersProvider.overrideWithValue(prayers),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    Future<void> show(Widget child) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(home: Scaffold(body: child)),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    const card = Key('novena-suggestion');
+    await show(const ReadingsScreen(dateStr: '2026-11-29'));
+    expect(find.byKey(card), findsOneWidget);
+    expect(find.text(definition.title), findsOneWidget);
+    final dismiss = find.byKey(const Key('novena-suggestion-dismiss'));
+    await tester.ensureVisible(dismiss);
+    await tester.pumpAndSettle();
+    await tester.tap(dismiss);
+    await tester.pumpAndSettle();
+    expect(find.byKey(card), findsNothing);
+    expect(
+      NovenaStore(box).read().isDismissed(definition.novenaId, '2026-11-29'),
+      isTrue,
+    );
+    // The same slot used in Hours and Prayerbook observes the same store.
+    await show(const NovenaSuggestionSlot());
+    expect(find.byKey(card), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('context header keeps its left edge while readings load', (
