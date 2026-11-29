@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:mybrev_flutter/constants/hora_items.dart';
 import 'package:mybrev_flutter/models/day.dart';
+import 'package:mybrev_flutter/ordo/season.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/providers/diocese_provider.dart';
 import 'package:mybrev_flutter/utils/reading_choice.dart';
@@ -194,6 +195,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
   int? _selectedInvitIndex;
   bool _firstVespersCompline = false;
   String? _vespersTitle;
+  bool _isFirstVespers = false;
   late final Future<LiturgicalDay?> _dayFuture;
   late final ScrollController _scrollController;
   ReaderChromeMode _chromeMode = ReaderChromeMode.compact;
@@ -274,6 +276,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
       today: today,
       tomorrow: tomorrow,
     );
+    _isFirstVespers = evening.isFirst;
     _vespersTitle = evening.isFirst
         ? vespersHourTitle('first')
         : evening.isSecond
@@ -1163,7 +1166,15 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     required String caption,
     required String psalm,
   }) {
-    final antController = _alternativeController(controllerScope);
+    final officeDate = _isFirstVespers && controllerScope == 'vespers-ant-mag'
+        ? DateUtils.addDaysToDate(widget.date, 1)
+        : widget.date;
+    final iso = DateFormat('yyyy-MM-dd').format(officeDate);
+    final cycle = computeSeason(iso).readingCycle.sunday;
+    final antController = _alternativeControllers.putIfAbsent(
+      '$controllerScope:$iso:$antiphon',
+      () => ValueNotifier<int>(gospelCycleIndex(antiphon, cycle)),
+    );
     _addMajorBoundary(items);
     items.add(
       _OraItem.psalmBlock(
@@ -2077,7 +2088,7 @@ class _HtmlOrText extends ConsumerWidget {
         choice: choice,
         contentBuilder: (context, selectedHtml) {
           var displayedHtml = alternativeKind == 'intercession'
-              ? formatIntercessions(selectedHtml)
+              ? formatIntercessions(omitTrailingPaterNoster(selectedHtml))
               : selectedHtml;
           if (followingPsalmHtml case final source?) {
             final psalm = source.contains('psalm-strophe')
@@ -2201,7 +2212,9 @@ class _HtmlOrText extends ConsumerWidget {
         alternativeKind == 'psalm-antiphon' ||
         alternativeKind == 'gospel-antiphon';
     final semanticBody = isAntiphon
-        ? normalizeAntiphonBody(officeHtml)
+        ? normalizeAntiphonBody(alternativeKind == 'gospel-antiphon'
+              ? normalizeGospelAntiphonColor(officeHtml)
+              : officeHtml)
         : const {'hymn', 'prayer', 'intercession'}.contains(alternativeKind)
         ? normalizeSemanticBody(officeHtml)
         : officeHtml;
@@ -2299,11 +2312,14 @@ class _HtmlOrText extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final part in parts)
+        for (final (index, part) in parts.indexed)
           if (part.title != null && part.reference == null)
-            LiturgicalSectionHeading(
-              title: part.title!,
-              bodySize: styles['body']?.fontSize?.value ?? 16,
+            Padding(
+              padding: EdgeInsets.only(top: index > 0 && part.title!.toUpperCase().contains('РЭСПАНСОРЫЙ') ? 22 : 0),
+              child: LiturgicalSectionHeading(
+                title: part.title!,
+                bodySize: styles['body']?.fontSize?.value ?? 16,
+              ),
             )
           else if (part.title != null)
             LiturgicalHeadingReferenceRow(
