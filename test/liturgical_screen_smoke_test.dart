@@ -933,7 +933,12 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       _fontSize = 16;
-      for (final hour in ['laudes', 'vespers', 'completorium', 'morning']) {
+      for (final (hour, name) in [
+        ('laudes', 'Захарыі'),
+        ('vespers', 'Марыі'),
+        ('completorium', 'Сімяона'),
+        ('morning', 'Захарыі'),
+      ]) {
         await tester.pumpWidget(
           ProviderScope(
             key: ValueKey('canticle-$hour-$width'),
@@ -947,24 +952,24 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final service = find.byWidgetPredicate(
-          (widget) =>
-              widget is Html &&
-              (widget.data ?? '').contains('ПЕСНЯ З ЕВАНГЕЛЛЯ'),
+        final heading = find.text('ПЕСНЯ ${name.toUpperCase()}');
+        expect(heading, findsOneWidget, reason: hour);
+        expect(
+          tester.widget<Text>(heading).style,
+          ReaderTheme.of(tester.element(heading)).hourSectionHeading(16),
         );
+        expect(tester.getSize(heading).width, closeTo(width - 44, .5));
+
         final caption = find.byWidgetPredicate(
           (widget) =>
-              widget is Html && (widget.data ?? '').contains('Песня Захарыі') ||
-              widget is Html && (widget.data ?? '').contains('Песня Марыі') ||
-              widget is Html && (widget.data ?? '').contains('Песня Сімяона'),
+              widget is Html && (widget.data ?? '').contains('Песня $name ('),
         );
-        expect(service, findsOneWidget, reason: hour);
         expect(caption, findsOneWidget, reason: hour);
-        for (final target in [service, caption]) {
-          final html = tester.widget<Html>(target);
-          expect(html.style['p']?.textAlign, TextAlign.center);
-          expect(tester.getSize(target).width, closeTo(width - 44, .5));
-        }
+        expect(
+          tester.widget<Html>(caption).style['p']?.textAlign,
+          TextAlign.center,
+        );
+        expect(tester.getSize(caption).width, closeTo(width - 44, .5));
         final bodies = tester.widgetList<PsalmChoirHtml>(
           find.byType(PsalmChoirHtml),
         );
@@ -1128,7 +1133,8 @@ void main() {
       // The popup stays visible while the document rebuilds below it.
       await tester.tap(find.byKey(const Key('app-overflow-open')));
       await tester.pumpAndSettle();
-      for (var i = 0; i < 3; i++) {
+      final startStep = readerFontScalePercent(size) ~/ 10;
+      for (var step = startStep; step > 7; step--) {
         await tester.tap(find.byKey(const Key('text-scale-inline-decrease')));
         await tester.pumpAndSettle();
       }
