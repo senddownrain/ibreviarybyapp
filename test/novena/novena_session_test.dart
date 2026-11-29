@@ -140,6 +140,7 @@ void main() {
     final started = await start(store, _joseph, '2027-03-10', version: 3);
     await store.setDay(started.sessionId, 1, true, '2027-03-10');
     await store.dismiss(['a'], '2027-03-10');
+    expect(store.read().suggestionsEnabled, isTrue);
     await store.setSuggestions(false);
     await Hive.close();
 
@@ -170,6 +171,14 @@ void main() {
     // A newer publication does not change the running session.
     await start(store, _joseph, '2027-03-12', version: 4);
     expect(store.read().active.single.contentVersion, 3);
+    await store.setSuggestions(true);
+    await Hive.close();
+    Hive.init(directory.path);
+    await NovenaStore.open();
+    store = NovenaStore(HiveNovenaBox(Hive.box<String>(kNovenaBoxName)));
+    expect(store.read().suggestionsEnabled, isTrue);
+    expect(store.read().active.single.completedDays, {1});
+    expect(store.read().isDismissed('a', '2027-03-10'), isTrue);
   });
 
   test('unreadable records are skipped, no storage shows nothing', () async {

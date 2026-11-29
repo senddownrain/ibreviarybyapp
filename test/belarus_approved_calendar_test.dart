@@ -77,8 +77,13 @@ void main() {
               (c['date'] as Map?)?['type'] == 'fixed' &&
               c['suppressedBy'] == null,
         );
+        // Owner decision 28.11.2026: restored on top of the PDF inventory.
+        expect(fixed.where((c) => c['id'] == 'sv-juan-diego'), hasLength(1));
         expect(
-          fixed.map((c) => c['id']).toSet(),
+          fixed
+              .map((c) => c['id'])
+              .where((id) => id != 'sv-juan-diego')
+              .toSet(),
           expected.entries
               .where(
                 (e) => RegExp(r'^\d\d-\d\d$').hasMatch('${e.value['date']}'),
@@ -131,7 +136,7 @@ void main() {
     () {
       for (final diocese in kDioceses) {
         for (var year = 2025; year <= 2035; year++) {
-          for (final date in ['$year-12-09', '$year-12-12']) {
+          for (final date in ['$year-12-12']) {
             final day = engine.resolve(date, diocese: diocese);
             expect(
               [
@@ -140,7 +145,7 @@ void main() {
                 ...day.commemorations,
                 ...day.suppressed,
               ].map((x) => x.id),
-              isNot(anyElement(isIn(['sv-juan-diego', 'our-lady-guadalupe']))),
+              isNot(contains('our-lady-guadalupe')),
               reason: '$date/$diocese',
             );
           }

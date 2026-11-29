@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive/hive.dart';
 import 'package:mybrev_flutter/models/psalmody_preferences.dart';
+import 'package:mybrev_flutter/novena/novena_providers.dart';
 import 'package:mybrev_flutter/novena/novena_store.dart';
 import 'package:mybrev_flutter/providers/connectivity_provider.dart';
 import 'package:mybrev_flutter/providers/content_updates_provider.dart';
@@ -36,7 +37,6 @@ void main() {
     directory = await Directory.systemTemp.createTemp('settings-contract-');
     Hive.init(directory.path);
     await Hive.openBox('settings');
-    await NovenaStore.open();
     PackageInfo.setMockInitialValues(
       appName: 'Малітоўнік',
       packageName: 'local.test',
@@ -54,6 +54,8 @@ void main() {
   testWidgets('Settings V1 structure, choices, collapse and menu routes', (
     tester,
   ) async {
+    // Widget tests run in a fake clock; real Hive flush is covered separately.
+    final novenaBox = MemoryNovenaBox();
     final gateway = SparkGateway();
     addTearDown(gateway.close);
     final router = GoRouter(
@@ -81,6 +83,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          novenaBoxProvider.overrideWithValue(novenaBox),
           contentUpdatesProvider.overrideWith(_LocalUpdates.new),
           isOfflineProvider.overrideWithValue(false),
           priestAccessProvider.overrideWith(
@@ -208,17 +211,17 @@ void main() {
     expect(find.byType(SettingsReaderPreview), findsNothing);
 
     final suggestions = keyed('novena-suggestions-switch');
-    final novenaStore = NovenaStore(
-      HiveNovenaBox(Hive.box<String>(kNovenaBoxName)),
-    );
+    final novenaStore = NovenaStore(novenaBox);
     await tester.ensureVisible(suggestions);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(suggestions).value, isTrue);
-    await tester.tap(suggestions);
+    expect(tester.widget<SwitchListTile>(suggestions).onChanged, isNotNull);
+    expect(find.text('У дзень рэкамендаванага пачатку.'), findsOneWidget);
+    await tester.tap(suggestions.hitTestable());
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(suggestions).value, isFalse);
     expect(novenaStore.read().suggestionsEnabled, isFalse);
-    await tester.tap(suggestions);
+    await tester.tap(suggestions.hitTestable());
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(suggestions).value, isTrue);
     expect(novenaStore.read().suggestionsEnabled, isTrue);
