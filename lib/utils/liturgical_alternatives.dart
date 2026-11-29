@@ -677,17 +677,10 @@ int gospelCycleIndex(String html, String cycle) {
   String normalize(String value) =>
       aliases[value.toUpperCase()] ?? value.toUpperCase();
   final options = getLiturgicalAlternatives(html, kind: 'gospel-antiphon');
-  final label = RegExp(r'^Год\s+([AАBВCС])(?: · \d+)?
-  final matching = <int>[];
-  for (var i = 0; i < options.length; i++) {
-    final match = label.firstMatch(options[i].title);
-    if (match != null && normalize(match.group(1)!) == normalize(cycle)) {
-      matching.add(i);
-    }
-  }
-  return matching.length == 1 ? matching.single : 0;
-}
-, caseSensitive: false);
+  final label = RegExp(
+    r'^Год\s+([AАBВCС])(?: · \d+)?$',
+    caseSensitive: false,
+  );
   final matching = <int>[];
   for (var i = 0; i < options.length; i++) {
     final match = label.firstMatch(options[i].title);
