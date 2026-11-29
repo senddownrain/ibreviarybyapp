@@ -1,22 +1,28 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mybrev_flutter/utils/liturgical_alternatives.dart';
-
 import 'package:html/parser.dart' show parseFragment;
 import 'package:mybrev_flutter/ordo/season.dart';
+import 'package:mybrev_flutter/utils/liturgical_alternatives.dart';
 import 'package:mybrev_flutter/utils/liturgical_blocks.dart';
 
 void main() {
   test('Gospel antiphon uses the printed year, not source order', () {
-    const html = '<p>Ант. да песні Марыі<br>Год С: Тэкст трэці.'
+    const html =
+        '<p>Ант. да песні Марыі<br>Год С: Тэкст трэці.'
         '<br>Год А: Тэкст першы.<br>Год В: Тэкст другі.</p>';
     expect(gospelCycleIndex(html, 'A'), 1);
     expect(gospelCycleIndex(html, 'B'), 2);
     expect(gospelCycleIndex(html, 'C'), 0);
     expect(gospelCycleIndex('<p>Адзіная антыфона.</p>', 'B'), 0);
     const dates = {
-      '2025-11-30': 'A', '2026-11-28': 'A', '2026-11-29': 'B',
-      '2027-11-28': 'C', '2028-12-03': 'A', '2029-12-02': 'B',
-      '2030-12-01': 'C', '2031-11-30': 'A', '2032-11-28': 'B',
+      '2025-11-30': 'A',
+      '2026-11-28': 'A',
+      '2026-11-29': 'B',
+      '2027-11-28': 'C',
+      '2028-12-03': 'A',
+      '2029-12-02': 'B',
+      '2030-12-01': 'C',
+      '2031-11-30': 'A',
+      '2032-11-28': 'B',
     };
     for (final entry in dates.entries) {
       final cycle = computeSeason(entry.key).readingCycle.sunday;
@@ -38,7 +44,8 @@ void main() {
   });
 
   test('red Gospel antiphon prayer is not a rubric', () {
-    const html = '<p style="color: #ff0000">'
+    const html =
+        '<p style="color: #ff0000">'
         '<span style="color:red">Ант. да песні Захарыі:</span> '
         '<span style="color: #ff0000">Калі б гаспадар дому ведаў.</span> '
         '<span style="color:red">*</span></p>';
