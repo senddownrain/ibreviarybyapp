@@ -211,4 +211,41 @@ void main() {
     );
     expect(complineNotice(plain, DateTime(2026, 12, 23)), isEmpty);
   });
+
+  test(
+    'Sunday IV: Benedictus of the Sunday year; 24 December keeps its Hours',
+    () {
+      final sunday = day({
+        'id': 'advent-w4-d1',
+        'laudesAntBen':
+            '<p>Антыфона<br />Год А: першы<br />Год B: другі<br />Год C: трэці</p>',
+        'sext1R': 'w4 R',
+        'sext1Ps1': 'w4 Ps',
+        'laudesR': 'w4 laudes',
+      });
+      final twentieth = resolveAdventDateAgainstPeriod(
+        day({'id': 'advent-20-12', 'laudesAntBen': 'dated'}),
+        sunday,
+        1,
+        sundayCycle: 'B',
+      )!;
+      expect(twentieth.field('laudesAntBen'), contains('другі'));
+      expect(twentieth.field('laudesAntBen'), isNot(contains('першы')));
+      final eve = resolveAdventDateAgainstPeriod(
+        day({
+          'id': 'advent-24-12',
+          'laudesAntBen': 'eve',
+          'sext1R': 'eve R',
+          'laudesR': 'eve laudes',
+        }),
+        sunday,
+        1,
+        sundayCycle: 'B',
+      )!;
+      expect(eve.field('laudesAntBen'), 'eve');
+      expect(eve.field('laudesR'), 'eve laudes');
+      expect(eve.field('sext1R'), 'eve R');
+      expect(eve.field('sext1Ps1'), 'w4 Ps');
+    },
+  );
 }
