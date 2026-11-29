@@ -212,3 +212,46 @@ String normalizeAntiphonBody(String html) {
   trimTrailing(root);
   return normalizeSemanticBody(root.outerHtml);
 }
+
+/// The Hour adds its own Pater Noster. Only remove a standalone trailing
+/// shorthand, never a petition or the words inside a larger paragraph.
+String omitTrailingPaterNoster(String html) {
+  final root = parseFragment(html);
+  final blocks = root.querySelectorAll('p, div').reversed;
+  for (final node in blocks) {
+    if (node.querySelector('p, div') != null) continue;
+    final text = node.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (text.isEmpty) continue;
+    if (!RegExp(r'^Ойча наш\.?$', caseSensitive: false).hasMatch(text)) break;
+    dom.Node current = node;
+    while (current.parentNode != null) {
+      final parent = current.parentNode!;
+      final index = parent.nodes.indexOf(current);
+      if (parent.nodes.skip(index + 1).any((n) => (n.text ?? '').trim().isNotEmpty)) {
+        return html;
+      }
+      current = parent;
+    }
+    node.remove();
+    return root.outerHtml;
+  }
+  return html;
+}
+
+/// Remove legacy red colouring from the sung Gospel antiphon itself.
+/// Keep isolated labels and cadence symbols in the rubric colour.
+String normalizeGospelAntiphonColor(String html) {
+  final root = parseFragment(html);
+  final rubric = RegExp(r'^(?:[*/†]+|(?:[1-9]\s*)?ант\.(?:\s+да\s+песні\s+(?:Захарыі|Марыі|Сімяона))?:?)$', caseSensitive: false);
+  final red = RegExp(r'^(?:red|#f00(?:000)?)$', caseSensitive: false);
+  final color = RegExp(r'(?:^|;)\s*color\s*:\s*(?:red|#f00(?:000)?|rgb\(\s*255\s*,\s*0\s*,\s*0\s*\))\s*(?:!important)?(?=;|$)', caseSensitive: false);
+  for (final node in root.querySelectorAll('p, div, span, font')) {
+    final text = node.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (text.isEmpty || rubric.hasMatch(text)) continue;
+    if (RegExp(r'^(?:Потым|Пасля|Перад|Паводле)(?:\s|$)', caseSensitive: false).hasMatch(text)) continue;
+    final style = node.attributes['style'];
+    if (style != null) node.attributes['style'] = style.replaceAll(color, '');
+    if (red.hasMatch(node.attributes['color'] ?? '')) node.attributes.remove('color');
+  }
+  return root.outerHtml;
+}
