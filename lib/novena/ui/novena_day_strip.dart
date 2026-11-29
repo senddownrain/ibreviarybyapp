@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mybrev_flutter/novena/novena_session.dart';
 import 'package:mybrev_flutter/novena/pompeii.dart';
+import 'package:mybrev_flutter/novena/ui/novena_colors.dart';
 
 /// The days of a session: marked, today, unmarked past and upcoming ones.
 class NovenaDayStrip extends StatelessWidget {
@@ -131,31 +132,14 @@ class _DayDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final (fill, ink, border, label) = switch (state) {
-      NovenaDayState.completed => (
-        cs.primary,
-        cs.onPrimary,
-        cs.primary,
-        'адзначаны',
-      ),
-      NovenaDayState.today => (
-        cs.tertiaryContainer,
-        cs.onTertiaryContainer,
-        cs.tertiary,
-        'сённяшні, не адзначаны',
-      ),
-      NovenaDayState.missed => (
-        Colors.transparent,
-        cs.onSurface,
-        cs.outline,
-        'мінулы, не адзначаны',
-      ),
-      NovenaDayState.upcoming => (
-        Colors.transparent,
-        cs.onSurfaceVariant,
-        Colors.transparent,
-        'яшчэ не настаў',
-      ),
+    final colors = NovenaColors(cs);
+    final fill = colors.fill(state);
+    final ink = colors.ink(state);
+    final label = switch (state) {
+      NovenaDayState.completed => 'адзначаны',
+      NovenaDayState.today => 'сённяшні, не адзначаны',
+      NovenaDayState.missed => 'мінулы, не адзначаны',
+      NovenaDayState.upcoming => 'яшчэ не настаў',
     };
     return Semantics(
       button: true,
@@ -178,7 +162,7 @@ class _DayDot extends StatelessWidget {
                 color: fill,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? cs.onSurface : border,
+                  color: selected ? cs.onSurface : Colors.transparent,
                   width: selected || state == NovenaDayState.today ? 2 : 1,
                 ),
               ),

@@ -228,7 +228,10 @@ void main() {
     );
     await tester.tap(find.byTooltip('Меню'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Мае навэнны'));
+    await tester.tap(find.descendant(
+      of: find.byKey(const Key('app-overflow-content')),
+      matching: find.text('Мае навэнны'),
+    ));
     await tester.pumpAndSettle();
     expect(find.text('АКТЫЎНЫЯ'), findsOneWidget);
     expect(find.byKey(pray), findsNWidgets(2));
@@ -247,6 +250,39 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Навэнна да святога Казіміра'), findsOneWidget);
+  });
+
+  testWidgets('Prayerbook summary is collapsed, ordered and limited', (
+    tester,
+  ) async {
+    const summary = Key('novena-summary');
+    await pump(tester, location: '/prayers');
+    expect(find.byKey(summary), findsNothing);
+    final store = NovenaStore(box);
+    final prayers = bundledPrayers();
+    final sessions = [
+      for (final item in definitions.take(4))
+        await store.start(
+          NovenaDefinition.tryParse(item)!,
+          NovenaDefinition.tryParse(item)!.resolveAll(prayers)!,
+          '2027-03-10',
+        ),
+    ];
+    await store.setDay(sessions.last.sessionId, 1, true, '2027-03-10');
+    await pump(tester, location: '/prayers');
+    expect(find.byKey(summary), findsOneWidget);
+    Finder row(String id) => find.byKey(ValueKey('novena-summary-row-$id'));
+    expect(row(sessions.first.sessionId), findsNothing);
+    await tap(tester, find.byKey(const Key('novena-summary-expand')));
+    expect(row(sessions.last.sessionId), findsNothing);
+    for (final session in sessions.take(3)) {
+      expect(row(session.sessionId), findsOneWidget);
+    }
+    expect(find.byKey(const Key('novena-summary-all')), findsOneWidget);
+    await tap(tester, find.byKey(const Key('novena-summary-expand')));
+    expect(row(sessions.first.sessionId), findsNothing);
+    await tap(tester, find.byKey(const Key('novena-summary-action')));
+    expect(find.byKey(const Key('novena-day-reader')), findsOneWidget);
   });
 
   testWidgets('a finished novena is history and can be started again', (

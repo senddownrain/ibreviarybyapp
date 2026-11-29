@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'package:mybrev_flutter/novena/ui/novena_suggestion_card.dart';
+import 'package:mybrev_flutter/novena/ui/novena_summary_card.dart';
 import 'package:mybrev_flutter/models/prayer.dart';
 import 'package:mybrev_flutter/providers/admin_songbook_access_provider.dart';
 import 'package:mybrev_flutter/constants/prayer_category_icons.dart';
@@ -73,6 +74,7 @@ class PrayersScreen extends ConsumerWidget {
                 ),
                 const ProtectedCatalogControl(),
                 const NovenaSuggestionSlot(),
+                const NovenaSummarySlot(),
                 const SizedBox(height: 22),
                 const _SectionTitle(title: 'Абраныя'),
                 if (favorites.isEmpty)
