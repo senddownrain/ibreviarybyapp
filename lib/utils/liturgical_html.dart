@@ -365,10 +365,73 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
   );
 }
 
-String _textWithBreaks(dom.Node node) {
+/// The Hours already render their own Pater Noster after intercessions.
+String omitTrailingPaterNoster(String html) {
+  if (!html.contains('<')) {
+    return html.replaceFirst(
+      RegExp(
+        r'(?:^|\r?\n)[^\S\r\n]*Ойча\s+наш\s*\.?\s*$',
+        caseSensitive: false,
+      ),
+      '',
+    );
+  }
+  final root = parseFragment(html);
+  final formula = RegExp(
+    r'(?:^|\u0000)\s*Ойча\s+наш\s*\.?[\s\u0000]*$',
+    caseSensitive: false,
+  );
+  const blocks = 'p, div, li, blockquote, section, article, center';
+  final candidates = [
+    if (root.querySelector(blocks) == null)
+      (node: root, hasContent: root.querySelector('hr, img') != null),
+    for (final block in root.querySelectorAll(blocks))
+      if (block.querySelector(blocks) == null)
+        (node: block, hasContent: block.querySelector('hr, img') != null),
+  ];
+  for (final candidate in candidates.reversed) {
+    final block = candidate.node;
+    final match = formula.firstMatch(
+      _textWithBreaks(block, separator: '\u0000'),
+    );
+    if (match == null) continue;
+    dom.Node current = block;
+    while (current.parentNode != null) {
+      final parent = current.parentNode!;
+      final index = parent.nodes.indexOf(current);
+      if (parent.nodes
+          .skip(index + 1)
+          .any(
+            (node) =>
+                (node.text ?? '').trim().isNotEmpty ||
+                node is dom.Element &&
+                    (const {'hr', 'img'}.contains(node.localName) ||
+                        node.querySelector('hr, img') != null),
+          )) {
+        return html;
+      }
+      current = parent;
+    }
+    if (candidate.hasContent) return html;
+    if (match.start == 0 && block != root) {
+      block.remove();
+    } else {
+      final preceding = _copyTextRange(block, 0, match.start);
+      block.nodes
+        ..clear()
+        ..addAll(preceding);
+    }
+    return root.outerHtml;
+  }
+  return html;
+}
+
+String _textWithBreaks(dom.Node node, {String separator = '\n'}) {
   if (node is dom.Text) return node.data;
-  if (node is dom.Element && node.localName == 'br') return '\n';
-  return node.nodes.map(_textWithBreaks).join();
+  if (node is dom.Element && node.localName == 'br') return separator;
+  return node.nodes
+      .map((child) => _textWithBreaks(child, separator: separator))
+      .join();
 }
 
 /// Copies a character range while retaining every inline ancestor and style.

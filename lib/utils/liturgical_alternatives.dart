@@ -122,8 +122,11 @@ List<LiturgicalAlternative> getLiturgicalAlternatives(
   final unique = <_RawAlternative>[];
   final seen = <String>{};
   for (final option in raw) {
-    final key = _substantiveText(option.html);
-    if (key.isEmpty || !seen.add(key)) continue;
+    final plain = _substantiveText(option.html);
+    final key = kind == 'gospel-antiphon' && option.explicitTitle.isNotEmpty
+        ? '${option.explicitTitle}:$plain'
+        : plain;
+    if (plain.isEmpty || !seen.add(key)) continue;
     unique.add(option);
   }
 
@@ -316,7 +319,8 @@ List<_RawAlternative>? _gospelCycleAlternatives(DocumentFragment root) {
       continue;
     }
     final element = node;
-    if (element.localName != 'p') {
+    if (!const {'p', 'div'}.contains(element.localName) ||
+        element.querySelector('p, div') != null) {
       (current?.parts ?? shared).add(element.outerHtml);
       continue;
     }
@@ -669,4 +673,21 @@ String formatIntercessions(String html) {
     (match) =>
         '${match.group(1)}<span class="intercessions__marker">${match.group(2)}</span>',
   );
+}
+
+/// Choose a printed cycle label rather than relying on the source order.
+int gospelCycleIndex(String html, String cycle) {
+  const aliases = {'А': 'A', 'В': 'B', 'С': 'C'};
+  String normalize(String value) =>
+      aliases[value.toUpperCase()] ?? value.toUpperCase();
+  final options = getLiturgicalAlternatives(html, kind: 'gospel-antiphon');
+  final label = RegExp(r'^Год\s+([AАBВCС])(?: · \d+)?$', caseSensitive: false);
+  final matching = <int>[];
+  for (var i = 0; i < options.length; i++) {
+    final match = label.firstMatch(options[i].title);
+    if (match != null && normalize(match.group(1)!) == normalize(cycle)) {
+      matching.add(i);
+    }
+  }
+  return matching.length == 1 ? matching.single : 0;
 }

@@ -212,3 +212,52 @@ String normalizeAntiphonBody(String html) {
   trimTrailing(root);
   return normalizeSemanticBody(root.outerHtml);
 }
+
+/// Legacy red wrappers sometimes contain both an antiphon label and prayer.
+/// Preserve rubric labels, directions and cadence signs in antiphon bodies.
+String normalizeAntiphonColor(String html) {
+  final root = parseFragment(html);
+  final label = RegExp(
+    r'^\s*(?:[1-9][.)]?\s*)?ант\.(?:\s+да\s+песні\s+(?:Захарыі|Марыі|Сімяона))?\s*:?',
+    caseSensitive: false,
+  );
+  final rubric = RegExp(
+    r'^(?:[*/†–—-]+|(?:Або|Інакш):?|Год\s+[AАBВCС]:?|'
+    r'(?:Потым|Пасля|Перад|Паводле|Замест|УСПАМІН)(?:\s|:).*|УСПАМІН)$',
+    caseSensitive: false,
+    unicode: true,
+  );
+  final red = RegExp(
+    r'^(?:red|#f00|#ff0000|rgb\(\s*255\s*,\s*0\s*,\s*0\s*\))$',
+    caseSensitive: false,
+  );
+  final color = RegExp(
+    r'(?:^|;)\s*color\s*:\s*(?:red|#f00|#ff0000|rgb\(\s*255\s*,\s*0\s*,\s*0\s*\))\s*(?:!important)?(?=;|$)',
+    caseSensitive: false,
+  );
+  for (final node in root.querySelectorAll('[style], [color]')) {
+    final style = node.attributes['style'] ?? '';
+    final legacyColor = red.hasMatch(node.attributes['color']?.trim() ?? '');
+    if (!legacyColor && !color.hasMatch(style)) continue;
+    final text = node.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final marker = label.firstMatch(text)?.group(0)?.trim();
+    if (text.isEmpty || rubric.hasMatch(text) || marker == text) continue;
+
+    node.attributes['style'] = style.replaceAll(color, '');
+    if (legacyColor) node.attributes.remove('color');
+    if (marker != null && node.nodes.firstOrNull is dom.Text) {
+      final first = node.nodes.first as dom.Text;
+      final leading = label.firstMatch(first.data);
+      if (leading != null) {
+        first.data = first.data.substring(leading.end);
+        node.insertBefore(
+          dom.Element.tag('span')
+            ..classes.add('liturgical-rubric-inline')
+            ..text = leading.group(0)!,
+          first,
+        );
+      }
+    }
+  }
+  return root.outerHtml;
+}

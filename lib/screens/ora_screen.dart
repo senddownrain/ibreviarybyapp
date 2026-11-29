@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:mybrev_flutter/constants/hora_items.dart';
 import 'package:mybrev_flutter/models/day.dart';
+import 'package:mybrev_flutter/ordo/season.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/providers/diocese_provider.dart';
 import 'package:mybrev_flutter/utils/reading_choice.dart';
@@ -194,6 +195,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
   int? _selectedInvitIndex;
   bool _firstVespersCompline = false;
   String? _vespersTitle;
+  bool _isFirstVespers = false;
   late final Future<LiturgicalDay?> _dayFuture;
   late final ScrollController _scrollController;
   ReaderChromeMode _chromeMode = ReaderChromeMode.compact;
@@ -274,6 +276,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
       today: today,
       tomorrow: tomorrow,
     );
+    _isFirstVespers = evening.isFirst;
     _vespersTitle = evening.isFirst
         ? vespersHourTitle('first')
         : evening.isSecond
@@ -762,11 +765,19 @@ class _OraScreenState extends ConsumerState<OraScreen> {
       if (ps.isEmpty) break;
       items.add(
         _OraItem.antiphon(
-          ant, controller: antController, showPicker: i == 1,
+          ant,
+          controller: antController,
+          showPicker: i == 1,
           followingPsalmHtml: ps,
         ),
       );
-      items.add(_OraItem.psalm(ps, externalAntiphon: ant, antiphonController: antController));
+      items.add(
+        _OraItem.psalm(
+          ps,
+          externalAntiphon: ant,
+          antiphonController: antController,
+        ),
+      );
     }
     items.add(
       _OraItem.antiphon(ant, controller: antController, showPicker: false),
@@ -1051,7 +1062,18 @@ class _OraScreenState extends ConsumerState<OraScreen> {
 
     final specialResp = specialComplineResponsory(day);
     final resp = specialResp.isNotEmpty ? specialResp : cf('compResp');
-    if (resp.isNotEmpty) items.add(_OraItem.html(resp, kind: 'responsory'));
+    if (resp.isNotEmpty) {
+      final standardResponse = specialResp.isEmpty;
+      items.add(
+        _OraItem.html(
+          standardResponse && !resp.toUpperCase().contains('РЭСПАНСОРЫЙ')
+              ? '<p>Кароткі рэспансорый</p>$resp'
+              : resp,
+          kind: 'responsory',
+          followsReading: r.isNotEmpty && standardResponse,
+        ),
+      );
+    }
 
     final antS = cf('compAntS');
     if (antS.isNotEmpty) {
@@ -1163,7 +1185,15 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     required String caption,
     required String psalm,
   }) {
-    final antController = _alternativeController(controllerScope);
+    final officeDate = _isFirstVespers && controllerScope == 'vespers-ant-mag'
+        ? DateUtils.addDaysToDate(widget.date, 1)
+        : widget.date;
+    final iso = DateFormat('yyyy-MM-dd').format(officeDate);
+    final cycle = computeSeason(iso).readingCycle.sunday;
+    final antController = _alternativeControllers.putIfAbsent(
+      '$controllerScope:$iso:$antiphon',
+      () => ValueNotifier<int>(gospelCycleIndex(antiphon, cycle)),
+    );
     _addMajorBoundary(items);
     items.add(
       _OraItem.psalmBlock(
@@ -1530,6 +1560,7 @@ class _OraItem {
   final String? canticleCaption;
   final String? followingPsalmHtml;
   final bool startsSection;
+  final bool followsReading;
   final ReadingChoiceSlot? choice;
   final double trailingSpacing;
   final double? gapHeight;
@@ -1549,6 +1580,7 @@ class _OraItem {
     this.canticleCaption,
     this.followingPsalmHtml,
     this.startsSection = false,
+    this.followsReading = false,
     this.choice,
     this.trailingSpacing = LiturgicalSpacing.plainTextAfter,
     this.gapHeight,
@@ -1613,8 +1645,16 @@ class _OraItem {
     choice: choice,
   );
 
-  factory _OraItem.html(String html, {String kind = 'generic'}) =>
-      _OraItem._(_OraItemType.html, html, alternativeKind: kind);
+  factory _OraItem.html(
+    String html, {
+    String kind = 'generic',
+    bool followsReading = false,
+  }) => _OraItem._(
+    _OraItemType.html,
+    html,
+    alternativeKind: kind,
+    followsReading: followsReading,
+  );
 
   factory _OraItem.psalm(
     String html, {
@@ -1695,12 +1735,15 @@ class _OraItem {
 
       case _OraItemType.html:
         return Padding(
-          padding: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.only(
+            bottom: LiturgicalSpacing.officeItemAfter,
+          ),
           child: _HtmlOrText(
             content: content,
             textStyle: textStyle,
             alternativeKind: alternativeKind,
             pickerLabel: _pickerLabel(alternativeKind),
+            followsReading: followsReading,
           ),
         );
 
@@ -1898,8 +1941,10 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
       ...model.metadata,
     ];
     Widget antiphon(
-      String html, {required bool showPicker, String? followingPsalmHtml}
-    ) => _HtmlOrText(
+      String html, {
+      required bool showPicker,
+      String? followingPsalmHtml,
+    }) => _HtmlOrText(
       content: html,
       textStyle: textStyle.copyWith(fontWeight: FontWeight.w600),
       alternativeKind: canticleCaption == null
@@ -1928,7 +1973,11 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
         if (model.openingAntiphon case final opening?) ...[
           KeyedSubtree(
             key: const Key('liturgical-psalm-opening'),
-            child: antiphon(opening, showPicker: true, followingPsalmHtml: model.bodyHtml),
+            child: antiphon(
+              opening,
+              showPicker: true,
+              followingPsalmHtml: model.bodyHtml,
+            ),
           ),
           const SizedBox(height: LiturgicalSpacing.antiphonToPsalm),
         ],
@@ -2042,6 +2091,7 @@ class _HtmlOrText extends ConsumerWidget {
   final ValueNotifier<int>? psalmAntiphonController;
   final String? followingPsalmHtml;
   final ReadingChoiceSlot? choice;
+  final bool followsReading;
 
   const _HtmlOrText({
     required this.content,
@@ -2055,6 +2105,7 @@ class _HtmlOrText extends ConsumerWidget {
     this.psalmAntiphonController,
     this.followingPsalmHtml,
     this.choice,
+    this.followsReading = false,
   });
 
   @override
@@ -2067,7 +2118,8 @@ class _HtmlOrText extends ConsumerWidget {
       'office-reading',
       'prayer',
     }.contains(alternativeKind);
-    if ((content.contains('<') && content.contains('>')) || followingPsalmHtml != null) {
+    if ((content.contains('<') && content.contains('>')) ||
+        followingPsalmHtml != null) {
       return AlternativeText(
         text: content,
         label: pickerLabel,
@@ -2077,7 +2129,7 @@ class _HtmlOrText extends ConsumerWidget {
         choice: choice,
         contentBuilder: (context, selectedHtml) {
           var displayedHtml = alternativeKind == 'intercession'
-              ? formatIntercessions(selectedHtml)
+              ? formatIntercessions(omitTrailingPaterNoster(selectedHtml))
               : selectedHtml;
           if (followingPsalmHtml case final source?) {
             final psalm = source.contains('psalm-strophe')
@@ -2091,15 +2143,18 @@ class _HtmlOrText extends ConsumerWidget {
         },
       );
     }
-    if (alternativeKind == 'reading' || alternativeKind == 'office-reading') {
+    if (alternativeKind == 'reading' ||
+        alternativeKind == 'office-reading' ||
+        alternativeKind == 'responsory') {
       return _renderHtml(context, content, textAlignment);
     }
-    final plain = _LiturgicalSelectableText(
-      content: content,
+    return _LiturgicalSelectableText(
+      content: alternativeKind == 'intercession'
+          ? omitTrailingPaterNoster(content)
+          : content,
       textStyle: textStyle,
       textAlign: alignable ? textAlignment : TextAlign.left,
     );
-    return plain;
   }
 
   Widget _renderHtml(
@@ -2201,7 +2256,7 @@ class _HtmlOrText extends ConsumerWidget {
         alternativeKind == 'psalm-antiphon' ||
         alternativeKind == 'gospel-antiphon';
     final semanticBody = isAntiphon
-        ? normalizeAntiphonBody(officeHtml)
+        ? normalizeAntiphonBody(normalizeAntiphonColor(officeHtml))
         : const {'hymn', 'prayer', 'intercession'}.contains(alternativeKind)
         ? normalizeSemanticBody(officeHtml)
         : officeHtml;
@@ -2235,9 +2290,19 @@ class _HtmlOrText extends ConsumerWidget {
     final formatted = formatLiturgicalHtml(html);
     final root = parseFragment(formatted);
     final parts =
-        <({bool turns, String html, String? title, String? reference})>[];
+        <
+          ({
+            bool turns,
+            String html,
+            String? title,
+            String? reference,
+            bool afterReading,
+          })
+        >[];
     var buffer = StringBuffer();
     bool? turnGroup;
+    var reading = alternativeKind != 'responsory';
+    var afterReading = followsReading;
     void flush() {
       if (turnGroup != null && buffer.toString().trim().isNotEmpty) {
         parts.add((
@@ -2245,12 +2310,31 @@ class _HtmlOrText extends ConsumerWidget {
           html: buffer.toString(),
           title: null,
           reference: null,
+          afterReading: false,
         ));
       }
       buffer = StringBuffer();
     }
 
-    final nodes = root.nodes;
+    Iterable<dom.Node> documentNodes(dom.Node parent) sync* {
+      for (final node in parent.nodes) {
+        if (node is dom.Element &&
+            const {
+              'div',
+              'section',
+              'article',
+              'center',
+            }.contains(node.localName) &&
+            node.querySelector('.liturgical-heading, .responsory-turn') !=
+                null) {
+          yield* documentNodes(node);
+        } else {
+          yield node;
+        }
+      }
+    }
+
+    final nodes = documentNodes(root).toList();
     for (var i = 0; i < nodes.length; i++) {
       final node = nodes[i];
       if (node is dom.Element &&
@@ -2262,15 +2346,17 @@ class _HtmlOrText extends ConsumerWidget {
           }.contains(node.text.trim().toUpperCase())) {
         flush();
         turnGroup = null;
-        final next = node.nextElementSibling;
+        final isReadingHeading =
+            node.text.trim().toUpperCase() == 'КАРОТКАЕ ЧЫТАННЕ';
+        var nextIndex = i + 1;
+        while (nextIndex < nodes.length &&
+            nodes[nextIndex] is dom.Text &&
+            (nodes[nextIndex].text ?? '').trim().isEmpty) {
+          nextIndex++;
+        }
+        final next = nextIndex < nodes.length ? nodes[nextIndex] : null;
         final reference =
-            next != null &&
-                next.classes.contains('liturgical-reference') &&
-                nodes
-                    .sublist(i + 1, nodes.indexOf(next))
-                    .every(
-                      (node) => node is dom.Text && node.text.trim().isEmpty,
-                    )
+            next is dom.Element && next.classes.contains('liturgical-reference')
             ? next
             : null;
         parts.add((
@@ -2278,8 +2364,11 @@ class _HtmlOrText extends ConsumerWidget {
           html: '',
           title: node.text,
           reference: reference?.text,
+          afterReading: !isReadingHeading && afterReading,
         ));
-        if (reference != null) i = nodes.indexOf(reference);
+        reading = isReadingHeading;
+        afterReading = false;
+        if (reference != null) i = nextIndex;
         continue;
       }
       final isTurn =
@@ -2287,6 +2376,22 @@ class _HtmlOrText extends ConsumerWidget {
       if (node is dom.Text && node.text.trim().isEmpty) {
         buffer.write(node.text);
         continue;
+      }
+      if (isTurn) {
+        reading = false;
+        afterReading = false;
+      }
+      if (reading &&
+          (node.text ?? '').trim().isNotEmpty &&
+          (node is! dom.Element ||
+              !node.classes.any(
+                const {
+                  'liturgical-rubric',
+                  'liturgical-reference',
+                  'liturgical-heading',
+                }.contains,
+              ))) {
+        afterReading = true;
       }
       if (turnGroup != null && turnGroup != isTurn) flush();
       turnGroup = isTurn;
@@ -2296,26 +2401,39 @@ class _HtmlOrText extends ConsumerWidget {
     if (!parts.any((part) => part.turns || part.title != null)) {
       return htmlBlock(formatted);
     }
+    final bodySize = styles['body']?.fontSize?.value ?? 16;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final part in parts)
-          if (part.title != null && part.reference == null)
-            LiturgicalSectionHeading(
-              title: part.title!,
-              bodySize: styles['body']?.fontSize?.value ?? 16,
-            )
-          else if (part.title != null)
-            LiturgicalHeadingReferenceRow(
-              title: part.title!,
-              reference: part.reference,
-              bodySize: styles['body']?.fontSize?.value ?? 16,
-            )
-          else
-            part.turns
-                ? LiturgicalResponsoryBlock(html: part.html, style: styles)
-                : htmlBlock(part.html),
-      ],
+      children: parts.map((part) {
+        final title = part.title;
+        if (title == null) {
+          return part.turns
+              ? LiturgicalResponsoryBlock(html: part.html, style: styles)
+              : htmlBlock(part.html);
+        }
+        final spaceBefore = part.afterReading
+            ? LiturgicalSpacing.sectionBefore -
+                  LiturgicalSpacing.paragraphAfter -
+                  (followsReading ? LiturgicalSpacing.officeItemAfter : 0)
+            : 0.0;
+        final spaceAfter = title.toUpperCase().endsWith('РЭСПАНСОРЫЙ')
+            ? LiturgicalSpacing.responsoryTitleToTurn
+            : LiturgicalSpacing.sectionTitleToBody;
+        return part.reference == null
+            ? LiturgicalSectionHeading(
+                title: title,
+                bodySize: bodySize,
+                spaceBefore: spaceBefore,
+                spaceAfter: spaceAfter,
+              )
+            : LiturgicalHeadingReferenceRow(
+                title: title,
+                reference: part.reference,
+                bodySize: bodySize,
+                spaceBefore: spaceBefore,
+                spaceAfter: spaceAfter,
+              );
+      }).toList(),
     );
   }
 }

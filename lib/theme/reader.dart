@@ -201,7 +201,8 @@ abstract final class LiturgicalSpacing {
   static const sectionTitleToBody = 8.0;
   static const paragraphAfter = 8.0;
   static const hymnStropheAfter = 15.0;
-  static const responsoryTurnAfter = 2.0;
+  static const responsoryTitleToTurn = 12.0;
+  static const officeItemAfter = 4.0;
   static const intercessionIntroAfter = 13.0;
   static const intercessionRefrainAfter = 22.0;
   static const intercessionPetitionBefore = 18.0;
