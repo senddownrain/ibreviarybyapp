@@ -68,16 +68,16 @@ void main() {
   });
 
   test(
-    'bundled calendar revision 6 resolves white basilicas on November 18',
+    'bundled calendar revision 7 resolves white basilicas on November 18',
     () {
       const basilicas = 'dedication-basilicas-peter-paul';
       final definitions = bundledCollection('liturgicalCelebrations');
       expect(
         bundledCollection('liturgicalCalendarMeta')['current']!['revision'],
-        6,
+        7,
       );
       expect(definitions[basilicas]!['color'], 'albus');
-      expect(definitions['sv-juan-diego']!['enabled'], isFalse);
+      expect(definitions['sv-juan-diego']!['enabled'], isTrue);
       expect(definitions['our-lady-guadalupe']!['enabled'], isFalse);
       expect(definitions['sv-andrew-apostle']!['color'], 'ruber');
 

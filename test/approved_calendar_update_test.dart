@@ -53,8 +53,8 @@ void main() {
           expect(store.calendarUsesBaseline, isTrue);
           final day = OrdoRuntime.engine.resolve('2026-12-09');
           expect(
-            day.options.map((o) => o.id),
-            isNot(contains('sv-juan-diego')),
+            day.option('sv-juan-diego')?.title,
+            'Св. Хуана Дыега Куаўтлатаацына',
           );
           expect(
             OrdoRuntime.engine
@@ -158,8 +158,15 @@ void main() {
 
       void verify() {
         for (final diocese in ['minsk-mohilev', 'vitebsk', 'pinsk', 'grodno']) {
-          final day = OrdoRuntime.engine.resolve('2026-12-09', diocese: diocese);
-          expect(day.primary.id, startsWith('temporal:advent-'), reason: diocese);
+          final day = OrdoRuntime.engine.resolve(
+            '2026-12-09',
+            diocese: diocese,
+          );
+          expect(
+            day.primary.id,
+            startsWith('temporal:advent-'),
+            reason: diocese,
+          );
           expect(
             day.option('sv-juan-diego')?.title,
             'Св. Хуана Дыега Куаўтлатаацына',
@@ -188,7 +195,7 @@ void main() {
       final december = service.contentForDate(DateTime(2026, 12, 9));
       final choice = resolveHoursLiturgicalSelection(
         december.options,
-        selectedDayId: '09-12-sv-juan-diego',
+        selectedDayId: '12-12-our-lady-guadalupe',
       );
       expect(choice.selected!.optionId, december.ordo.primary.id);
       for (final diocese in [

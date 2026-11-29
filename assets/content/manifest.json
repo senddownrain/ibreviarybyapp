@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "contentVersion": 1795850430096,
-  "contentDate": "2026-11-28T07:20:30.096Z",
+  "contentVersion": 1795939144875,
+  "contentDate": "2026-11-29T07:59:04.875Z",
   "collections": {
     "days": {
       "file": "days.json.gz",
-      "contentVersion": 1794938108754,
-      "contentDate": "2026-11-17T17:55:08.754Z",
+      "contentVersion": 1795939144875,
+      "contentDate": "2026-11-29T07:59:04.875Z",
       "count": 736,
-      "digest": "b80a2589e5651bd7",
-      "storedBytes": 54678897,
-      "bundleBytes": 2330710
+      "digest": "f752f0d4bd3dd161",
+      "storedBytes": 54686176,
+      "bundleBytes": 2333288
     },
     "liturgicalTemplates": {
       "file": "liturgicalTemplates.json.gz",
@@ -23,12 +23,12 @@
     },
     "liturgicalProperTexts": {
       "file": "liturgicalProperTexts.json.gz",
-      "contentVersion": 1794938108754,
-      "contentDate": "2026-11-17T17:55:08.754Z",
+      "contentVersion": 1795939144875,
+      "contentDate": "2026-11-29T07:59:04.875Z",
       "count": 291,
-      "digest": "b23370f9d589fff1",
-      "storedBytes": 3281631,
-      "bundleBytes": 594178
+      "digest": "cae0d639eecd1d8d",
+      "storedBytes": 3286292,
+      "bundleBytes": 595109
     },
     "readings": {
       "file": "readings.json.gz",
@@ -108,23 +108,21 @@
     },
     "liturgicalCalendarMeta": {
       "file": "liturgicalCalendarMeta.json.gz",
-      "contentVersion": 1795025405000,
-      "contentDate": "2026-11-18T18:10:05.000Z",
+      "contentVersion": 1795939144875,
+      "contentDate": "2026-11-29T07:59:04.875Z",
       "count": 1,
-      "digest": "7e00b2ae9492b922",
+      "digest": "fc0e531cf89d9795",
       "storedBytes": 273,
-      "bundleBytes": 297,
-      "minimumRemoteVersion": 2
+      "bundleBytes": 295
     },
     "liturgicalCelebrations": {
       "file": "liturgicalCelebrations.json.gz",
-      "contentVersion": 1795025405000,
-      "contentDate": "2026-11-18T18:10:05.000Z",
+      "contentVersion": 1795939144875,
+      "contentDate": "2026-11-29T07:59:04.875Z",
       "count": 242,
-      "digest": "bcfabb05c7239433",
-      "storedBytes": 127232,
-      "bundleBytes": 22683,
-      "minimumRemoteVersion": 2
+      "digest": "23ac3202f6fff53e",
+      "storedBytes": 127233,
+      "bundleBytes": 22634
     },
     "liturgicalDioceseOverrides": {
       "file": "liturgicalDioceseOverrides.json.gz",
