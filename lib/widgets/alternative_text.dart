@@ -70,7 +70,8 @@ class _AlternativeTextState extends State<AlternativeText> {
       _internalIndex = 0;
       _parse();
       widget.choice?.write(0);
-      if (widget.controller != null && widget.controller!.value != 0) {
+      if (widget.kind != 'gospel-antiphon' &&
+          widget.controller != null && widget.controller!.value != 0) {
         widget.controller!.value = 0;
       }
     }
