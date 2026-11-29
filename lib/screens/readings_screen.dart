@@ -19,6 +19,7 @@ import 'package:mybrev_flutter/widgets/reader/mass_set_selector.dart';
 import 'package:mybrev_flutter/models/day.dart';
 import 'package:mybrev_flutter/constants/liturgical.dart';
 import 'package:mybrev_flutter/providers/readings_loader_provider.dart';
+import 'package:mybrev_flutter/novena/ui/novena_suggestion_card.dart';
 import 'package:mybrev_flutter/providers/liturgical_navigation_sync_provider.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:go_router/go_router.dart';
@@ -915,72 +916,73 @@ class _ReadingsScreenState extends ConsumerState<ReadingsScreen> {
             padding: EdgeInsets.symmetric(horizontal: usesCalendar ? 0 : 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (usesCalendar)
-                LiturgicalDayHeader(
-                  sectionTitle: 'Чытанні дня',
-                  keyPrefix: 'readings',
-                  presentation: sharedPresentation,
-                  onDateTap: _showDateActions,
-                  // Proper festal readings can be year-independent and
-                  // therefore have no document cycle. The calendar year
-                  // remains visible as context even for those readings.
-                  metadata: [
-                    sharedPresentation.weekday,
-                    'Год ${cycleLabel ?? _cycleLabel(getCycleForDate(sharedPresentation.date))}',
-                  ].join(' · '),
-                  onToday: () => ref
-                      .read(liturgicalNavigationControllerProvider)
-                      .openDate(DateTime.now()),
-                  onVariants: _showOptions,
-                  onPrevious: () => _openRelativeDate(-1),
-                  onNext: () => _openRelativeDate(1),
-                  dateHint: DiscoveryHintSlot(
-                    anchorIds: const ['calendar.date.button'],
-                    onShow: _showDateActions,
+              children: [
+                if (usesCalendar)
+                  LiturgicalDayHeader(
+                    sectionTitle: 'Чытанні дня',
+                    keyPrefix: 'readings',
+                    presentation: sharedPresentation,
+                    onDateTap: _showDateActions,
+                    // Proper festal readings can be year-independent and
+                    // therefore have no document cycle. The calendar year
+                    // remains visible as context even for those readings.
+                    metadata: [
+                      sharedPresentation.weekday,
+                      'Год ${cycleLabel ?? _cycleLabel(getCycleForDate(sharedPresentation.date))}',
+                    ].join(' · '),
+                    onToday: () => ref
+                        .read(liturgicalNavigationControllerProvider)
+                        .openDate(DateTime.now()),
+                    onVariants: _showOptions,
+                    onPrevious: () => _openRelativeDate(-1),
+                    onNext: () => _openRelativeDate(1),
+                    dateHint: DiscoveryHintSlot(
+                      anchorIds: const ['calendar.date.button'],
+                      onShow: _showDateActions,
+                    ),
+                    variantsHint: DiscoveryHintSlot(
+                      anchorIds: const [
+                        'readings.day_variants.button',
+                        'readings.cycle.button',
+                      ],
+                      onShow: _showOptions,
+                    ),
+                  )
+                else ...[
+                  Text(
+                    'Чытанні дня',
+                    style: ReaderTheme.of(context).displayTitle(36),
                   ),
-                  variantsHint: DiscoveryHintSlot(
-                    anchorIds: const [
-                      'readings.day_variants.button',
-                      'readings.cycle.button',
-                    ],
-                    onShow: _showOptions,
+                  const SizedBox(height: 16),
+                  Text(
+                    contextTitle,
+                    style: ReaderTheme.of(context).displayTitle(29),
                   ),
-                )
-              else ...[
-                Text(
-                  'Чытанні дня',
-                  style: ReaderTheme.of(context).displayTitle(36),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  contextTitle,
-                  style: ReaderTheme.of(context).displayTitle(29),
-                ),
-                TextButton(
-                  onPressed: _showDateActions,
-                  child: const Text('Выбраць дату'),
-                ),
+                  TextButton(
+                    onPressed: _showDateActions,
+                    child: const Text('Выбраць дату'),
+                  ),
+                ],
+                if (cycleMetadata != null &&
+                    (!usesCalendar || manualGroup || _manualCycle != null)) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    cycleMetadata,
+                    key: const Key('readings-cycle-metadata'),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (!usesCalendar && !_loading && _error == null && _hasOptions)
+                  TextButton.icon(
+                    key: const Key('readings-options-action'),
+                    onPressed: _showOptions,
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: const Text('Іншыя варыянты'),
+                  ),
+                if (usesCalendar) const NovenaSuggestionSlot(),
               ],
-              if (cycleMetadata != null &&
-                  (!usesCalendar || manualGroup || _manualCycle != null)) ...[
-                const SizedBox(height: 10),
-                Text(
-                  cycleMetadata,
-                  key: const Key('readings-cycle-metadata'),
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              if (!usesCalendar && !_loading && _error == null && _hasOptions)
-                TextButton.icon(
-                  key: const Key('readings-options-action'),
-                  onPressed: _showOptions,
-                  icon: const Icon(Icons.tune_rounded, size: 18),
-                  label: const Text('Іншыя варыянты'),
-                ),
-            ],
             ),
           ),
         ),
@@ -2197,7 +2199,12 @@ class _ReadingTextState extends ConsumerState<_ReadingText> {
         style: widget.textStyle.copyWith(height: ReaderTheme.bodyHeight),
       );
     }
-    return Text.rich(span, textAlign: alignment);
+    // Prose that stays with the stock renderer (rubric marks) is not
+    // justified, so it never gets huge word gaps; psalmody is unchanged.
+    return Text.rich(
+      span,
+      textAlign: widget.isProse && !widget.isPsalm ? TextAlign.left : alignment,
+    );
   }
 
   TextStyle _sentenceStyle(BuildContext context, String sentenceId) {
