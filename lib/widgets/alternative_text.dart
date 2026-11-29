@@ -71,7 +71,8 @@ class _AlternativeTextState extends State<AlternativeText> {
       _parse();
       widget.choice?.write(0);
       if (widget.kind != 'gospel-antiphon' &&
-          widget.controller != null && widget.controller!.value != 0) {
+          widget.controller != null &&
+          widget.controller!.value != 0) {
         widget.controller!.value = 0;
       }
     }

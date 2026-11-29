@@ -3,6 +3,7 @@ import 'package:html/parser.dart' show parseFragment;
 import 'package:mybrev_flutter/ordo/season.dart';
 import 'package:mybrev_flutter/utils/liturgical_alternatives.dart';
 import 'package:mybrev_flutter/utils/liturgical_blocks.dart';
+import 'package:mybrev_flutter/utils/liturgical_html.dart';
 
 void main() {
   test('Gospel antiphon uses the printed year, not source order', () {
@@ -41,6 +42,21 @@ void main() {
     expect(omitTrailingPaterNoster(subsequent), subsequent);
     const full = '<p>Ойча наш, каторы ёсць у небе.</p>';
     expect(omitTrailingPaterNoster(full), full);
+    expect(
+      omitTrailingPaterNoster(
+        '<div>$petition<p><b>Ойча</b>&nbsp;<em>наш</em> .<br></p></div>',
+      ),
+      '<div>$petition</div>',
+    );
+    expect(
+      omitTrailingPaterNoster('<p><em>Просьба.<br>Ойча наш.</em></p>'),
+      '<p><em>Просьба.</em></p>',
+    );
+    expect(omitTrailingPaterNoster('Просьба.\nОйча наш.'), 'Просьба.');
+    expect(
+      omitTrailingPaterNoster('<p>Ойча наш.</p><hr>'),
+      '<p>Ойча наш.</p><hr>',
+    );
   });
 
   test('red Gospel antiphon prayer is not a rubric', () {
@@ -49,7 +65,7 @@ void main() {
         '<span style="color:red">Ант. да песні Захарыі:</span> '
         '<span style="color: #ff0000">Калі б гаспадар дому ведаў.</span> '
         '<span style="color:red">*</span></p>';
-    final out = parseFragment(normalizeGospelAntiphonColor(html));
+    final out = parseFragment(normalizeAntiphonColor(html));
     expect(out.querySelector('p')!.attributes['style'], '');
     final spans = out.querySelectorAll('span');
     expect(spans[0].attributes['style'], 'color:red');

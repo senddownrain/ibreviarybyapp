@@ -198,17 +198,21 @@ class LiturgicalSectionHeading extends StatelessWidget {
     required this.title,
     required this.bodySize,
     this.startsSection = false,
+    this.spaceBefore = 0,
+    this.spaceAfter = LiturgicalSpacing.sectionTitleToBody,
   });
 
   final String title;
   final double bodySize;
   final bool startsSection;
+  final double spaceBefore;
+  final double spaceAfter;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(
-      top: startsSection ? LiturgicalSpacing.sectionBefore : 0,
-      bottom: LiturgicalSpacing.sectionTitleToBody,
+      top: startsSection ? LiturgicalSpacing.sectionBefore : spaceBefore,
+      bottom: spaceAfter,
     ),
     child: Text(
       title.toUpperCase(),
@@ -224,11 +228,15 @@ class LiturgicalHeadingReferenceRow extends StatelessWidget {
     required this.title,
     required this.reference,
     required this.bodySize,
+    this.spaceBefore = 0,
+    this.spaceAfter = LiturgicalSpacing.sectionTitleToBody,
   });
 
   final String title;
   final String? reference;
   final double bodySize;
+  final double spaceBefore;
+  final double spaceAfter;
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +246,12 @@ class LiturgicalHeadingReferenceRow extends StatelessWidget {
     final referenceStyle = reader.rubricReference(bodySize);
     final ref = reference;
     if (ref == null || ref.isEmpty) {
-      return LiturgicalSectionHeading(title: title, bodySize: bodySize);
+      return LiturgicalSectionHeading(
+        title: title,
+        bodySize: bodySize,
+        spaceBefore: spaceBefore,
+        spaceAfter: spaceAfter,
+      );
     }
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
@@ -255,9 +268,7 @@ class LiturgicalHeadingReferenceRow extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(
-        bottom: LiturgicalSpacing.sectionTitleToBody,
-      ),
+      padding: EdgeInsets.only(top: spaceBefore, bottom: spaceAfter),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final fits =

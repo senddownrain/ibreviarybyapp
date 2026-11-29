@@ -122,8 +122,11 @@ List<LiturgicalAlternative> getLiturgicalAlternatives(
   final unique = <_RawAlternative>[];
   final seen = <String>{};
   for (final option in raw) {
-    final key = _substantiveText(option.html);
-    if (key.isEmpty || !seen.add(key)) continue;
+    final plain = _substantiveText(option.html);
+    final key = kind == 'gospel-antiphon' && option.explicitTitle.isNotEmpty
+        ? '${option.explicitTitle}:$plain'
+        : plain;
+    if (plain.isEmpty || !seen.add(key)) continue;
     unique.add(option);
   }
 
@@ -316,7 +319,8 @@ List<_RawAlternative>? _gospelCycleAlternatives(DocumentFragment root) {
       continue;
     }
     final element = node;
-    if (element.localName != 'p') {
+    if (!const {'p', 'div'}.contains(element.localName) ||
+        element.querySelector('p, div') != null) {
       (current?.parts ?? shared).add(element.outerHtml);
       continue;
     }
@@ -677,10 +681,7 @@ int gospelCycleIndex(String html, String cycle) {
   String normalize(String value) =>
       aliases[value.toUpperCase()] ?? value.toUpperCase();
   final options = getLiturgicalAlternatives(html, kind: 'gospel-antiphon');
-  final label = RegExp(
-    r'^Год\s+([AАBВCС])(?: · \d+)?$',
-    caseSensitive: false,
-  );
+  final label = RegExp(r'^Год\s+([AАBВCС])(?: · \d+)?$', caseSensitive: false);
   final matching = <int>[];
   for (var i = 0; i < options.length; i++) {
     final match = label.firstMatch(options[i].title);
