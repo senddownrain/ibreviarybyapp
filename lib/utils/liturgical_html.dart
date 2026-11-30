@@ -59,8 +59,8 @@ String keepCadenceWithWord(String html) {
     if (run.isEmpty) return;
     final plain = run.map((node) => node.data).join();
     final edits = <int, String>{};
-    for (final match in RegExp(r'\S[ \t\u00a0]+(?:[*†]|/(?=\s|$))')
-        .allMatches(plain)) {
+    final pattern = RegExp(r'\S[ \t\u00a0]+(?:[*†]|/(?=\s|$))');
+    for (final match in pattern.allMatches(plain)) {
       final marker = match.end - 1;
       edits[match.start + 1] = '\u00a0';
       for (var i = match.start + 2; i < marker; i++) {
@@ -87,9 +87,22 @@ String keepCadenceWithWord(String html) {
       run.add(node);
       return;
     }
-    final boundary = node is dom.Element &&
-        (const {'p', 'div', 'br', 'hr', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}
-                .contains(node.localName) ||
+    const blockTags = {
+      'p',
+      'div',
+      'br',
+      'hr',
+      'li',
+      'h1',
+      'h2',
+      'h3',
+      'h4',
+      'h5',
+      'h6',
+    };
+    final boundary =
+        node is dom.Element &&
+        (blockTags.contains(node.localName) ||
             node.classes.contains('psalm-line'));
     if (boundary) flush();
     for (final child in node.nodes) {
