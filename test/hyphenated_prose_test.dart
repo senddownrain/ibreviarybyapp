@@ -6,11 +6,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mybrev_flutter/screens/ora_screen.dart';
+import 'package:mybrev_flutter/providers/settings_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:html/parser.dart' show parseFragment;
 import 'package:mybrev_flutter/content/content_bundle.dart';
 import 'package:mybrev_flutter/hyphenation/be_hyphenator.dart';
 import 'package:mybrev_flutter/hyphenation/hyphenation_service.dart';
 import 'package:mybrev_flutter/hyphenation/justified_hyphen_text.dart';
+import 'package:mybrev_flutter/utils/liturgical_blocks.dart';
 import 'package:mybrev_flutter/utils/liturgical_html.dart';
 import 'package:mybrev_flutter/utils/prayer_markdown.dart';
 import 'package:mybrev_flutter/utils/reading_alignment.dart';
@@ -216,42 +220,25 @@ void main() {
       },
     );
 
-    testWidgets(
-      'falls back to the stock renderer with adaptive alignment when patterns are missing',
-      (t) async {
-        BelarusianHyphenation.debugSet(null);
-        final span = TextSpan(text: prose, style: _style);
-        await t.pumpWidget(
-          host(
-            HyphenatedProse(
-              span: span,
-              selected: TextAlign.justify,
-              style: _style,
-            ),
-            400,
+    testWidgets('without patterns the fallback is never justified', (t) async {
+      BelarusianHyphenation.debugSet(null);
+      final span = TextSpan(text: prose, style: _style);
+      await t.pumpWidget(
+        host(
+          HyphenatedProse(
+            span: span,
+            selected: TextAlign.justify,
+            style: _style,
           ),
-        );
-        expect(hyphRenders(t), isEmpty);
-        expect(
-          t.widget<RichText>(find.byType(RichText).first).textAlign,
-          TextAlign.justify,
-        );
-        await t.pumpWidget(
-          host(
-            HyphenatedProse(
-              span: span,
-              selected: TextAlign.justify,
-              style: _style,
-            ),
-            270,
-          ),
-        );
-        expect(
-          t.widget<RichText>(find.byType(RichText).first).textAlign,
-          TextAlign.left,
-        );
-      },
-    );
+          400,
+        ),
+      );
+      expect(hyphRenders(t), isEmpty);
+      expect(
+        t.widget<RichText>(find.byType(RichText).first).textAlign,
+        TextAlign.left,
+      );
+    });
 
     testWidgets(
       'switches from fallback to hyphenation when the patterns finish loading',
@@ -1083,4 +1070,210 @@ void main() {
       expect(alignUnsupportedProse(html), isNot(contains(proseLeftClass)));
     });
   });
+
+  group('semantic classes, plain text and verse lines', () {
+    final styles = <String, Style>{
+      'body': Style(
+        fontSize: FontSize(10),
+        textAlign: TextAlign.justify,
+        margin: Margins.zero,
+      ),
+      'p': Style(textAlign: TextAlign.justify, margin: Margins.only(bottom: 8)),
+    };
+    Map<String, dynamic> completoriums() => decodeContentCollection(
+      File('assets/content/completoriums.json.gz').readAsBytesSync(),
+    ).docs;
+    String prayerHtml(String source) =>
+        formatLiturgicalHtml(normalizeSemanticBody(source));
+    String flat(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    test('all 35 Compline prayers reach the hyphenating renderer', () {
+      final docs = completoriums();
+      var checked = 0;
+      for (final entry in docs.entries) {
+        final source = entry.value['compPr'] as String?;
+        if (source == null || source.trim().isEmpty) continue;
+        checked++;
+        final blocks = splitProseBlocks(prayerHtml(source), styles);
+        expect(
+          blocks.where((b) => b.prose != null),
+          isNotEmpty,
+          reason: entry.key,
+        );
+        expect(blocks.where((b) => b.html != null), isEmpty, reason: entry.key);
+      }
+      expect(checked, 35);
+    });
+
+    testWidgets('compPr of advent-d1: hyphenated, same margins, same text', (
+      t,
+    ) async {
+      BelarusianHyphenation.debugSet(hyph);
+      final html = prayerHtml(
+        completoriums()['advent-d1']!['compPr'] as String,
+      );
+      expect(html, contains('semantic-first'));
+      await t.pumpWidget(
+        host(
+          HyphenatedHtml(
+            data: html,
+            style: styles,
+            selected: TextAlign.justify,
+          ),
+          328,
+        ),
+      );
+      final render = hyphRenders(t).single;
+      expect(
+        flat(render.plainText),
+        startsWith('Пане, пакорна просім Цябе напрыканцы гэтага дня'),
+      );
+      for (final gap in render.paintedWordGaps.expand((line) => line)) {
+        expect(
+          gap,
+          lessThanOrEqualTo(render.spaceWidth * defaultMaxGapRatio + 0.05),
+        );
+      }
+      // The only paragraph is also the last one: no bottom margin, as before.
+      final padding = t.widget<Padding>(
+        find
+            .ancestor(
+              of: find.byType(HyphenatedProse),
+              matching: find.byType(Padding),
+            )
+            .first,
+      );
+      expect(padding.padding, EdgeInsets.zero);
+    });
+
+    testWidgets('without patterns an inline justify is not honoured', (
+      t,
+    ) async {
+      BelarusianHyphenation.debugSet(null);
+      await t.pumpWidget(
+        host(
+          HyphenatedHtml(
+            data:
+                '<p class="semantic-first semantic-last" '
+                'style="text-align: justify;">$prose</p>',
+            style: styles,
+            selected: TextAlign.justify,
+          ),
+          400,
+        ),
+      );
+      for (final p in t.allRenderObjects.whereType<RenderParagraph>()) {
+        expect(p.textAlign, isNot(TextAlign.justify));
+      }
+    });
+
+    test('long lines between <br> are running text, short ones are verses', () {
+      const long =
+          '<p>ПЕРШАЕ ЧЫТАННЕ<br />Бо належала, каб той, дзеля якога ўсё, удасканаліў праз цярпенні.</p>';
+      const verse = '<p>Цябе, Пане,<br />просім змярканнем.</p>';
+      expect(alignUnsupportedProse(long), contains(proseLeftClass));
+      expect(alignUnsupportedProse(verse), isNot(contains(proseLeftClass)));
+      expect(
+        alignUnsupportedProse('<h3>Гімн</h3>$long'),
+        isNot(contains(proseLeftClass)),
+      );
+    });
+
+    test('a pericope title after its reference does not open a sung section', () {
+      final blocks = splitProseBlocks(
+        '<p class="liturgical-subheading">(Sermo 34) Заспяваем Пану песню любові</p>'
+        '<p>$prose</p>',
+        styles,
+      );
+      expect(blocks.where((b) => b.prose != null), hasLength(1));
+    });
+
+    test('plain dialogues stay left, other plain text keeps the choice', () {
+      expect(plainProseAlignment(prose, TextAlign.justify), TextAlign.justify);
+      expect(
+        plainProseAlignment('К. Пане, пачуй.\nН. Дзякуем.', TextAlign.justify),
+        TextAlign.left,
+      );
+    });
+
+    testWidgets('Hours: HTML and plain-text final prayers are hyphenated', (
+      t,
+    ) async {
+      BelarusianHyphenation.debugSet(hyph);
+      final source = completoriums()['advent-d1']!['compPr'] as String;
+      for (final content in [source, parseFragment(source).text!.trim()]) {
+        await t.pumpWidget(
+          ProviderScope(
+            overrides: [settingsProvider.overrideWith(_Settings.new)],
+            child: host(
+              officeDocument(
+                html: content,
+                body: const TextStyle(fontSize: 16, height: 1.6),
+                kind: 'prayer',
+              ),
+              358,
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(
+          flat(hyphRenders(t).single.plainText),
+          startsWith('Пане, пакорна просім Цябе'),
+        );
+      }
+    });
+
+    test('every collect of every hour is hyphenated or left-aligned', () {
+      var collects = 0;
+      for (final name in [
+        'completoriums',
+        'days',
+        'liturgicalTemplates',
+        'liturgicalProperTexts',
+      ]) {
+        final docs = decodeContentCollection(
+          File('assets/content/$name.json.gz').readAsBytesSync(),
+        ).docs;
+        for (final doc in docs.entries) {
+          for (final field in doc.value.entries) {
+            final value = field.value;
+            if (!field.key.endsWith('Pr') ||
+                value is! String ||
+                !value.contains('<')) {
+              continue;
+            }
+            for (final block in splitProseBlocks(prayerHtml(value), styles)) {
+              if (block.prose != null) {
+                collects++;
+                continue;
+              }
+              for (final p in parseFragment(
+                block.html!,
+              ).querySelectorAll('p')) {
+                // Rubrics and headings are left-aligned by their class; sung
+                // text (`*`, line breaks) is not ours.
+                final exempt =
+                    p.classes.any((c) => c.startsWith('liturgical-')) ||
+                    p.classes.contains(proseLeftClass) ||
+                    p.querySelector('br') != null ||
+                    p.text.contains('*') ||
+                    p.text.trim().length < 40;
+                expect(
+                  exempt,
+                  isTrue,
+                  reason: '$name/${doc.key}/${field.key}: ${p.outerHtml}',
+                );
+              }
+            }
+          }
+        }
+      }
+      expect(collects, greaterThan(3000));
+    });
+  });
+}
+
+class _Settings extends SettingsNotifier {
+  @override
+  SettingsState build() => const SettingsState();
 }
