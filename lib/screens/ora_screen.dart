@@ -763,6 +763,9 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     for (var i = 1; i <= 6; i++) {
       final ps = (invit['invitatoriumPs$i']?.toString() ?? '').trim();
       if (ps.isEmpty) break;
+      if (i > 1) {
+        items.add(_OraItem.psalmGap(LiturgicalSpacing.antiphonToPsalm));
+      }
       items.add(
         _OraItem.antiphon(
           ant,
@@ -771,6 +774,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
           followingPsalmHtml: ps,
         ),
       );
+      items.add(_OraItem.psalmGap(LiturgicalSpacing.antiphonToPsalm));
       items.add(
         _OraItem.psalm(
           ps,
@@ -779,6 +783,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
         ),
       );
     }
+    items.add(_OraItem.psalmGap(LiturgicalSpacing.antiphonToPsalm));
     items.add(
       _OraItem.antiphon(ant, controller: antController, showPicker: false),
     );
@@ -1216,8 +1221,9 @@ class _OraScreenState extends ConsumerState<OraScreen> {
   }
 
   void _addPaterAndPrayer(List<_OraItem> items, String prayer) {
-    // The prayer heading owns this transition. Keep the ordinary trailing
-    // space on Pater Noster only when the prayer is absent.
+    // Use the existing neutral section boundary on both sides of Pater.
+    // The following collect must not add another section gap.
+    _addMajorBoundary(items);
     items.add(
       _OraItem.plain(
         _kPaterNoster,
@@ -1591,11 +1597,9 @@ class _OraItem {
       _OraItem._(_OraItemType.blockHeader, title, startsSection: startsSection);
 
   factory _OraItem.divider() => const _OraItem._(_OraItemType.divider, '');
-  factory _OraItem.psalmGap() => _OraItem._(
-    _OraItemType.psalmGap,
-    '',
-    gapHeight: LiturgicalSpacing.psalmBlockToNext,
-  );
+  factory _OraItem.psalmGap([
+    double height = LiturgicalSpacing.psalmBlockToNext,
+  ]) => _OraItem._(_OraItemType.psalmGap, '', gapHeight: height);
 
   factory _OraItem.psalmBlock(
     String html, {
@@ -1689,7 +1693,12 @@ class _OraItem {
       case _OraItemType.divider:
         return const LiturgicalSectionDivider();
       case _OraItemType.psalmGap:
-        return SizedBox(height: gapHeight);
+        return SizedBox(
+          height: LiturgicalSpacing.psalmGap(
+            gapHeight!,
+            MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
+          ),
+        );
       case _OraItemType.psalmBlock:
         return _LiturgicalPsalmBlock(
           source: content,
@@ -1907,7 +1916,12 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
         children: [
           for (var i = 0; i < models.length; i++) ...[
             if (i > 0)
-              const SizedBox(height: LiturgicalSpacing.psalmBlockToNext),
+              SizedBox(
+                height: LiturgicalSpacing.psalmGap(
+                  LiturgicalSpacing.psalmBlockToNext,
+                  MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
+                ),
+              ),
             _renderModel(context, models[i]),
           ],
         ],
@@ -1918,16 +1932,20 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
   Widget _renderModel(BuildContext context, LiturgicalPsalmModel model) {
     final reader = ReaderTheme.of(context);
     final size = textStyle.fontSize ?? 16;
+    final effectiveSize = MediaQuery.textScalerOf(context).scale(size);
+    double gap(double base) => LiturgicalSpacing.psalmGap(base, effectiveSize);
+    final stropheGap = gap(LiturgicalSpacing.psalmStropheAfter);
     final styles = {
-      ...liturgicalDocumentStyles(reader: reader, body: textStyle),
+      ...liturgicalDocumentStyles(
+        reader: reader,
+        body: textStyle,
+        paragraphAfter: stropheGap,
+      ),
       '.psalm-strophe': Style(
-        margin: Margins.only(bottom: LiturgicalSpacing.paragraphAfter),
+        margin: Margins.only(bottom: stropheGap),
       ),
       '.psalm-strophe-even': Style(
-        margin: Margins.only(
-          left: 16,
-          bottom: LiturgicalSpacing.paragraphAfter,
-        ),
+        margin: Margins.only(left: 16, bottom: stropheGap),
       ),
       '.semantic-last': Style(margin: Margins.zero),
       '.psalm-strophe-even.semantic-last': Style(
@@ -1979,24 +1997,28 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
               followingPsalmHtml: model.bodyHtml,
             ),
           ),
-          const SizedBox(height: LiturgicalSpacing.antiphonToPsalm),
+          SizedBox(
+            height: gap(metadata.isEmpty
+                ? LiturgicalSpacing.antiphonToPsalm
+                : LiturgicalSpacing.antiphonToMetadata),
+          ),
         ],
         for (var i = 0; i < metadata.length; i++) ...[
-          if (i > 0) const SizedBox(height: 2),
+          if (i > 0) SizedBox(height: gap(2)),
           KeyedSubtree(
             key: Key('liturgical-psalm-metadata-$i'),
             child: _metadata(context, metadata[i], size),
           ),
         ],
         if (metadata.isNotEmpty)
-          const SizedBox(height: LiturgicalSpacing.metadataToBody),
+          SizedBox(height: stropheGap),
         if (model.bodyHtml.trim().isNotEmpty)
           KeyedSubtree(
             key: const Key('liturgical-psalm-body'),
             child: _psalmBody(model, styles, reader),
           ),
         if (model.repeatedAntiphon case final repeated?) ...[
-          const SizedBox(height: LiturgicalSpacing.antiphonToPsalm),
+          SizedBox(height: gap(LiturgicalSpacing.antiphonToPsalm)),
           KeyedSubtree(
             key: const Key('liturgical-psalm-repeat'),
             child: antiphon(repeated, showPicker: false),
@@ -2182,16 +2204,22 @@ class _HtmlOrText extends ConsumerWidget {
               alternativeKind == 'gospel-antiphon'
         ? 0.0
         : LiturgicalSpacing.paragraphAfter;
+    final psalmStropheGap = LiturgicalSpacing.psalmGap(
+      LiturgicalSpacing.psalmStropheAfter,
+      MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
+    );
     final styles = <String, Style>{
       ...liturgicalDocumentStyles(
         reader: reader,
         body: alternativeKind == 'hymn'
             ? textStyle.copyWith(height: ReaderTheme.hymnHeight)
             : textStyle,
-        paragraphAfter: paragraphSpacing,
+        paragraphAfter: isPsalm ? psalmStropheGap : paragraphSpacing,
       ),
-      '.psalm-strophe': Style(margin: Margins.only(bottom: 8)),
-      '.psalm-strophe-even': Style(margin: Margins.only(left: 16, bottom: 8)),
+      '.psalm-strophe': Style(margin: Margins.only(bottom: psalmStropheGap)),
+      '.psalm-strophe-even': Style(
+        margin: Margins.only(left: 16, bottom: psalmStropheGap),
+      ),
       '.ora-ant': Style(
         color: reader.ink,
         fontWeight: FontWeight.w600,
@@ -2238,7 +2266,7 @@ class _HtmlOrText extends ConsumerWidget {
           }
         }
         return PsalmChoirHtml(
-          html: displayed,
+          html: normalizeSemanticBody(displayed),
           style: styles,
           textColor: textColor,
           rubricColor: reader.rubric,
@@ -2286,7 +2314,10 @@ class _HtmlOrText extends ConsumerWidget {
         selected: textAlignment,
       );
     }
-    return Html(data: formatted, style: styles);
+    return Html(
+      data: isAntiphon ? keepCadenceWithWord(formatted) : formatted,
+      style: styles,
+    );
   }
 
   Widget _renderOfficeHtml(
