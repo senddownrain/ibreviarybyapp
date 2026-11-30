@@ -244,6 +244,7 @@ const _bookSelectorRank = {
   'period-day': 1,
   'relative': 1,
   'all': 2,
+  'any': 2,
   'period-phase': 3,
   'period': 4,
 };

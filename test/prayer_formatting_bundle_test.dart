@@ -48,7 +48,8 @@ void main() {
       expect(doc.querySelectorAll('br').length, greaterThan(20));
       expect(
         doc.querySelectorAll('.prayer-speaker').map((e) => e.text),
-        contains('С.:'),
+        // The bundled `text` prints «С.», the older versions «С.:».
+        contains(matches(r'^С\.:?$')),
       );
       expect(doc.querySelectorAll('em'), isNotEmpty);
     },

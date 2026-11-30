@@ -41,13 +41,8 @@ void main() {
             record['date'] as String,
             diocese: diocese,
           );
-          // The Web fixture predates the owner decision of 28.11.2026 that
-          // restores the 9 December memorial; its readings are the weekday's.
           final actual = [
-            for (final item in readingReferencesForDay(
-              day,
-              index,
-            ).where((item) => item.optionId != 'sv-juan-diego'))
+            for (final item in readingReferencesForDay(day, index))
               {
                 'optionId': item.optionId,
                 'status': item.status,

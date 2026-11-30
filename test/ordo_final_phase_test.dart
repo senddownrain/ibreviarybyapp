@@ -393,9 +393,10 @@ void main() {
     test('volumes are day metadata, not notes', () {
       final day = engine.resolve('2025-11-02');
       final books = engine.booksOf(day)!;
-      expect(books.lectionaryVolume, 'III');
-      expect(books.hoursVolume, 'III');
-      expect(books.label, 'Лекцыянарый т. III · Літургія гадзінаў т. III');
+      // Ordinary Time week 31: Hours volume IV (weeks 18–34).
+      expect(books.lectionaryVolume, 'V');
+      expect(books.hoursVolume, 'IV');
+      expect(books.label, 'Лекцыянарый т. V · Літургія гадзінаў т. IV');
       expect(books.noteIds, isNotEmpty);
       final notes = engine.notesOf(day);
       expect(notes.any(isBooksNote), isFalse);

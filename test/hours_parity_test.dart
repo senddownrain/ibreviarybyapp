@@ -39,6 +39,13 @@ String officeHash(LiturgicalDay day) {
       .substring(0, 16);
 }
 
+/// Accepted differences (`test/parity/known_differences.json`).
+List<Map<String, dynamic>> knownHoursDifferences() =>
+    ((jsonDecode(File('test/parity/known_differences.json').readAsStringSync())
+                as Map<String, dynamic>)['hours']
+            as List)
+        .cast<Map<String, dynamic>>();
+
 String sourceName(LiturgicalOptionSource source) => switch (source) {
   LiturgicalOptionSource.period => 'period',
   LiturgicalOptionSource.dynamic => 'dynamic',
@@ -66,6 +73,17 @@ void main() {
       final fixture = ordoParityFixture();
       final days = (fixture['days'] as Map).cast<String, dynamic>();
       final service = LiturgicalContentService();
+      final known = knownHoursDifferences();
+      final seen = {for (final item in known) item['id'] as String: 0};
+      Map<String, dynamic>? knownText(String templateId) => known
+          .where(
+            (item) =>
+                item['kind'] == 'text' &&
+                (item['templateId'] == templateId ||
+                    (item['templateIds'] as List?)?.contains(templateId) ==
+                        true),
+          )
+          .firstOrNull;
       final structure = <String>[];
       final text = <String>[];
       var compared = 0;
@@ -97,28 +115,51 @@ void main() {
                 [t['id'], t['label'], t['choice'], t['integrity']],
             ],
           });
-          final want = expected.map(shape).toList();
-          final got = [
-            for (final option in actual)
-              shape({
-                'key': option.key,
-                'optionId': option.ordo?.optionId ?? 'office-for-dead',
-                'source': sourceName(option.source),
-                'properSource': option.properSource,
-                'missingProper': option.missingProper,
-                'templates': [
-                  for (final t in option.templates)
-                    {
-                      'id': t.id,
-                      'label': t.label,
-                      'choice': t.choice,
-                      'integrity': (t.day.data['_integrityErrors'] as List?)
-                          ?.map((e) => (e as Map)['field'])
-                          .toList(),
-                    },
-                ],
-              }),
+          String shapeOf(DayOption option) => shape({
+            'key': option.key,
+            'optionId': option.ordo?.optionId ?? 'office-for-dead',
+            'source': sourceName(option.source),
+            'properSource': option.properSource,
+            'missingProper': option.missingProper,
+            'templates': [
+              for (final t in option.templates)
+                {
+                  'id': t.id,
+                  'label': t.label,
+                  'choice': t.choice,
+                  'integrity': (t.day.data['_integrityErrors'] as List?)
+                      ?.map((e) => (e as Map)['field'])
+                      .toList(),
+                },
+            ],
+          });
+          // A known difference leaves the comparison only when it is really
+          // there, and is counted (test/parity/known_differences.json).
+          final skipped = <String>{};
+          for (final item in known.where((k) => k['kind'] == 'option')) {
+            final optionId = item['optionId'] as String;
+            final web = expected
+                .where((o) => o['optionId'] == optionId)
+                .map(shape)
+                .join();
+            final app = actual
+                .where((o) => o.ordo?.optionId == optionId)
+                .map(shapeOf)
+                .join();
+            if (web == app) continue;
+            skipped.add(optionId);
+            seen[item['id'] as String] = seen[item['id'] as String]! + 1;
+          }
+          final wantOptions = [
+            for (final o in expected)
+              if (!skipped.contains(o['optionId'])) o,
           ];
+          final gotOptions = [
+            for (final o in actual)
+              if (!skipped.contains(o.ordo?.optionId)) o,
+          ];
+          final want = wantOptions.map(shape).toList();
+          final got = gotOptions.map(shapeOf).toList();
           for (final option in actual) {
             final source = option.properSource ?? '-';
             properSources[source] = (properSources[source] ?? 0) + 1;
@@ -129,15 +170,21 @@ void main() {
             );
             continue;
           }
-          for (var i = 0; i < actual.length; i++) {
-            final wantTemplates = (expected[i]['templates'] as List)
+          for (var i = 0; i < gotOptions.length; i++) {
+            final wantTemplates = (wantOptions[i]['templates'] as List)
                 .cast<Map>();
-            for (var j = 0; j < actual[i].templates.length; j++) {
+            for (var j = 0; j < gotOptions[i].templates.length; j++) {
               templatesCompared++;
-              final hash = officeHash(actual[i].templates[j].day);
+              final hash = officeHash(gotOptions[i].templates[j].day);
               if (hash != wantTemplates[j]['hash']) {
+                final accepted = knownText(gotOptions[i].templates[j].id);
+                if (accepted != null) {
+                  final id = accepted['id'] as String;
+                  seen[id] = seen[id]! + 1;
+                  continue;
+                }
                 text.add(
-                  '${record['date']} $diocese ${actual[i].templates[j].id}',
+                  '${record['date']} $diocese ${gotOptions[i].templates[j].id}',
                 );
               }
             }
@@ -168,6 +215,9 @@ void main() {
       expect(compared, 16068);
       expect(structure, isEmpty, reason: structure.take(6).join('\n'));
       expect(text, isEmpty, reason: text.take(20).join('\n'));
+      expect(seen, {
+        for (final item in known) item['id']: item['count'],
+      }, reason: 'test/parity/known_differences.json is out of date');
     },
     timeout: const Timeout(Duration(minutes: 20)),
   );

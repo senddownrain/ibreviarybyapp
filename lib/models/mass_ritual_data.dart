@@ -303,8 +303,7 @@ const kMassRitual = MassRitual(
       title: 'The Order of Mass',
       bundledAsset: 'assets/mass/order-of-mass-en.md',
       strongMarksResponses: true,
-      source:
-          'Excerpts from the English translation of The Roman Missal © 2010, International Commission on English in the Liturgy Corporation. All rights reserved. Compilation & layout © 2011 Catholic Bishops’ Conference of England and Wales. www.missal.org.uk',
+      source: 'The Roman Missal',
       callRole: 'priest',
       markers: {
         'introductory-rites': ['Уступныя абрады', 'The Introductory Rites'],
