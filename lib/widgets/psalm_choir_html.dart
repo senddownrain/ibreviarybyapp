@@ -77,10 +77,12 @@ class _PsalmChoirHtmlState extends State<PsalmChoirHtml> {
       excludeSemantics: true,
       child: Html(
         key: ValueKey((selected, mode)),
-        data: preparePsalmChoirHtml(
-          widget.html,
-          selectedChoir: selected,
-          mode: mode,
+        data: keepCadenceWithWord(
+          preparePsalmChoirHtml(
+            widget.html,
+            selectedChoir: selected,
+            mode: mode,
+          ),
         ),
         onLinkTap: (url, attributes, element) {
           final choir = switch (url) {
