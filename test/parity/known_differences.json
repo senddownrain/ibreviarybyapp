@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "about": "Web ↔ Flutter differences that are accepted for now. Every entry has an exact count: a new difference fails the test, and so does an entry that stopped occurring (delete it then). Never add an entry to silence an unexplained failure.",
+  "about": "Web ↔ Flutter differences that are accepted for now. Every entry has an exact count: a new difference fails the test, and so does an entry that stopped occurring (delete it then). Never add an entry to silence an unexplained failure. `mayBeFixed` allows zero while a fix is being merged on the other platform; delete the entry afterwards.",
   "hours": [
     {
       "id": "immaculate-heart-common-not-published",
@@ -11,7 +11,8 @@
       "flutter": "«З дня» + Common of the Blessed Virgin Mary (fallback in liturgical_content_service.dart)",
       "reason": "The published liturgicalCelebrations/immaculate-heart has no `templates`; the Web repository definition has ['blessed-virgin-mary'] but it was never published. Data fix, owner decision.",
       "source": "mybrev src/data/ordo/calendar-definitions.json; mybrev tests/immaculate-heart-hours.test.mjs",
-      "removeWhen": "the calendar definition is published and the app bundle refreshed"
+      "removeWhen": "the Web fallback (mybrev ordoDayOptions.js) is on main, or the calendar definition is published",
+      "mayBeFixed": true
     },
     {
       "id": "high-priest-daytime-collect-ending",

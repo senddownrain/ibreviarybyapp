@@ -6,9 +6,10 @@ const fullOfficeCollectConclusion =
     'Праз Пана нашага Езуса Хрыста, Твайго Сына, які з Табою жыве і '
     'валадарыць у еднасці Духа Святога, Бог, праз усе вякі вечныя. Амэн.';
 
-final _shortAtEnd = RegExp(r'Праз\s+Пана\s+нашага\.\s*$');
+// The full stop is optional: some stored collects end «…Праз Пана нашага».
+final _shortAtEnd = RegExp(r'Праз\s+Пана\s+нашага\.?\s*$');
 final _shortHtmlAtEnd = RegExp(
-  r'Праз(?:\s|&nbsp;|&#0*160;|&#x0*a0;)+Пана(?:\s|&nbsp;|&#0*160;|&#x0*a0;)+нашага\.(?=(?:\s*</(?:span|font|b|strong|i|em|a)>)*\s*$)',
+  r'Праз(?:\s|&nbsp;|&#0*160;|&#x0*a0;)+Пана(?:\s|&nbsp;|&#0*160;|&#x0*a0;)+нашага\.?(?=(?:\s*</(?:span|font|b|strong|i|em|a)>)*\s*$)',
   caseSensitive: false,
 );
 

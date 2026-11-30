@@ -216,7 +216,10 @@ void main() {
       expect(structure, isEmpty, reason: structure.take(6).join('\n'));
       expect(text, isEmpty, reason: text.take(20).join('\n'));
       expect(seen, {
-        for (final item in known) item['id']: item['count'],
+        for (final item in known)
+          item['id']: item['mayBeFixed'] == true && seen[item['id']] == 0
+              ? 0
+              : item['count'],
       }, reason: 'test/parity/known_differences.json is out of date');
     },
     timeout: const Timeout(Duration(minutes: 20)),
