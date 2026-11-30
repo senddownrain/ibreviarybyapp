@@ -783,7 +783,9 @@ class _OraScreenState extends ConsumerState<OraScreen> {
         ),
       );
     }
-    items.add(_OraItem.psalmGap(LiturgicalSpacing.antiphonToPsalm));
+    if (items.last.type == _OraItemType.psalm) {
+      items.add(_OraItem.psalmGap(LiturgicalSpacing.antiphonToPsalm));
+    }
     items.add(
       _OraItem.antiphon(ant, controller: antController, showPicker: false),
     );
@@ -1225,13 +1227,10 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     // The following collect must not add another section gap.
     _addMajorBoundary(items);
     items.add(
-      _OraItem.plain(
-        _kPaterNoster,
-        trailingSpacing: prayer.isEmpty ? LiturgicalSpacing.plainTextAfter : 0,
-      ),
+      _OraItem.plain(_kPaterNoster, trailingSpacing: 0),
     );
+    _addMajorBoundary(items);
     if (prayer.isNotEmpty) {
-      _addMajorBoundary(items);
       items.add(
         _OraItem.labeled(
           'Малітва',
