@@ -180,6 +180,78 @@ void main() {
     });
   });
 
+  group('contents shortcut', () {
+    const shortcut = Key('compendium-contents-action');
+
+    testWidgets('returns directly to contents after nested navigation', (
+      tester,
+    ) async {
+      final router = _router();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(_app(router));
+      await tester.pumpAndSettle();
+      expect(find.byKey(shortcut), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('compendium-part-p1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(shortcut), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('compendium-question-row-1')));
+      await tester.pumpAndSettle();
+      final next = find.byKey(const Key('compendium-next'));
+      await tester.ensureVisible(next);
+      await tester.pumpAndSettle();
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(_location(router), '/prayers/compendium/question/2');
+
+      await tester.tap(find.byKey(shortcut));
+      await tester.pumpAndSettle();
+      expect(_location(router), compendiumLocation());
+      expect(find.byKey(const ValueKey('compendium-part-p1')), findsOneWidget);
+      expect(find.byKey(shortcut), findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_location(router), '/prayers');
+    });
+
+    testWidgets('search overlay shortcut clears query and returns to contents', (
+      tester,
+    ) async {
+      final router = _router(
+        initialLocation: '/prayers/compendium/part/p1?target=q079',
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(_app(router));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('compendium-search-field'));
+      await tester.enterText(field, '42');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('compendium-search-overlay')), findsOneWidget);
+
+      await tester.tap(find.byKey(shortcut));
+      await tester.pumpAndSettle();
+      expect(_location(router), compendiumLocation());
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(find.byKey(const ValueKey('compendium-part-p1')), findsOneWidget);
+      expect(find.byKey(const Key('compendium-results-count')), findsNothing);
+    });
+
+    testWidgets('works from a cold question deep link', (tester) async {
+      final router = _router(
+        initialLocation: '/prayers/compendium/question/42',
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(_app(router));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(shortcut));
+      await tester.pumpAndSettle();
+      expect(_location(router), compendiumLocation());
+      expect(find.byKey(const ValueKey('compendium-part-p1')), findsOneWidget);
+      expect(find.byKey(shortcut), findsNothing);
+    });
+  });
+
   group('flat Part navigation', () {
     testWidgets('root → Part I shows section, q1, subsection and q2–5 inline', (
       tester,
