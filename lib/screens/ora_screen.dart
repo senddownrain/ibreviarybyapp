@@ -1226,9 +1226,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     // Use the existing neutral section boundary on both sides of Pater.
     // The following collect must not add another section gap.
     _addMajorBoundary(items);
-    items.add(
-      _OraItem.plain(_kPaterNoster, trailingSpacing: 0),
-    );
+    items.add(_OraItem.plain(_kPaterNoster, trailingSpacing: 0));
     _addMajorBoundary(items);
     if (prayer.isNotEmpty) {
       items.add(
@@ -1769,6 +1767,9 @@ class _OraItem {
 
       case _OraItemType.plain:
         return Column(
+          key: content == _kPaterNoster
+              ? const Key('liturgical-pater-noster')
+              : null,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (label != null)
