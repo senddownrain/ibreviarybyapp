@@ -608,6 +608,12 @@ class _OraScreenState extends ConsumerState<OraScreen> {
           },
           icon: const PhosphorIcon(PhosphorIconsRegular.bookOpenText, size: 19),
           label: const Text('Чытанні'),
+          style: TextButton.styleFrom(
+            textStyle: const TextStyle(
+              fontSize: LiturgicalHeaderTypography.rank,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ),
       ],
     );
