@@ -618,19 +618,33 @@ void main() {
           .toList();
       if (dayId == 'smoke') {
         const expectedBoundaries = {
-          'laudes': 4,
-          'vespers': 4,
+          'laudes': 5,
+          'vespers': 5,
           'terz': 2,
           'sext': 2,
           'non': 2,
           'lectionis': 3,
           'completorium': 5,
-          'morning': 7,
+          'morning': 8,
         };
         expect(
           find.byType(LiturgicalSectionDivider),
           findsNWidgets(expectedBoundaries[hour]!),
         );
+        if (const {'laudes', 'vespers', 'morning'}.contains(hour)) {
+          final pater = find.byKey(const Key('liturgical-pater-noster'));
+          expect(pater, findsOneWidget);
+          final rect = tester.getRect(pater);
+          final boundaries = find.byType(LiturgicalSectionDivider);
+          final positions = [
+            for (var i = 0; i < boundaries.evaluate().length; i++)
+              tester.getRect(boundaries.at(i)),
+          ];
+          expect(positions.any((r) => (r.bottom - rect.top).abs() < 1),
+              isTrue, reason: 'divider immediately before Pater');
+          expect(positions.any((r) => (r.top - rect.bottom).abs() < 1),
+              isTrue, reason: 'divider immediately after Pater');
+        }
         expect(
           find.byType(LiturgicalHeadingReferenceRow),
           findsNWidgets(hour == 'morning' ? 2 : 1),
@@ -844,6 +858,9 @@ void main() {
     }
 
     final laudes = await gaps('smoke', 'laudes');
+    expect(laudes[0], closeTo(LiturgicalSpacing.antiphonToMetadata, .5));
+    expect(laudes[1], closeTo(LiturgicalSpacing.psalmStropheAfter, .5));
+    expect(laudes[2], closeTo(LiturgicalSpacing.psalmBlockToNext, .5));
     final sext = await gaps('smoke', 'terz');
     final structured = await gaps('structured-smoke', 'laudes');
     for (var i = 0; i < laudes.length; i++) {
