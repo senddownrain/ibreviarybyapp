@@ -9,6 +9,7 @@ import 'package:mybrev_flutter/screens/prayers_screen.dart';
 import 'package:mybrev_flutter/theme/glass.dart';
 import 'package:mybrev_flutter/utils/compendium_search.dart';
 import 'package:mybrev_flutter/utils/system_insets.dart';
+import 'package:mybrev_flutter/widgets/compendium/compendium_contents_pill.dart';
 import 'package:mybrev_flutter/widgets/compendium/compendium_widgets.dart';
 import 'package:mybrev_flutter/widgets/floating_top_actions.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
@@ -275,10 +276,9 @@ class _CompendiumSearchResultsPage extends ConsumerWidget {
               itemBuilder: (context, index) => children[index],
             ),
           ),
-          FloatingTopActions(
-            showBack: true,
+          const FloatingTopActions(
+            leadingGroup: CompendiumContentsPill(),
             showOverflow: false,
-            seasonColor: cs.tertiary,
           ),
         ],
       ),
