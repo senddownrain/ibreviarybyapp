@@ -190,6 +190,8 @@ void main() {
     final emphasis = (text.textSpan! as TextSpan).children!.first as TextSpan;
     expect(emphasis.text, 'Успамін');
     expect(emphasis.style?.fontWeight, FontWeight.w600);
+    expect(emphasis.style?.fontSize, 17);
+    expect(text.style?.fontSize, 15);
     tester.view.reset();
   });
 
@@ -227,15 +229,15 @@ void main() {
     expect(tester.getRect(action).contains(tester.getCenter(title)), isTrue);
     expect(tester.getRect(action).contains(tester.getCenter(metadata)), isTrue);
     expect(
-      (tester.getRect(edit).center.dy - tester.getRect(metadata).center.dy).abs(),
+      (tester.getRect(edit).center.dy - tester.getRect(title).center.dy).abs(),
       lessThan(15),
     );
     final surface = tester.widget<Ink>(
       find.descendant(of: action, matching: find.byType(Ink)),
     );
     final decoration = surface.decoration! as BoxDecoration;
-    expect(decoration.border, isNotNull);
-    expect(decoration.color!.a, closeTo(0.025, 0.0001));
+    expect(decoration.border, isNull);
+    expect(decoration.color, isNull);
     final inkWell = tester.widget<InkWell>(action);
     expect(inkWell.overlayColor!.resolve({WidgetState.pressed})!.a,
         closeTo(0.08, 0.0001));
@@ -292,8 +294,8 @@ void main() {
     final heading = tester.widget<Text>(
       find.descendant(of: title, matching: find.byType(Text)),
     );
-    expect(heading.style!.fontSize, 29);
-    expect(heading.textScaler!.scale(29), 29);
+    expect(heading.style!.fontSize, 24);
+    expect(heading.textScaler!.scale(24), 24);
     expect(heading.maxLines, isNull);
     expect(spotlight, tester.getRect(action),
         reason: 'The tour must spotlight the WHOLE tappable day.');
@@ -329,7 +331,7 @@ void main() {
     expect(tester.takeException(), isNull);
     tester.view.reset();
   });
-  testWidgets('dark theme has a soft 3.5 percent selection surface', (
+  testWidgets('dark theme keeps the celebration frameless with press feedback', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -358,8 +360,8 @@ void main() {
       find.descendant(of: action, matching: find.byType(Ink)),
     );
     final decoration = ink.decoration! as BoxDecoration;
-    expect(decoration.border, isNotNull);
-    expect(decoration.color!.a, closeTo(0.035, 0.0001));
+    expect(decoration.border, isNull);
+    expect(decoration.color, isNull);
     expect(
       tester.widget<InkWell>(action)
           .overlayColor!.resolve({WidgetState.pressed})!.a,
