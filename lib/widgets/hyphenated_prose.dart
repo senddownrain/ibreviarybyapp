@@ -20,7 +20,7 @@ enum ProseLayout { b2, d, fallback }
 /// * saved "Па шырыні", enough characters/line   → B2 (justified + hyphens)
 /// * saved "Па шырыні", narrow line / large type  → D
 /// * hyphenation data not available               → fallback (stock renderer,
-///   adaptive alignment exactly as before)
+///   left-aligned: justifying without hyphens opens huge gaps)
 ProseLayout proseLayoutFor({
   required TextAlign selected,
   required double maxWidth,
@@ -41,7 +41,7 @@ ProseLayout proseLayoutFor({
 }
 
 /// One prose paragraph (an inline span tree) with Belarusian hyphenation.
-/// Falls back to a plain `Text.rich` with the adaptive alignment.
+/// Without the patterns it is a plain left-aligned `Text.rich`.
 class HyphenatedProse extends StatelessWidget {
   const HyphenatedProse({
     super.key,
@@ -79,12 +79,16 @@ class HyphenatedProse extends StatelessWidget {
         if (layout == ProseLayout.fallback || _hasWidgetSpan(span)) {
           return Text.rich(
             span,
-            textAlign: effectiveProseAlignment(
-              selected: selected,
-              maxWidth: constraints.maxWidth,
-              style: style,
-              textScaler: scaler,
-            ),
+            // Without the patterns nothing is justified. Verse numbers
+            // (`WidgetSpan`) keep the stock renderer as before.
+            textAlign: hyphenator == null
+                ? TextAlign.left
+                : effectiveProseAlignment(
+                    selected: selected,
+                    maxWidth: constraints.maxWidth,
+                    style: style,
+                    textScaler: scaler,
+                  ),
           );
         }
         return HyphenatedJustifiedText(
@@ -127,8 +131,11 @@ class HyphenatedHtml extends StatelessWidget {
       ValueListenableBuilder<BelarusianHyphenator?>(
         valueListenable: BelarusianHyphenation.notifier,
         builder: (context, hyphenator, _) => hyphenator == null
-            // Patterns not loaded (yet): exactly the pre-hyphenation widget.
-            ? _stock(data, selected)
+            // Patterns not loaded (yet): the stock renderer, never justified.
+            ? _stock(
+                data.replaceAll(_inlineJustify, 'text-align:left'),
+                TextAlign.left,
+              )
             : _blocks(context),
       );
 
@@ -201,6 +208,11 @@ class HyphenatedHtml extends StatelessWidget {
   );
 }
 
+final _inlineJustify = RegExp(
+  r'text-align\s*:\s*justify',
+  caseSensitive: false,
+);
+
 /// A top-level block: either a prose paragraph or a chunk of other HTML.
 class ProseBlock {
   const ProseBlock.prose(this.prose) : html = null;
@@ -245,6 +257,21 @@ const proseLeftClass = 'prose-left';
 
 final _responsorySection = RegExp('рэспансорый', caseSensitive: false);
 
+final _lineBreak = RegExp(r'<br\b[^>]*>', caseSensitive: false);
+
+/// Lines between `<br>`s that fit even the narrowest justified column
+/// ([kJustifyMinCharsPerLine]) never wrap: a real verse, left as it is. A
+/// longer line wraps and would be justified with wide gaps.
+bool _hasOnlyShortLines(dom.Element e) {
+  final lines = e.innerHtml.split(_lineBreak);
+  return lines.length > 1 &&
+      lines.every(
+        (l) =>
+            (parseFragment(l).text ?? '').trim().length <=
+            kJustifyMinCharsPerLine,
+      );
+}
+
 /// Left-aligns what we cannot hyphenate but would otherwise be stretched:
 /// liturgical dialogues ("Цэлебрант:", "Усе:", "К.", "Н.") and running
 /// paragraphs / list items with links or other unsupported markup. Verses,
@@ -261,7 +288,8 @@ void _alignLeftIfRunningText(
   ];
   for (final e in candidates) {
     if (e.classes.any((c) => !_allowedPClasses.contains(c)) ||
-        e.text.contains('*') ||
+        // A stray unclosed `**` from the source is not a psalm flexa.
+        e.text.replaceAll('**', '').contains('*') ||
         e.text.contains('†')) {
       continue;
     }
@@ -273,7 +301,11 @@ void _alignLeftIfRunningText(
     final dialogue =
         e.querySelector('.prayer-speaker') != null ||
         _antiphonOrDialogue.hasMatch(e.text);
-    final verse = verseSection || e.querySelector('br') != null;
+    // In a sung section only line-broken text is a verse; a plain paragraph
+    // there is running text and must not be justified without hyphens.
+    final verse =
+        _hasOnlyShortLines(e) ||
+        (verseSection && e.querySelector('br') != null);
     if (dialogue ? responsorySection : verse) {
       continue;
     }
@@ -308,7 +340,11 @@ bool? _opensVerseSection(dom.Element e) {
       ) ||
       (e.classes.any((c) => c == 'prayer-rubric' || c == 'liturgical-rubric') &&
           e.text.trim().length < 60);
-  return heading ? _verseSection.hasMatch(e.text) : null;
+  // A pericope title under its source reference ("(Sermo 34) Заспяваем Пану
+  // песню любові") names a prose reading, not a sung section.
+  return heading && !e.text.trimLeft().startsWith('(')
+      ? _verseSection.hasMatch(e.text)
+      : null;
 }
 
 /// Splits an HTML fragment into prose paragraphs and "everything else".
@@ -356,7 +392,9 @@ List<ProseBlock> splitProseBlocks(
 }
 
 const _proseTags = {'em', 'i', 'strong', 'b', 'span'};
-const _allowedPClasses = {'semantic-last'};
+
+/// Edge markers added by `normalizeSemanticBody`; they only affect margins.
+const _allowedPClasses = {'semantic-first', 'semantic-last'};
 
 /// Only properties [proseSpan] can reproduce (colour, weight, slant,
 /// decoration line, size). Anything else keeps the stock renderer.
@@ -396,6 +434,13 @@ bool isReproducibleParagraphStyle(Style? s) =>
         s.whiteSpace == null &&
         s.width == null &&
         s.height == null);
+
+/// Text without markup (a prayer or reading stored as a plain string).
+/// Dialogues stay left-aligned.
+TextAlign plainProseAlignment(String text, TextAlign selected) =>
+    text.split('\n').any(_antiphonOrDialogue.hasMatch)
+    ? TextAlign.left
+    : selected;
 
 /// Conservative: only a plain `<p>` of running text qualifies. Everything
 /// whose look or behaviour cannot be reproduced exactly stays with `Html`:

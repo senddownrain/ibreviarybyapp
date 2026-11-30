@@ -2143,9 +2143,21 @@ class _HtmlOrText extends ConsumerWidget {
         },
       );
     }
-    if (alternativeKind == 'reading' ||
-        alternativeKind == 'office-reading' ||
-        alternativeKind == 'responsory') {
+    // Plain-text prose gets the same hyphenating renderer as HTML prose.
+    // Rubric marks (`*`, `†`) keep their colouring and are never justified.
+    if (alignable && !content.contains(RegExp(r'[*†]'))) {
+      final style = textStyle.copyWith(height: ReaderTheme.bodyHeight);
+      // Keyed by the text, so a selection never carries over to another one.
+      return SelectionArea(
+        key: ValueKey(content),
+        child: HyphenatedProse(
+          span: TextSpan(text: content, style: style),
+          selected: plainProseAlignment(content, textAlignment),
+          style: style,
+        ),
+      );
+    }
+    if (alternativeKind == 'responsory') {
       return _renderHtml(context, content, textAlignment);
     }
     return _LiturgicalSelectableText(
@@ -2153,7 +2165,6 @@ class _HtmlOrText extends ConsumerWidget {
           ? omitTrailingPaterNoster(content)
           : content,
       textStyle: textStyle,
-      textAlign: alignable ? textAlignment : TextAlign.left,
     );
   }
 
@@ -2441,12 +2452,10 @@ class _HtmlOrText extends ConsumerWidget {
 class _LiturgicalSelectableText extends StatelessWidget {
   final String content;
   final TextStyle textStyle;
-  final TextAlign textAlign;
 
   const _LiturgicalSelectableText({
     required this.content,
     required this.textStyle,
-    this.textAlign = TextAlign.left,
   });
 
   @override
@@ -2468,7 +2477,7 @@ class _LiturgicalSelectableText extends StatelessWidget {
             ),
         ],
       ),
-      textAlign: textAlign,
+      textAlign: TextAlign.left,
     );
   }
 }
