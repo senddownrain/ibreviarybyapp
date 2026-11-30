@@ -47,45 +47,50 @@ void main() {
     },
   );
 
-  test('the footer follows the same explicit destinations as the Web reader', () {
-    final day = LiturgicalDay.fromMap({
-      'id': 'variant',
-      'title': 'Дзень',
-      'invitatoriumAnt': 'антыфона',
-      'officeOfReadingsHymn': 'гімн',
-      'laudesAnt1': 'антыфона',
-      'sext1Ant1': 'антыфона',
-      'sext2R': 'чытанне',
-      'sext3Ant1': 'антыфона',
-      'vesperAnt1': 'антыфона',
-    });
-    expect(kNextHourByType, {
-      'invitatorium': 'laudes',
-      'lectionis': 'laudes',
-      'laudes': 'terz',
-      'terz': 'sext',
-      'sext': 'non',
-      'non': 'vespers',
-      'vespers': 'completorium',
-    });
-    for (final entry in kNextHourByType.entries) {
+  test(
+    'the footer follows the same explicit destinations as the Web reader',
+    () {
+      final day = LiturgicalDay.fromMap({
+        'id': 'variant',
+        'title': 'Дзень',
+        'invitatoriumAnt': 'антыфона',
+        'officeOfReadingsHymn': 'гімн',
+        'laudesAnt1': 'антыфона',
+        'sext1Ant1': 'антыфона',
+        'sext2R': 'чытанне',
+        'sext3Ant1': 'антыфона',
+        'vesperAnt1': 'антыфона',
+      });
+      expect(kNextHourByType, {
+        'invitatorium': 'laudes',
+        'lectionis': 'laudes',
+        'laudes': 'terz',
+        'terz': 'sext',
+        'sext': 'non',
+        'non': 'vespers',
+        'vespers': 'completorium',
+      });
+      for (final entry in kNextHourByType.entries) {
+        expect(
+          nextAvailableHour(day, entry.key, completoriumAvailable: true)?.type,
+          entry.value,
+          reason: 'footer after ${entry.key}',
+        );
+      }
       expect(
-        nextAvailableHour(
-          day,
-          entry.key,
-          completoriumAvailable: true,
-        )?.type,
-        entry.value,
-        reason: 'footer after ${entry.key}',
+        nextAvailableHour(day, 'morning', completoriumAvailable: true),
+        isNull,
       );
-    }
-    expect(nextAvailableHour(day, 'morning', completoriumAvailable: true), isNull);
-    expect(
-      nextAvailableHour(day, 'completorium', completoriumAvailable: true),
-      isNull,
-    );
-    expect(nextAvailableHour(day, 'unknown', completoriumAvailable: true), isNull);
-  });
+      expect(
+        nextAvailableHour(day, 'completorium', completoriumAvailable: true),
+        isNull,
+      );
+      expect(
+        nextAvailableHour(day, 'unknown', completoriumAvailable: true),
+        isNull,
+      );
+    },
+  );
 
   test('a missing next hour hides the button instead of skipping ahead', () {
     final day = LiturgicalDay.fromMap({
@@ -253,9 +258,17 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          // The cadence sign is bound to its word at render time (NBSP + word
+          // joiner); the visible text is the same.
           Finder line(String text) => find.byWidgetPredicate(
             (widget) =>
-                widget is RichText && widget.text.toPlainText().trim() == text,
+                widget is RichText &&
+                widget.text
+                        .toPlainText()
+                        .replaceAll('\u2060', '')
+                        .replaceAll('\u00a0', ' ')
+                        .trim() ==
+                    text,
           );
           expect(line('Божа, †'), findsOneWidget);
           expect(line('працяг *'), findsOneWidget);
