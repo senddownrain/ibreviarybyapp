@@ -640,10 +640,16 @@ void main() {
             for (var i = 0; i < boundaries.evaluate().length; i++)
               tester.getRect(boundaries.at(i)),
           ];
-          expect(positions.any((r) => (r.bottom - rect.top).abs() < 1),
-              isTrue, reason: 'divider immediately before Pater');
-          expect(positions.any((r) => (r.top - rect.bottom).abs() < 1),
-              isTrue, reason: 'divider immediately after Pater');
+          expect(
+            positions.any((r) => (r.bottom - rect.top).abs() < 1),
+            isTrue,
+            reason: 'divider immediately before Pater',
+          );
+          expect(
+            positions.any((r) => (r.top - rect.bottom).abs() < 1),
+            isTrue,
+            reason: 'divider immediately after Pater',
+          );
         }
         expect(
           find.byType(LiturgicalHeadingReferenceRow),
