@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mybrev_flutter/constants/liturgical.dart';
+import 'package:mybrev_flutter/theme/reader.dart';
+import 'package:mybrev_flutter/theme/platform_design.dart';
 import 'package:mybrev_flutter/widgets/liturgical_heading_text.dart';
 
 /// A single date control shared by the Hours and Readings headers.
@@ -18,6 +20,8 @@ class LiturgicalDateNavigationRow extends StatelessWidget {
     required this.onNext,
     this.onToday,
     this.surfaceDecoration,
+    this.bookmarkAccent,
+    this.weekday,
   });
 
   final DateTime date;
@@ -27,9 +31,12 @@ class LiturgicalDateNavigationRow extends StatelessWidget {
   final VoidCallback? onNext;
   final VoidCallback? onToday;
   final BoxDecoration? surfaceDecoration;
+  final Color? bookmarkAccent;
+  final String? weekday;
 
   @override
   Widget build(BuildContext context) {
+    if (bookmarkAccent != null) return _buildBookmark(context);
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isToday = DateUtils.isSameDay(date, DateTime.now());
@@ -137,4 +144,206 @@ class LiturgicalDateNavigationRow extends StatelessWidget {
       ),
     );
   }
+  /// B2 is opt-in: the Ordo date control keeps its established layout.
+  Widget _buildBookmark(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final accent = bookmarkAccent!;
+    final isToday = DateUtils.isSameDay(date, DateTime.now());
+    final fullDate = DateFormat('d MMMM y', 'be').format(date);
+    final weekdayLabel = weekday ?? DateFormat('EEEE', 'be').format(date);
+    final dateStyle = (theme.textTheme.titleMedium ?? const TextStyle())
+        .copyWith(
+          fontSize: LiturgicalHeaderTypography.date,
+          fontWeight: FontWeight.w600,
+          color: cs.onSurface,
+        );
+    final weekdayStyle = (theme.textTheme.bodyMedium ?? const TextStyle())
+        .copyWith(
+          fontSize: LiturgicalHeaderTypography.metadata,
+          color: cs.onSurfaceVariant,
+        );
+    final todayColor = theme.brightness == Brightness.dark
+        ? const Color(0xFF77C7F3)
+        : const Color(0xFF176B9A);
+    final hasToday = !isToday && onToday != null;
+    final info = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LiturgicalBookmark(
+          key: Key('$keyPrefix-celebration-accent'),
+          color: accent,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      widthFactor: 1,
+                      child: Text(weekdayLabel, style: weekdayStyle),
+                    ),
+                  ),
+                  if (hasToday)
+                    Tooltip(
+                      message: 'Вярнуцца на сёння',
+                      child: TextButton(
+                        key: Key('$keyPrefix-today'),
+                        onPressed: onToday,
+                        style: TextButton.styleFrom(
+                          foregroundColor: todayColor,
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(
+                            fontSize: LiturgicalHeaderTypography.action,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: const Text('Сёння'),
+                      ),
+                    ),
+                ],
+              ),
+              TextButton(
+                key: Key('$keyPrefix-date-action'),
+                style: TextButton.styleFrom(
+                  foregroundColor: cs.onSurface,
+                  minimumSize: const Size(0, 48),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  alignment: AlignmentDirectional.centerStart,
+                ),
+                onPressed: onDateTap,
+                child: Semantics(
+                  label: 'Выбраць дату: $fullDate',
+                  excludeSemantics: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: Text(fullDate, style: dateStyle)),
+                      const SizedBox(width: 4),
+                      Icon(Icons.keyboard_arrow_down_rounded,
+                          color: cs.onSurfaceVariant, size: 20),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final arrows = AdaptiveChromeSurface(
+      role: ChromeSurfaceRole.group,
+      borderRadius: BorderRadius.circular(24),
+      child: Material(
+        color: Colors.transparent,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              key: Key('$keyPrefix-previous-day'),
+              tooltip: 'Папярэдні дзень',
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              padding: EdgeInsets.zero,
+              onPressed: date.isAfter(kCalendarFirstDate) ? onPrevious : null,
+              icon: const Icon(Icons.chevron_left, size: 23),
+            ),
+            IconButton(
+              key: Key('$keyPrefix-next-day'),
+              tooltip: 'Наступны дзень',
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              padding: EdgeInsets.zero,
+              onPressed: date.isBefore(kCalendarLastDate) ? onNext : null,
+              icon: const Icon(Icons.chevron_right, size: 23),
+            ),
+          ],
+        ),
+      ),
+    );
+    return DecoratedBox(
+      key: Key('$keyPrefix-date-control'),
+      decoration: const BoxDecoration(),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scaler = MediaQuery.textScalerOf(context);
+          final painter = TextPainter(
+            text: TextSpan(text: fullDate, style: dateStyle),
+            textDirection: Directionality.of(context),
+            textScaler: scaler,
+          )..layout();
+          final dateWidth = painter.width;
+          painter.dispose();
+          final compact = constraints.maxWidth < dateWidth + 162 ||
+              scaler.scale(15) > 20;
+          if (compact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                info,
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 19),
+                  child: arrows,
+                ),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: info),
+              const SizedBox(width: 8),
+              arrows,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+}
+
+
+/// A decorative liturgical ribbon, never a separate action.
+class LiturgicalBookmark extends StatelessWidget {
+  const LiturgicalBookmark({super.key, required this.color, this.height = 56});
+
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: ClipPath(
+      clipper: const _BookmarkClipper(),
+      child: SizedBox(
+        width: 7,
+        height: height,
+        child: ColoredBox(color: color),
+      ),
+    ),
+  );
+}
+
+class _BookmarkClipper extends CustomClipper<Path> {
+  const _BookmarkClipper();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..lineTo(size.width, 0)
+    ..lineTo(size.width, size.height)
+    ..lineTo(size.width / 2, size.height - 4)
+    ..lineTo(0, size.height)
+    ..close();
+
+  @override
+  bool shouldReclip(_BookmarkClipper oldClipper) => false;
 }
