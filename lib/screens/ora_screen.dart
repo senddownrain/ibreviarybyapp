@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/widgets/feast_comment_text.dart';
 import 'package:mybrev_flutter/widgets/hyphenated_prose.dart';
 import 'package:mybrev_flutter/utils/picked_feast_readings.dart';
 import 'package:flutter/foundation.dart';
@@ -1517,15 +1518,14 @@ class _ExpandableFeastCommentState
                 AnimatedSize(
                   duration: const Duration(milliseconds: 180),
                   alignment: Alignment.topCenter,
-                  child: Text(
-                    widget.text,
+                  child: FeastCommentText(
                     key: const Key('ora-feast-comment-text'),
-                    textAlign: ref.watch(
+                    text: widget.text,
+                    expanded: _expanded,
+                    selected: ref.watch(
                       settingsProvider.select((s) => s.textAlignment),
                     ),
-                    maxLines: _expanded ? null : 3,
-                    overflow: _expanded ? null : TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    style: Theme.of(context).textTheme.bodyLarge!.copyWith(
                       color: cs.onSurfaceVariant,
                       fontSize: 16,
                       height: 1.45,
@@ -1919,7 +1919,9 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
               SizedBox(
                 height: LiturgicalSpacing.psalmGap(
                   LiturgicalSpacing.psalmBlockToNext,
-                  MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
+                  MediaQuery.textScalerOf(
+                    context,
+                  ).scale(textStyle.fontSize ?? 16),
                 ),
               ),
             _renderModel(context, models[i]),
@@ -1941,9 +1943,7 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
         body: textStyle,
         paragraphAfter: stropheGap,
       ),
-      '.psalm-strophe': Style(
-        margin: Margins.only(bottom: stropheGap),
-      ),
+      '.psalm-strophe': Style(margin: Margins.only(bottom: stropheGap)),
       '.psalm-strophe-even': Style(
         margin: Margins.only(left: 16, bottom: stropheGap),
       ),
@@ -1998,9 +1998,11 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
             ),
           ),
           SizedBox(
-            height: gap(metadata.isEmpty
-                ? LiturgicalSpacing.antiphonToPsalm
-                : LiturgicalSpacing.antiphonToMetadata),
+            height: gap(
+              metadata.isEmpty
+                  ? LiturgicalSpacing.antiphonToPsalm
+                  : LiturgicalSpacing.antiphonToMetadata,
+            ),
           ),
         ],
         for (var i = 0; i < metadata.length; i++) ...[
@@ -2010,8 +2012,7 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
             child: _metadata(context, metadata[i], size),
           ),
         ],
-        if (metadata.isNotEmpty)
-          SizedBox(height: stropheGap),
+        if (metadata.isNotEmpty) SizedBox(height: stropheGap),
         if (model.bodyHtml.trim().isNotEmpty)
           KeyedSubtree(
             key: const Key('liturgical-psalm-body'),
