@@ -1,7 +1,40 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' show parseFragment;
 import 'package:mybrev_flutter/utils/liturgical_html.dart';
 
 void main() {
+  test('render-only cadence binding crosses styled inline boundaries', () {
+    final html = keepCadenceWithWord(
+      '<p><a href="psalm-choir:1">слова </a>'
+      '<span class="psalm-marker">*</span> працяг '
+      '<b>†</b> далей / канец.</p>'
+      '<p><span class="psalm-opening-flexa">†</span> пачатак</p>'
+      '<p>https://example.org</p>',
+    );
+    final root = parseFragment(html);
+    expect(
+      root.querySelector('p')!.text,
+      'слова\u00a0\u2060* працяг\u00a0\u2060† далей\u00a0\u2060/ канец.',
+    );
+    expect(root.querySelector('a')!.attributes['href'], 'psalm-choir:1');
+    expect(root.querySelector('.psalm-marker')!.text, '\u2060*');
+    expect(root.querySelectorAll('p')[1].text, '† пачатак');
+    expect(root.querySelectorAll('p')[2].text, 'https://example.org');
+    expect(keepCadenceWithWord(html), html);
+  });
+
+  test('cadence binding respects explicit verse boundaries', () {
+    final root = parseFragment(
+      keepCadenceWithWord(
+        '<p><span class="psalm-line">слова </span>'
+        '<span class="psalm-line">† працяг</span></p>'
+        '<p>слова <br>† працяг</p>',
+      ),
+    );
+    expect(root.querySelectorAll('.psalm-line')[1].text, '† працяг');
+    expect(root.querySelectorAll('p')[1].text, 'слова † працяг');
+  });
+
   test('only semantic HTML section headings become uppercase', () {
     final html = formatLiturgicalHtml(
       '<p class="liturgical-heading"><span>Кароткае чытанне</span> '

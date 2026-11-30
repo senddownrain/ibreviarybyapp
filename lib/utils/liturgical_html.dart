@@ -49,6 +49,73 @@ String markLiturgicalCadenceSigns(String html) {
   return out.toString();
 }
 
+/// Render-only: prevent a cadence sign from wrapping away from its word,
+/// including when its color span or choir link splits the inline text.
+/// Explicit line breaks and a dagger at the beginning of a verse stay intact.
+String keepCadenceWithWord(String html) {
+  final root = parseFragment(html);
+  final run = <dom.Text>[];
+  void flush() {
+    if (run.isEmpty) return;
+    final plain = run.map((node) => node.data).join();
+    final edits = <int, String>{};
+    final pattern = RegExp(r'\S[ \t\u00a0]+(?:[*†]|/(?=\s|$))');
+    for (final match in pattern.allMatches(plain)) {
+      final marker = match.end - 1;
+      edits[match.start + 1] = '\u00a0';
+      for (var i = match.start + 2; i < marker; i++) {
+        edits[i] = '';
+      }
+      // Word joiner also protects the inline-style boundary.
+      edits[marker] = '\u2060${plain[marker]}';
+    }
+    var offset = 0;
+    for (final node in run) {
+      final original = node.data;
+      final value = StringBuffer();
+      for (var i = 0; i < original.length; i++) {
+        value.write(edits[offset + i] ?? original[i]);
+      }
+      node.data = value.toString();
+      offset += original.length;
+    }
+    run.clear();
+  }
+
+  void visit(dom.Node node) {
+    if (node is dom.Text) {
+      run.add(node);
+      return;
+    }
+    const blockTags = {
+      'p',
+      'div',
+      'br',
+      'hr',
+      'li',
+      'h1',
+      'h2',
+      'h3',
+      'h4',
+      'h5',
+      'h6',
+    };
+    final boundary =
+        node is dom.Element &&
+        (blockTags.contains(node.localName) ||
+            node.classes.contains('psalm-line'));
+    if (boundary) flush();
+    for (final child in node.nodes) {
+      visit(child);
+    }
+    if (boundary) flush();
+  }
+
+  visit(root);
+  flush();
+  return root.outerHtml;
+}
+
 String _markCadenceInText(String text) => text.replaceAllMapped(
   _cadencePattern,
   (match) => '<span class="psalm-marker">${match.group(0)}</span>',

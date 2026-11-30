@@ -210,8 +210,14 @@ abstract final class LiturgicalSpacing {
   static const intercessionResponseInset = 12.0;
   static const intercessionResponseAfter = 15.0;
   static const intercessionConclusionBefore = 22.0;
-  static const antiphonToPsalm = 4.0;
-  static const psalmBlockToNext = 12.0;
+  // Psalm-only rhythm at a 16 dp body size. Metadata stays a compact group.
+  static const psalmStropheAfter = 10.0;
+  static const antiphonToMetadata = 14.0;
+  static const antiphonToPsalm = 18.0;
+  static const psalmBlockToNext = 24.0;
+
+  static double psalmGap(double base, double effectiveBodySize) =>
+      base * (effectiveBodySize / 16).clamp(.85, 2.0).toDouble();
   static const metadataToBody = 7.0;
   static const dividerBefore = 22.0;
   static const dividerAfter = 21.0;
