@@ -10,6 +10,7 @@ import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/theme/glass.dart';
 import 'package:mybrev_flutter/theme/reader.dart';
 import 'package:mybrev_flutter/utils/compendium_data.dart';
+import 'package:mybrev_flutter/widgets/compendium/compendium_contents_pill.dart';
 import 'package:mybrev_flutter/widgets/compendium/compendium_search_host.dart';
 import 'package:mybrev_flutter/widgets/compendium/compendium_widgets.dart';
 import 'package:mybrev_flutter/widgets/floating_top_actions.dart';
@@ -220,7 +221,9 @@ class _CompendiumPartScreenState extends ConsumerState<CompendiumPartScreen> {
                 },
               ),
             ),
-            FloatingTopActions(showBack: true, seasonColor: cs.tertiary),
+            const FloatingTopActions(
+              leadingGroup: CompendiumContentsPill(),
+            ),
           ],
         ),
       ),
