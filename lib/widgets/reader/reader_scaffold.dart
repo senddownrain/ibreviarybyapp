@@ -757,6 +757,29 @@ class ReaderContextHeader extends StatelessWidget {
       style: ReaderTheme.of(context).documentTitle(),
     );
 
+    final contextLines = <Widget>[
+      if ((eyebrow ?? '').isNotEmpty)
+        Text(
+          eyebrow!,
+          style: eyebrowStyle ??
+              Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: accent,
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+      if ((subtitle ?? '').isNotEmpty) ...[
+        const SizedBox(height: 7),
+        Text(
+          subtitle!,
+          style: subtitleStyle ??
+              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: cs.onSurfaceVariant,
+                height: 1.45,
+              ),
+        ),
+      ],
+    ];
+
     return SizedBox(
       width: double.infinity,
       child: Padding(
@@ -774,58 +797,13 @@ class ReaderContextHeader extends StatelessWidget {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                  if ((eyebrow ?? '').isNotEmpty)
-                    Text(
-                      eyebrow!,
-                      style:
-                          eyebrowStyle ??
-                          Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: accent,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  if ((subtitle ?? '').isNotEmpty) ...[
-                    const SizedBox(height: 7),
-                    Text(
-                      subtitle!,
-                      style:
-                          subtitleStyle ??
-                          Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: cs.onSurfaceVariant,
-                            height: 1.45,
-                          ),
-                    ),
-                  ],
-                      ],
+                      children: contextLines,
                     ),
                   ),
                 ],
               )
-            else ...[
-            if ((eyebrow ?? '').isNotEmpty)
-              Text(
-                eyebrow!,
-                style:
-                    eyebrowStyle ??
-                    Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: accent,
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-            if ((subtitle ?? '').isNotEmpty) ...[
-              const SizedBox(height: 7),
-              Text(
-                subtitle!,
-                style:
-                    subtitleStyle ??
-                    Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      height: 1.45,
-                    ),
-              ),
-            ],
-            ],
+            else
+              ...contextLines,
             const SizedBox(height: 9),
             if (onTitleTap == null)
               titleText
