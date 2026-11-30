@@ -1,0 +1,67 @@
+name: Liturgy guard
+
+# Contract: docs/liturgical-parity.md. Offline — no Firebase, no secrets.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'assets/content/**'
+      - 'assets/mass/**'
+      - 'scripts/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/liturgy-guard.yml'
+  schedule:
+    # Weekly: the Web engine moves on its own; catch drift without a Flutter PR.
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: liturgy-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-suite:
+    name: Full flutter test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.41.4'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test --no-pub
+
+  parity-with-web-main:
+    name: Parity with the current Web main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: senddownrain/mybrev
+          ref: main
+          path: .web
+          fetch-depth: 50
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: .web
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.41.4'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: node scripts/parity/run.mjs --web .web
