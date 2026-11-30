@@ -106,7 +106,7 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await pump(tester, app(DateTime(2025, 11, 2)));
-    final books = find.byKey(const Key('ordo-book-Лекцыянарый-Том III'));
+    final books = find.byKey(const Key('ordo-book-Лекцыянарый-Том V'));
     expect(books.hitTestable(), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Літургічныя кнігі'),
@@ -122,11 +122,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(books, findsOneWidget);
     expect(
-      find.descendant(of: books, matching: find.text('Том III')),
+      find.descendant(of: books, matching: find.text('Том V')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const Key('ordo-book-Літургія гадзінаў-Том III')),
+      find.byKey(const Key('ordo-book-Літургія гадзінаў-Том IV')),
       findsOneWidget,
     );
     await tester.scrollUntilVisible(
@@ -142,7 +142,7 @@ void main() {
     await tester.tap(find.text('Літургія гадзінаў').first);
     await tester.pumpAndSettle();
     // The books note is not repeated among the notes.
-    expect(find.text('Лекцыянарый т. III', skipOffstage: false), findsNothing);
+    expect(find.text('Лекцыянарый т. V', skipOffstage: false), findsNothing);
     // Mass of All Souls is the primary celebration; the Hours are of the
     // Sunday.
     expect(

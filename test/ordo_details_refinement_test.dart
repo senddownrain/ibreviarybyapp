@@ -165,7 +165,7 @@ void main() {
         expect(tester.takeException(), isNull);
       }
       expect(find.byKey(const Key('ordo-office-options')), findsNothing);
-      expect(find.text('Том III'), findsWidgets);
+      expect(find.text('Том IV'), findsWidgets);
       await open(tester, 'notes', 'Літургічныя заўвагі', date: '2026-10-11');
       await open(tester, 'notes', 'Літургічныя заўвагі', date: '2026-10-11');
       expect(
