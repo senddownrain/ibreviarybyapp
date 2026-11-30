@@ -74,6 +74,7 @@ class ReaderScaffold extends StatelessWidget {
     this.onChromeModeChanged,
     this.onBack,
     this.leading,
+    this.leadingGroup,
     this.drawer,
     this.scrollController,
     this.scrollKey,
@@ -109,6 +110,9 @@ class ReaderScaffold extends StatelessWidget {
   /// Optional context-specific return control (for example returning to Ora).
   /// Detail readers continue to use the default platform back control.
   final Widget? leading;
+
+  /// Optional self-contained leading group, already styled as chrome.
+  final Widget? leadingGroup;
   final Widget? drawer;
   final ScrollController? scrollController;
   final PageStorageKey<String>? scrollKey;
@@ -304,6 +308,7 @@ class ReaderScaffold extends StatelessWidget {
               showPsalmody: showPsalmody,
               onBack: onBack,
               leading: leading,
+              leadingGroup: leadingGroup,
               onModeChanged: setMode,
             ),
           ),
@@ -622,6 +627,7 @@ class ReaderChrome extends StatelessWidget {
     this.seasonColor,
     this.onBack,
     this.leading,
+    this.leadingGroup,
   });
 
   final ReaderChromeMode mode;
@@ -636,6 +642,9 @@ class ReaderChrome extends StatelessWidget {
   final Color? seasonColor;
   final VoidCallback? onBack;
   final Widget? leading;
+
+  /// Optional self-contained leading group, already styled as chrome.
+  final Widget? leadingGroup;
 
   @override
   Widget build(BuildContext context) {
@@ -652,7 +661,9 @@ class ReaderChrome extends StatelessWidget {
           height: 48,
           child: Row(
             children: [
-              if (leading != null)
+              if (leadingGroup != null)
+                leadingGroup!
+              else if (leading != null)
                 AdaptiveChromeSurface(
                   role: ChromeSurfaceRole.control,
                   borderRadius: BorderRadius.circular(24),
