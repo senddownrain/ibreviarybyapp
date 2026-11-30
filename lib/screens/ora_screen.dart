@@ -848,7 +848,16 @@ class _OraScreenState extends ConsumerState<OraScreen> {
       items.add(_OraItem.html(_kTeDeum, kind: 'hymn'));
     }
     _addDividerBeforeField(items, day, 'officeOfReadingsPr');
-    _addField(items, day, 'officeOfReadingsPr', 'Малітва');
+    final officePr = (day.field('officeOfReadingsPr') ?? '').trim();
+    if (officePr.isNotEmpty) {
+      items.add(
+        _OraItem.labeled(
+          'Малітва',
+          expandOfficeCollectConclusion(officePr),
+          kind: 'prayer',
+        ),
+      );
+    }
     if (!skipEnding) items.add(_OraItem.html(_kEndOfSext));
     return items;
   }
@@ -914,7 +923,13 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     final pr = daytimeHourField(day, num, 'Pr');
     if (pr.isNotEmpty) {
       _addMajorBoundary(items);
-      items.add(_OraItem.labeled('Малітва', pr, kind: 'prayer'));
+      items.add(
+        _OraItem.labeled(
+          'Малітва',
+          formatOfficeCollectConclusion(pr, CollectConclusion.short),
+          kind: 'prayer',
+        ),
+      );
     }
 
     items.add(_OraItem.html(_kEndOfSext));
@@ -1095,7 +1110,13 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     final pr = specialPrayer.isNotEmpty ? specialPrayer : cf('compPr');
     if (pr.isNotEmpty) {
       _addMajorBoundary(items);
-      items.add(_OraItem.labeled('Малітва', pr, kind: 'prayer'));
+      items.add(
+        _OraItem.labeled(
+          'Малітва',
+          formatOfficeCollectConclusion(pr, CollectConclusion.short),
+          kind: 'prayer',
+        ),
+      );
     }
 
     _addMajorBoundary(items);

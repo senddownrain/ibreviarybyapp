@@ -143,7 +143,11 @@ List<LiturgicalAlternative> getLiturgicalAlternatives(
     options.add(
       LiturgicalAlternative(
         title: title,
-        html: removeBreakAfterCadenceMarker(option.html),
+        html: removeBreakAfterCadenceMarker(
+          kind == 'gospel-antiphon'
+              ? _withoutGospelCycleLabels(option.html)
+              : option.html,
+        ),
         reference: reference,
       ),
     );
@@ -358,6 +362,18 @@ List<_RawAlternative>? _gospelCycleAlternatives(DocumentFragment root) {
         ),
       )
       .toList();
+}
+
+/// A single labelled antiphon (no choice) loses its «Год X:» too.
+String _withoutGospelCycleLabels(String html) {
+  final root = parseFragment(html);
+  var changed = false;
+  for (final paragraph in root.querySelectorAll('p')) {
+    if (!_gospelCycleMarker.hasMatch(_textOf(paragraph.outerHtml))) continue;
+    paragraph.innerHtml = _removeGospelCycleMarker(paragraph.innerHtml);
+    changed = true;
+  }
+  return changed ? root.outerHtml : html;
 }
 
 String _removeGospelCycleMarker(String html) {
