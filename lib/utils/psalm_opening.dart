@@ -1,8 +1,8 @@
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' show parseFragment;
 
-/// A display-only rule: the full opening half-verse may be suppressed when
-/// the selected antiphon is word-for-word identical. Source HTML is unchanged.
+/// Display-only: mark where the prayer can resume without hiding the opening.
+/// The legacy name is retained for existing callers.
 String omitEchoedPsalmOpening(String psalmHtml, String? selectedAntiphonHtml) {
   if (selectedAntiphonHtml == null || selectedAntiphonHtml.isEmpty) {
     return psalmHtml;
@@ -14,81 +14,113 @@ String omitEchoedPsalmOpening(String psalmHtml, String? selectedAntiphonHtml) {
       (marker.text.trim() != '†' && marker.text.trim() != '*')) {
     return psalmHtml;
   }
-  final antiphon = (parseFragment(selectedAntiphonHtml).text ?? '').replaceFirst(
-    RegExp(r'^\s*(?:[1-9]\s*)?ант\.\s*', caseSensitive: false), '',
-  );
-  final prefix = _textBefore(paragraph, marker).replaceFirst(
-    RegExp(r'^\s*\d+[.)]\s*'), '',
-  );
-  if (_words(antiphon).isEmpty || _words(antiphon) != _words(prefix)) {
-    return psalmHtml;
-  }
+  if (root.querySelector('.psalm-opening-flexa') != null) return psalmHtml;
+  final antiphon = _words((parseFragment(selectedAntiphonHtml).text ?? '')
+      .replaceFirst(RegExp(r'^\s*(?:[1-9]\s*)?ант\.\s*', caseSensitive: false), ''));
+  final prefix = _words(_textBefore(paragraph, marker)
+      .replaceFirst(RegExp(r'^\s*\d+[.)]\s*'), ''));
+  final opening = _words(paragraph.text.replaceFirst(RegExp(r'^\s*\d+[.)]\s*'), ''));
+  if (antiphon.isEmpty || prefix.isEmpty) return psalmHtml;
 
-  dom.Node current = marker;
-  while (!identical(current, paragraph)) {
-    final parent = current.parentNode;
-    if (parent == null) return psalmHtml;
-    for (final sibling in parent.nodes.take(parent.nodes.indexOf(current)).toList()) {
-      sibling.remove();
+  final paragraphs = root.querySelectorAll('p');
+  dom.Element? nextParagraph(dom.Element p) {
+    for (final next in paragraphs.skip(paragraphs.indexOf(p) + 1)) {
+      if (next.text.trim().isNotEmpty) return next;
     }
-    current = parent;
+    return null;
   }
-  // Retain † at the beginning of the remaining half-verse (even if the
-  // original cadence was *). Only this marker is exempt from line breaking.
-  marker.innerHtml = '†';
-  marker.classes.add('psalm-opening-flexa');
-  // A source may print both crosses: one closing the echoed words and one
-  // opening the continuation. Once the echo is omitted they meet; show one.
-  _dropRepeatedDagger(paragraph, marker);
 
-  // Keep the dagger attached to its first word, across inline wrappers.
-  dom.Node cursor = marker;
-  while (!identical(cursor, paragraph)) {
-    final parent = cursor.parentNode;
-    if (parent == null) break;
-    final nextIndex = parent.nodes.indexOf(cursor) + 1;
-    if (nextIndex < parent.nodes.length) {
-      final next = parent.nodes[nextIndex];
-      if (next is dom.Text) {
-        next.data = next.data.replaceFirst(RegExp(r'^[\s\u00a0]*'), '\u00a0');
-      } else {
-        parent.nodes.insert(nextIndex, dom.Text('\u00a0'));
-      }
+  bool isBody(dom.Element? p) => p != null &&
+      p.classes.contains('psalm-strophe') &&
+      !RegExp(r'^(?:Хвала Айцу|Як была спрадвеку)', caseSensitive: false)
+          .hasMatch(p.text.trim());
+
+  if (antiphon == opening && opening != prefix) {
+    var next = nextParagraph(paragraph);
+    final standalone = next?.text.trim() == '†' ? next : null;
+    if (standalone != null) next = nextParagraph(standalone);
+    if (!isBody(next)) return psalmHtml;
+    _markParagraphStart(next!);
+    standalone?.remove();
+    return root.outerHtml;
+  }
+
+  if (antiphon != prefix || opening == prefix) return psalmHtml;
+  // Keep the original cadence, even if it is itself a dagger.
+  // Reuse a source continuation dagger immediately following it.
+  dom.Element? continuation;
+  for (final candidate in paragraph.querySelectorAll('.psalm-marker').skip(1)) {
+    if (candidate.text.trim() == '†' &&
+        _words(_textBefore(paragraph, candidate)) == _words(_textBefore(paragraph, marker))) {
+      continuation = candidate;
       break;
     }
-    cursor = parent;
   }
-
-  // Remove empty prefix wrappers without rewriting any surviving word.
-  _trimLeading(paragraph);
-  if (_words(paragraph.text).isEmpty) {
-    if (root.querySelectorAll('p.psalm-strophe').length <= 1) return psalmHtml;
-    paragraph.remove();
+  if (continuation == null) {
+    continuation = _continuationMarker();
+    final parent = marker.parentNode!;
+    final index = parent.nodes.indexOf(marker) + 1;
+    parent.nodes.insertAll(index, [dom.Text(' '), continuation]);
   }
+  continuation.classes.add('psalm-opening-flexa');
+  _attachFollowingWord(paragraph, continuation);
   return root.outerHtml;
 }
 
-void _dropRepeatedDagger(dom.Element paragraph, dom.Element marker) {
-  for (final other in paragraph.querySelectorAll('.psalm-marker')) {
-    if (identical(other, marker) || other.text.trim() != '†') continue;
-    if (_textBefore(paragraph, other).trim() != '†') return;
-    final parent = marker.parentNode!;
-    if (identical(other.parentNode, parent)) {
-      // Also drop the source line break between the two crosses.
-      final from = parent.nodes.indexOf(marker) + 1;
-      final to = parent.nodes.indexOf(other);
-      for (final node in parent.nodes.sublist(from, to + 1)) {
-        node.remove();
-      }
-    } else {
-      other.remove();
-    }
-    return;
+dom.Element _continuationMarker() => dom.Element.tag('span')
+  ..classes.addAll(['psalm-marker', 'psalm-opening-flexa'])
+  ..nodes.add(dom.Text('†'));
+
+void _markParagraphStart(dom.Element paragraph) {
+  final first = paragraph.querySelector('.psalm-marker');
+  final dom.Element marker;
+  if (first != null && first.text.trim() == '†' &&
+      _textBefore(paragraph, first).trim().isEmpty) {
+    marker = first;
+    marker.classes.add('psalm-opening-flexa');
+  } else {
+    marker = _continuationMarker();
+    paragraph.nodes.insert(0, marker);
   }
+  _attachFollowingWord(paragraph, marker);
+}
+
+/// Remove a legacy explicit break directly after the continuation marker.
+/// Keep inline wrappers around the actual following word.
+void _attachFollowingWord(dom.Element paragraph, dom.Element marker) {
+  bool trimStart(dom.Node node) {
+    if (node is dom.Text) {
+      node.data = node.data.replaceFirst(RegExp(r'^[\s\u00a0]+'), '');
+      return node.data.isNotEmpty;
+    }
+    if (node is dom.Element && node.localName == 'br') return false;
+    for (final child in node.nodes.toList()) {
+      if (trimStart(child)) return true;
+      child.remove();
+    }
+    return false;
+  }
+
+  dom.Node cursor = marker;
+  while (!identical(cursor, paragraph)) {
+    final parent = cursor.parentNode!;
+    var found = false;
+    for (final node in parent.nodes.skip(parent.nodes.indexOf(cursor) + 1).toList()) {
+      if (trimStart(node)) {
+        found = true;
+        break;
+      }
+      node.remove();
+    }
+    if (found) break;
+    cursor = parent;
+  }
+  final parent = marker.parentNode!;
+  parent.nodes.insert(parent.nodes.indexOf(marker) + 1, dom.Text('\u00a0'));
 }
 
 String _words(String text) => text
-    .replaceAll(RegExp(r'[\s.,;:!?…“”«»()\[\]†*]+'), ' ')
+    .replaceAll(RegExp(r'[\s.,;:!?…“”«»()\[\]†*–—-]+'), ' ')
     .trim()
     .toLowerCase();
 
@@ -105,28 +137,6 @@ String _textBefore(dom.Element paragraph, dom.Element marker) {
     current = parent;
   }
   return result;
-}
-
-void _trimLeading(dom.Node node) {
-  while (node.nodes.isNotEmpty) {
-    final child = node.nodes.first;
-    if (child is dom.Text) {
-      child.data = child.data.replaceFirst(RegExp(r'^\s+'), '');
-      if (child.data.isEmpty) {
-        child.remove();
-        continue;
-      }
-      return;
-    }
-    if (child is dom.Element) {
-      _trimLeading(child);
-      if (child.text.trim().isEmpty) {
-        child.remove();
-        continue;
-      }
-    }
-    return;
-  }
 }
 
 String addOpeningAntiphonFlexa(String html) {
