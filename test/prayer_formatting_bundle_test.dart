@@ -48,8 +48,9 @@ void main() {
       expect(doc.querySelectorAll('br').length, greaterThan(20));
       expect(
         doc.querySelectorAll('.prayer-speaker').map((e) => e.text),
-        // The bundled `text` prints «С.», the older versions «С.:».
-        contains(matches(r'^С\.:?$')),
+        // `text` is what both platforms show; it prints «С.». The legacy
+        // `textVersions` copy still has «С.:» and is not displayed.
+        contains('С.'),
       );
       expect(doc.querySelectorAll('em'), isNotEmpty);
     },

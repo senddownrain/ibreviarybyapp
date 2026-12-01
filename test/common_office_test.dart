@@ -341,11 +341,12 @@ void main() {
         '8e65162f89ced4fef4bc5ef901ecc2c72d80e96962af6e3cce659d3c72876464',
       );
       // The receipt bundle plus the Advent field patch published 29.11.2026
-      // (mybrev reports/liturgy/advent-christmas-2026/manifest.json).
+      // (mybrev reports/liturgy/advent-christmas-2026/manifest.json) and the
+      // collect patch of 30.11.2026 (full stops, doubled and missing words).
       expect(published['collections'], contains('liturgicalProperTexts'));
       expect(
         store.collection('liturgicalProperTexts').digest(),
-        'cae0d639eecd1d8d',
+        '4966274ba3da5aef',
       );
       expect(HiveService.templatesBox.digest(), 'a1d498c34dd96ab8');
       expect(

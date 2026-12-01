@@ -68,16 +68,20 @@ void main() {
   });
 
   test(
-    'bundled calendar revision 7 resolves white basilicas on November 18',
+    'bundled calendar revision 8 resolves white basilicas on November 18',
     () {
       const basilicas = 'dedication-basilicas-peter-paul';
       final definitions = bundledCollection('liturgicalCelebrations');
       expect(
         bundledCollection('liturgicalCalendarMeta')['current']!['revision'],
-        7,
+        // 8: the Marian Common of the Immaculate Heart (30.11.2026).
+        8,
       );
       expect(definitions[basilicas]!['color'], 'albus');
       expect(definitions['sv-juan-diego']!['enabled'], isTrue);
+      expect(definitions['immaculate-heart']!['templates'], [
+        'blessed-virgin-mary',
+      ]);
       expect(definitions['our-lady-guadalupe']!['enabled'], isFalse);
       expect(definitions['sv-andrew-apostle']!['color'], 'ruber');
 
