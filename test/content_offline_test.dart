@@ -634,7 +634,7 @@ void main() {
         final state = first.read(contentUpdatesProvider);
         expect(state.appReleaseReason, reason);
         expect(state.failed, isFalse);
-        expect(contentUpdateStatus(state).$1, isNot('Актуальныя'));
+        expect(contentUpdateStatus(state).$1, isNot('Усе тэксты актуальныя'));
         expect(HiveService.daysBox.overlayLength, 0);
         first.dispose();
         // Restart: a fresh notifier reads the persisted status.
@@ -670,7 +670,7 @@ void main() {
       );
       final state = second.read(contentUpdatesProvider);
       expect(state.awaitsAppRelease, isFalse);
-      expect(contentUpdateStatus(state).$1, 'Актуальныя');
+      expect(contentUpdateStatus(state).$1, 'Усе тэксты актуальныя');
       expect(HiveService.metaBox.get(kContentAppReleaseReasonKey), isNull);
     });
 
@@ -715,10 +715,16 @@ void main() {
       tester,
     ) async {
       await pump(tester, ContentUpdateState(lastCheck: DateTime.now()));
-      expect(find.text('Дадзеныя афлайн'), findsOneWidget);
-      expect(find.text('Тэксты даступныя афлайн'), findsOneWidget);
-      expect(find.text('Актуальныя'), findsOneWidget);
-      expect(find.textContaining('Праверана сёння'), findsOneWidget);
+      expect(find.text('Тэксты і абнаўленні'), findsOneWidget);
+      expect(find.text('Тэксты даступныя без інтэрнэту'), findsOneWidget);
+      expect(
+        find.text(
+          'Пры падключэнні да інтэрнэту тэксты абнаўляюцца аўтаматычна.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Усе тэксты актуальныя'), findsOneWidget);
+      expect(find.textContaining('Апошняя праверка: сёння'), findsOneWidget);
       expect(find.text('Праверыць абнаўленні'), findsOneWidget);
       // The former sync controls are gone.
       expect(find.byType(Switch), findsNothing);
@@ -777,7 +783,7 @@ void main() {
     testWidgets('offline: the texts work, the check waits', (tester) async {
       await pump(tester, const ContentUpdateState(), offline: true);
       expect(
-        find.text('Няма сеткі. Усе тэксты працуюць і так.'),
+        find.text('Няма інтэрнэту. Тэксты па-ранейшаму даступныя.'),
         findsOneWidget,
       );
       final button = tester.widget<FilledButton>(
