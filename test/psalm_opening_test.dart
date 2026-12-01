@@ -60,11 +60,16 @@ void main() {
     ]) {
       final result = preparePsalmChoirHtml(html, mode: mode);
       final lines = parseFragment(result).querySelectorAll('.psalm-line');
-      expect(lines.length, 3);
-      expect(lines[0].text, contains('†'));
-      expect(lines[1].text.trim(), 'другое *');
-      expect(lines[1].text, contains('*'));
-      expect(lines[2].text.trim(), 'трэцяе.');
+      if (mode == PsalmodyMode.leftBreakIndent) {
+        expect(lines.length, 2);
+        expect(lines[0].text.trim(), 'Першае † другое *');
+        expect(lines[1].text.trim(), 'трэцяе.');
+      } else {
+        expect(lines.length, 3);
+        expect(lines[0].text, contains('†'));
+        expect(lines[1].text.trim(), 'другое *');
+        expect(lines[2].text.trim(), 'трэцяе.');
+      }
     }
   });
   test('only special leading † stays with its phrase in break modes', () {
@@ -83,8 +88,13 @@ void main() {
       expect(lines.first.text.trim().replaceAll('\u00a0', ' ').startsWith('† працяг першай'), isTrue);
       expect(lines.first.querySelector('.psalm-opening-flexa'), isNotNull);
       expect(lines[1].text.trim(), 'канец.');
-      expect(lines[2].text.trim(), 'Іншы верш †');
-      expect(lines[3].text.trim(), 'адказ *');
+      if (mode == PsalmodyMode.leftBreakIndent) {
+        expect(lines[2].text.trim(), 'Іншы верш † адказ *');
+        expect(lines[3].text.trim(), 'апошняе.');
+      } else {
+        expect(lines[2].text.trim(), 'Іншы верш †');
+        expect(lines[3].text.trim(), 'адказ *');
+      }
     }
   });
 

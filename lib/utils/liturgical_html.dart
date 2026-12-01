@@ -734,11 +734,13 @@ String preparePsalmChoirHtml(
           piece.html,
         ).querySelector('.psalm-marker');
         rendered.write(piece.html);
-        // The ordinary † and * terminate their current line. Only the †
-        // inserted for a fully echoed first half-verse stays with that line.
+        // Mode 1 breaks at ordinary † and *. Mode 2 breaks only at *.
+        // A continuation † never terminates its line.
         if (breakAfterMarker &&
             cadence != null &&
-            !cadence.classes.contains('psalm-opening-flexa')) {
+            !cadence.classes.contains('psalm-opening-flexa') &&
+            (mode != PsalmodyMode.leftBreakIndent ||
+                cadence.text.trim() == '*')) {
           segments.add(rendered.toString());
           rendered.clear();
         }
