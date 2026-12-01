@@ -86,5 +86,3 @@ node scripts/parity/run.mjs --web ../mybrev --flutter ~/.cache/flutter-3.41.4/bi
 Решения и остаток — `docs/liturgical-open-questions.md`.
 
 1. Перенос 24 июня 2033 (отложено).
-2. Три закрытые молитвы с метками «X.:».
-3. Окончание молитвы св. Антонія Марыі Кларэта.
