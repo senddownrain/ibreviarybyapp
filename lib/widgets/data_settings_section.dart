@@ -30,7 +30,7 @@ String formatContentVersion(DateTime date) =>
 }) {
   final checked = state.lastCheck == null
       ? null
-      : 'Праверана ${formatCheckTime(state.lastCheck!)}';
+      : 'Апошняя праверка: ${formatCheckTime(state.lastCheck!)}';
   switch (state.phase) {
     case ContentUpdatePhase.checking:
       return ('Правяраем абнаўленні…', checked);
@@ -49,16 +49,16 @@ String formatContentVersion(DateTime date) =>
       if (state.lastCheck == null) {
         return (
           offline
-              ? 'Абнаўленні праверацца, калі з’явіцца сетка'
+              ? 'Абнаўленні праверацца, калі з’явіцца інтэрнэт'
               : 'Абнаўленні яшчэ не правяраліся',
           null,
         );
       }
-      return ('Актуальныя', checked);
+      return ('Усе тэксты актуальныя', checked);
   }
 }
 
-/// Settings → «Дадзеныя афлайн»: only what the reader needs to know.
+/// Settings → «Тэксты і абнаўленні»: only what the reader needs to know.
 ///
 /// The texts ship with the app; updates are small and arrive by themselves
 /// on any network. Nothing here is about Wi-Fi, sizes, periods or storage.
@@ -77,7 +77,7 @@ class DataSettingsSection extends ConsumerWidget {
       key: const Key('data-settings'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Дадзеныя афлайн', style: text.titleMedium),
+        Text('Тэксты і абнаўленні', style: text.titleMedium),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -85,16 +85,19 @@ class DataSettingsSection extends ConsumerWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Тэксты даступныя афлайн',
+                'Тэксты даступныя без інтэрнэту',
                 key: const Key('data-offline-status'),
                 style: text.titleSmall,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 18),
-        Text('Абнаўленні тэкстаў', style: text.titleSmall),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
+        Text(
+          'Пры падключэнні да інтэрнэту тэксты абнаўляюцца аўтаматычна.',
+          style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
         Text(
           status,
           key: const Key('data-update-status'),
@@ -120,7 +123,7 @@ class DataSettingsSection extends ConsumerWidget {
         if (offline) ...[
           const SizedBox(height: 6),
           Text(
-            'Няма сеткі. Усе тэксты працуюць і так.',
+            'Няма інтэрнэту. Тэксты па-ранейшаму даступныя.',
             style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
         ],

@@ -48,7 +48,7 @@ class _PriestAccessSettingsSectionState
             const Text('Спампоўваем малітвы…'),
             const LinearProgressIndicator(),
           ] else if (access.offlineReady)
-            const Text('Малітвы даступныя афлайн'),
+            const Text('Малітвы даступныя без інтэрнэту'),
           const SizedBox(height: 12),
           OutlinedButton(
             onPressed: access.busy
