@@ -1,19 +1,7 @@
 {
   "schemaVersion": 1,
-  "about": "Web ↔ Flutter differences that are accepted for now. Every entry has an exact count: a new difference fails the test, and so does an entry that stopped occurring (delete it then). Never add an entry to silence an unexplained failure. `mayBeFixed` allows zero while a fix is being merged on the other platform; delete the entry afterwards.",
+  "about": "Web ↔ Flutter differences that are accepted for now. Every entry has an exact count: a new difference fails the test, and so does an entry that stopped occurring (delete it then). Never add an entry to silence an unexplained failure. An entry may carry `mayBeFixed` while its fix is being merged on the other platform: zero is then accepted too; delete the entry afterwards.",
   "hours": [
-    {
-      "id": "immaculate-heart-common-not-published",
-      "kind": "option",
-      "optionId": "immaculate-heart",
-      "count": 32,
-      "web": "the movable days document as it is, no «З дня» / Common choice",
-      "flutter": "«З дня» + Common of the Blessed Virgin Mary (fallback in liturgical_content_service.dart)",
-      "reason": "The published liturgicalCelebrations/immaculate-heart has no `templates`; the Web repository definition has ['blessed-virgin-mary'] but it was never published. Data fix, owner decision.",
-      "source": "mybrev src/data/ordo/calendar-definitions.json; mybrev tests/immaculate-heart-hours.test.mjs",
-      "removeWhen": "the Web fallback (mybrev ordoDayOptions.js) is on main, or the calendar definition is published",
-      "mayBeFixed": true
-    },
     {
       "id": "high-priest-daytime-collect-ending",
       "kind": "text",
@@ -24,38 +12,6 @@
       "reason": "Same words on screen: both platforms print the short daytime conclusion. Only the assembled data differ.",
       "source": "mybrev src/data/liturgical/christ-high-priest-daytime-by.json; mybrev src/utils/officeCollectConclusion.js",
       "removeWhen": "the Web drops its temporary bundled override"
-    },
-    {
-      "id": "advent-sunday-benedictus-year-label",
-      "kind": "text",
-      "templateIds": [
-        "advent-18-12",
-        "advent-19-12",
-        "advent-20-12",
-        "advent-22-12"
-      ],
-      "count": 20,
-      "web": "laudesAntBen of Advent Sunday IV keeps the printed label «Год X:» before the antiphon",
-      "flutter": "the same antiphon of the same cycle without the label",
-      "reason": "Owner decision 30.11.2026: the label is hidden on both platforms.",
-      "source": "mybrev src/utils/adventBenedictus.js; lib/utils/approved_office_sources.dart",
-      "removeWhen": "the Web change is on main",
-      "mayBeFixed": true
-    },
-    {
-      "id": "immaculate-heart-te-deum-null",
-      "kind": "text",
-      "templateIds": [
-        "feast-heartofmary",
-        "feast-heartofmary--blessed-virgin-mary"
-      ],
-      "count": 64,
-      "mayBeFixed": true,
-      "web": "a stored null `officeOfReadingsTeDeum` becomes false",
-      "flutter": "it is treated as not set",
-      "reason": "No Te Deum on either side; only the assembled data differ. Shows now that the published definition has `templates`.",
-      "source": "mybrev src/utils/ordo/officeAssembly.js",
-      "removeWhen": "mybrev#342 is on main"
     }
   ]
 }
