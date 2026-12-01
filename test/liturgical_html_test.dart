@@ -18,7 +18,7 @@ void main() {
     );
     expect(root.querySelector('a')!.attributes['href'], 'psalm-choir:1');
     expect(root.querySelector('.psalm-marker')!.text, '\u2060*');
-    expect(root.querySelectorAll('p')[1].text, '† пачатак');
+    expect(root.querySelectorAll('p')[1].text, '†\u2060\u00a0\u2060пачатак');
     expect(root.querySelectorAll('p')[2].text, 'https://example.org');
     expect(keepCadenceWithWord(html), html);
   });

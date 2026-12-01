@@ -59,15 +59,38 @@ String keepCadenceWithWord(String html) {
     if (run.isEmpty) return;
     final plain = run.map((node) => node.data).join();
     final edits = <int, String>{};
+    final continuationOffsets = <int>{};
+    var position = 0;
+    for (final node in run) {
+      dom.Node? ancestor = node.parentNode;
+      while (ancestor != null) {
+        if (ancestor is dom.Element &&
+            ancestor.classes.contains('psalm-opening-flexa')) {
+          final dagger = node.data.indexOf('†');
+          if (dagger >= 0) continuationOffsets.add(position + dagger);
+          break;
+        }
+        ancestor = ancestor.parentNode;
+      }
+      position += node.data.length;
+    }
     final pattern = RegExp(r'\S[ \t\u00a0]+(?:[*†]|/(?=\s|$))');
     for (final match in pattern.allMatches(plain)) {
       final marker = match.end - 1;
+      if (continuationOffsets.contains(marker)) continue;
       edits[match.start + 1] = '\u00a0';
       for (var i = match.start + 2; i < marker; i++) {
         edits[i] = '';
       }
       // Word joiner also protects the inline-style boundary.
       edits[marker] = '\u2060${plain[marker]}';
+    }
+    for (final match in RegExp(r'†[ \t\u00a0]+(?=\S)').allMatches(plain)) {
+      if (!continuationOffsets.contains(match.start)) continue;
+      edits[match.start + 1] = '\u2060\u00a0\u2060';
+      for (var i = match.start + 2; i < match.end; i++) {
+        edits[i] = '';
+      }
     }
     var offset = 0;
     for (final node in run) {
@@ -713,6 +736,29 @@ String preparePsalmChoirHtml(
       for (final br in fragment.querySelectorAll('br')) {
         br.replaceWith(dom.Text(' '));
       }
+    }
+    if (mode == PsalmodyMode.leftBreakIndent) {
+      // Remove residual source breaks directly after a dagger, even if a
+      // legacy inline wrapper prevented the earlier normalization.
+      var previous = '';
+      void visit(dom.Node node) {
+        if (node is dom.Text) {
+          if (node.data.trim().isNotEmpty) previous = node.data.trimRight();
+          return;
+        }
+        if (node is dom.Element && node.localName == 'br') {
+          if (previous.endsWith('†')) {
+            node.replaceWith(dom.Text(' '));
+          } else {
+            previous = '';
+          }
+          return;
+        }
+        for (final child in node.nodes.toList()) {
+          visit(child);
+        }
+      }
+      visit(fragment);
     }
     final pieces = fragment.nodes.expand(_choirPieces);
     final rendered = StringBuffer();
