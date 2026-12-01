@@ -41,6 +41,21 @@
       "source": "mybrev src/utils/adventBenedictus.js; lib/utils/approved_office_sources.dart",
       "removeWhen": "the Web change is on main",
       "mayBeFixed": true
+    },
+    {
+      "id": "immaculate-heart-te-deum-null",
+      "kind": "text",
+      "templateIds": [
+        "feast-heartofmary",
+        "feast-heartofmary--blessed-virgin-mary"
+      ],
+      "count": 64,
+      "mayBeFixed": true,
+      "web": "a stored null `officeOfReadingsTeDeum` becomes false",
+      "flutter": "it is treated as not set",
+      "reason": "No Te Deum on either side; only the assembled data differ. Shows now that the published definition has `templates`.",
+      "source": "mybrev src/utils/ordo/officeAssembly.js",
+      "removeWhen": "mybrev#342 is on main"
     }
   ]
 }
