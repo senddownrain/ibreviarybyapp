@@ -23,6 +23,9 @@ class FloatingTopActions extends StatelessWidget {
   /// Optional custom widget on the left instead of the back button.
   final Widget? leading;
 
+  /// Optional self-contained leading group, already styled as chrome.
+  final Widget? leadingGroup;
+
   /// Compatibility argument. Generic top actions keep a neutral surface.
   final Color? seasonColor;
 
@@ -33,6 +36,7 @@ class FloatingTopActions extends StatelessWidget {
     this.showBack = false,
     this.onBack,
     this.leading,
+    this.leadingGroup,
     this.seasonColor,
   });
 
@@ -48,7 +52,9 @@ class FloatingTopActions extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (leading != null)
+            if (leadingGroup != null)
+              leadingGroup!
+            else if (leading != null)
               AdaptiveChromeSurface(
                 role: ChromeSurfaceRole.control,
                 borderRadius: BorderRadius.circular(24),
