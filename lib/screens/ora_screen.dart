@@ -2065,7 +2065,7 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
           kind: canticleCaption == null ? 'psalm-antiphon' : 'gospel-antiphon',
         );
         if (selectedAntiphon >= 0 && selectedAntiphon < choices.length) {
-          html = omitEchoedPsalmOpening(html, choices[selectedAntiphon].html);
+          html = formatPsalmOpening(html, choices[selectedAntiphon].html);
         }
       }
       return PsalmChoirHtml(
@@ -2179,7 +2179,7 @@ class _HtmlOrText extends ConsumerWidget {
             final psalm = source.contains('psalm-strophe')
                 ? source
                 : formatPsalmHtml(source);
-            if (omitEchoedPsalmOpening(psalm, selectedHtml) != psalm) {
+            if (formatPsalmOpening(psalm, selectedHtml) != psalm) {
               displayedHtml = addOpeningAntiphonFlexa(displayedHtml);
             }
           }
@@ -2281,7 +2281,7 @@ class _HtmlOrText extends ConsumerWidget {
             kind: 'psalm-antiphon',
           );
           if (selectedAntiphon >= 0 && selectedAntiphon < options.length) {
-            displayed = omitEchoedPsalmOpening(
+            displayed = formatPsalmOpening(
               displayed,
               options[selectedAntiphon].html,
             );

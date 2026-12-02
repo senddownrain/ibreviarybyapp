@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:mybrev_flutter/utils/office_responsory_repeats.dart';
+import 'package:mybrev_flutter/utils/psalm_opening.dart';
 
 import 'package:mybrev_flutter/models/psalmody_preferences.dart';
 
@@ -51,7 +52,7 @@ String markLiturgicalCadenceSigns(String html) {
 
 /// Render-only: prevent a cadence sign from wrapping away from its word,
 /// including when its color span or choir link splits the inline text.
-/// Explicit line breaks and a dagger at the beginning of a verse stay intact.
+/// A continuation dagger is bound to the word that follows it.
 String keepCadenceWithWord(String html) {
   final root = parseFragment(html);
   final run = <dom.Text>[];
@@ -59,15 +60,57 @@ String keepCadenceWithWord(String html) {
     if (run.isEmpty) return;
     final plain = run.map((node) => node.data).join();
     final edits = <int, String>{};
-    final pattern = RegExp(r'\S[ \t\u00a0]+(?:[*†]|/(?=\s|$))');
-    for (final match in pattern.allMatches(plain)) {
-      final marker = match.end - 1;
-      edits[match.start + 1] = '\u00a0';
-      for (var i = match.start + 2; i < marker; i++) {
-        edits[i] = '';
+    final continuationOffsets = <int>{};
+    var position = 0;
+    for (final node in run) {
+      dom.Node? ancestor = node.parentNode;
+      while (ancestor != null) {
+        if (ancestor is dom.Element &&
+            ancestor.classes.contains('psalm-opening-flexa')) {
+          final dagger = node.data.indexOf('†');
+          if (dagger >= 0) continuationOffsets.add(position + dagger);
+          break;
+        }
+        ancestor = ancestor.parentNode;
       }
-      // Word joiner also protects the inline-style boundary.
-      edits[marker] = '\u2060${plain[marker]}';
+      position += node.data.length;
+    }
+    final pattern = RegExp(r'([ \t\r\n\u00a0]*)([*†]|/(?=\s|$))');
+    for (final match in pattern.allMatches(plain)) {
+      final gap = match.group(1)!;
+      final marker = match.end - 1;
+      if (match.start == 0 ||
+          RegExp(r'[\s\u2060]').hasMatch(plain[match.start - 1]) ||
+          (gap.isEmpty && plain[marker] == '/')) {
+        continue;
+      }
+      final continuation = continuationOffsets.contains(marker);
+      if (gap.isNotEmpty) {
+        edits[match.start] = continuation ? ' ' : '\u00a0';
+        for (var i = match.start + 1; i < marker; i++) {
+          edits[i] = '';
+        }
+      }
+      if (!continuation) {
+        // Word joiner also protects the inline-style boundary.
+        edits[marker] = '\u2060${plain[marker]}';
+      } else if (gap.isEmpty) {
+        edits[marker] = ' †';
+      }
+    }
+    for (final match in RegExp(
+      r'†[ \t\r\n\u00a0]*(?=[^\s\u2060])',
+    ).allMatches(plain)) {
+      if (!continuationOffsets.contains(match.start)) continue;
+      const join = '\u2060\u00a0\u2060';
+      if (match.end == match.start + 1) {
+        edits[match.start] = (edits[match.start] ?? '†') + join;
+      } else {
+        edits[match.start + 1] = join;
+        for (var i = match.start + 2; i < match.end; i++) {
+          edits[i] = '';
+        }
+      }
     }
     var offset = 0;
     for (final node in run) {
@@ -707,16 +750,25 @@ String preparePsalmChoirHtml(
     final mutedClass = selectedChoir == choir ? ' psalm-choir-muted' : '';
 
     final fragment = parseFragment(content);
-    if (mode == PsalmodyMode.alternatingStanzas) {
-      // Preserve strophes, words and inline ancestors, but remove every source
-      // line break inside this strophe (including nested formatting).
-      for (final br in fragment.querySelectorAll('br')) {
-        br.replaceWith(dom.Text(' '));
-      }
+    // Keep an authored initial dagger with the following word even if the
+    // opening antiphon did not match.
+    final firstMarker = fragment.querySelector('.psalm-marker');
+    if (firstMarker != null && isLeadingPsalmDagger(fragment, firstMarker)) {
+      firstMarker.classes.add('psalm-opening-flexa');
     }
+    // Let the renderer decide where cadence signs break the line, including
+    // when the legacy break and its sign sit under different inline elements.
+    _removePsalmLineBreaks(fragment, all: !breakAfterMarker);
     final pieces = fragment.nodes.expand(_choirPieces);
     final rendered = StringBuffer();
-    final segments = <String>[];
+    final segments = <({String html, bool indent})>[];
+    var indent = false;
+    void finishLine({required bool indentNext}) {
+      segments.add((html: rendered.toString(), indent: indent));
+      rendered.clear();
+      indent = indentNext;
+    }
+
     final linked = StringBuffer();
     void flushLink() {
       if (linked.isEmpty) return;
@@ -733,31 +785,38 @@ String preparePsalmChoirHtml(
         final cadence = parseFragment(
           piece.html,
         ).querySelector('.psalm-marker');
+        final opensLine =
+            cadence?.classes.contains('psalm-opening-flexa') ?? false;
+        if (opensLine &&
+            parseFragment(rendered.toString()).text!.trim().isNotEmpty) {
+          finishLine(indentNext: false);
+        }
         rendered.write(piece.html);
-        // The ordinary † and * terminate their current line. Only the †
-        // inserted for a fully echoed first half-verse stays with that line.
+        final asterisk = cadence?.text.trim() == '*';
         if (breakAfterMarker &&
             cadence != null &&
-            !cadence.classes.contains('psalm-opening-flexa')) {
-          segments.add(rendered.toString());
-          rendered.clear();
+            !opensLine &&
+            (mode == PsalmodyMode.leftBreak || asterisk)) {
+          finishLine(indentNext: mode == PsalmodyMode.leftBreakIndent);
         }
       } else {
         linked.write(piece.html);
       }
     }
     flushLink();
-    if (breakAfterMarker && segments.isNotEmpty) {
+    if (segments.isNotEmpty) {
       if (parseFragment(rendered.toString()).text!.trim().isNotEmpty) {
-        segments.add(rendered.toString());
+        finishLine(indentNext: false);
       }
       final lines = StringBuffer();
       for (var i = 0; i < segments.length; i++) {
-        // Ordinary cadence signs end a line. An echoed-opening dagger is
-        // exempt and remains at the start of the first psalm line.
-        final segment = segments[i].replaceFirst(RegExp(r'^(\s|&nbsp;)+'), '');
+        // Ignore separator whitespace inherited from the source line.
+        final segment = segments[i];
+        final html = segment.html.replaceFirst(RegExp(r'^(\s|&nbsp;)+'), '');
+        final continuation = i == 0 ? '' : ' psalm-continuation';
+        final indentClass = segment.indent ? ' psalm-cadence-indent' : '';
         lines.write(
-          '<span class="psalm-line${i == 0 ? '' : ' psalm-continuation'}">$segment</span>',
+          '<span class="psalm-line$continuation$indentClass">$html</span>',
         );
       }
       return '<p$attributes>$lines</p>';
@@ -766,18 +825,39 @@ String preparePsalmChoirHtml(
   });
 }
 
+void _removePsalmLineBreaks(dom.Node root, {required bool all}) {
+  var afterCadence = false;
+  void visit(dom.Node node) {
+    if (node is dom.Text) {
+      final text = node.data.trimRight();
+      if (text.isNotEmpty) {
+        afterCadence = text.endsWith('†') || text.endsWith('*');
+      }
+    } else if (node is dom.Element && node.localName == 'br') {
+      if (all || afterCadence) node.replaceWith(dom.Text(' '));
+    } else {
+      for (final child in node.nodes.toList()) {
+        visit(child);
+      }
+    }
+  }
+
+  visit(root);
+}
+
 /// Lift cadence marks out of the choir link while preserving their inline
 /// ancestors. flutter_html applies a link's color after descendant classes.
 Iterable<({String html, bool isMarker})> _choirPieces(dom.Node node) sync* {
-  if (node is dom.Element &&
-      (node.classes.contains('psalm-marker') ||
-          node.classes.contains('liturgical-rubric-inline') ||
-          node.classes.contains('liturgical-rubric'))) {
-    yield (html: node.outerHtml, isMarker: true);
-    return;
-  }
   if (node is! dom.Element) {
     yield (html: htmlEscape.convert(node.text ?? ''), isMarker: false);
+    return;
+  }
+  final rubric =
+      node.classes.contains('liturgical-rubric-inline') ||
+      node.classes.contains('liturgical-rubric');
+  if (node.classes.contains('psalm-marker') ||
+      (rubric && node.querySelector('.psalm-marker') == null)) {
+    yield (html: node.outerHtml, isMarker: true);
     return;
   }
   if (node.nodes.isEmpty) {
@@ -795,7 +875,10 @@ Iterable<({String html, bool isMarker})> _choirPieces(dom.Node node) sync* {
   final closing = outer.substring(closeStart);
   for (final child in node.nodes) {
     for (final piece in _choirPieces(child)) {
-      yield (html: '$opening${piece.html}$closing', isMarker: piece.isMarker);
+      yield (
+        html: '$opening${piece.html}$closing',
+        isMarker: rubric || piece.isMarker,
+      );
     }
   }
 }

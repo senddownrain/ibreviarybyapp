@@ -118,10 +118,8 @@ class _PsalmChoirHtmlState extends State<PsalmChoirHtml> {
             ),
           ),
           '.psalm-line': Style(display: Display.block, margin: Margins.zero),
-          '.psalm-continuation': Style(
-            padding: HtmlPaddings.only(
-              left: mode == PsalmodyMode.leftBreakIndent ? fontSize * .75 : 0,
-            ),
+          '.psalm-cadence-indent': Style(
+            padding: HtmlPaddings.only(left: fontSize * .75),
           ),
           '.psalm-choir-strophe': Style(
             color: widget.textColor,
