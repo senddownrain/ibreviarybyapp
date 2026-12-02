@@ -46,6 +46,26 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$APPROVED_SHA"
+      - name: Select Xcode 26 and verify the iOS SDK
+        run: |
+          set -euo pipefail
+          xcode=""
+          for candidate in /Applications/Xcode_26*.app /Applications/Xcode.app; do
+            [ -d "$candidate/Contents/Developer" ] || continue
+            version="$(DEVELOPER_DIR="$candidate/Contents/Developer" xcodebuild -version | head -n 1)"
+            if [[ "$version" == "Xcode 26" || "$version" == "Xcode 26."* ]]; then
+              xcode="$candidate/Contents/Developer"
+            fi
+          done
+          if [ -z "$xcode" ]; then
+            echo '::error::Xcode 26 is not installed on this runner.'
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK: $sdk"
+          test "${sdk%%.*}" -ge 26
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
