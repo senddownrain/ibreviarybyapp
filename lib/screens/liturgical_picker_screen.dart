@@ -12,6 +12,7 @@ import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/ordo/definitions.dart';
 import 'package:mybrev_flutter/ordo/dates.dart';
 import 'package:mybrev_flutter/ordo/day_union.dart';
+import 'package:mybrev_flutter/ordo/movable_feasts.dart';
 import 'package:mybrev_flutter/ordo/ordo_picker.dart';
 import 'package:mybrev_flutter/ordo/runtime.dart';
 import 'package:mybrev_flutter/providers/cache_epoch_provider.dart';
@@ -450,6 +451,9 @@ class _PeriodPicker extends StatelessWidget {
               },
         exactDates: exactDates,
         exactDatesFirst: period == 'lent' || period == 'christmas',
+        easterVigilDate: readingsMode && period == 'holyweek'
+            ? yearAnchors(year).holySaturday
+            : null,
         colorsOf: colorsOf,
         onSelected: (iso) {
           Navigator.of(ctx).pop();
@@ -470,6 +474,7 @@ class _WeekDaySheet extends StatefulWidget {
   final Map<int, Map<int, String>> positions;
   final List<String> exactDates;
   final bool exactDatesFirst;
+  final String? easterVigilDate;
   final List<String> Function(String iso) colorsOf;
   final ValueChanged<String> onSelected;
 
@@ -478,6 +483,7 @@ class _WeekDaySheet extends StatefulWidget {
     required this.positions,
     required this.exactDates,
     required this.exactDatesFirst,
+    required this.easterVigilDate,
     required this.colorsOf,
     required this.onSelected,
   });
@@ -579,10 +585,19 @@ class _WeekDaySheetState extends State<_WeekDaySheet> {
                         minimumSize: const Size(48, 48),
                       ),
                       onPressed: () => widget.onSelected(days[day]!),
-                      icon: VestmentMarker(
-                        colors: widget.colorsOf(days[day]!),
-                        size: 12,
-                      ),
+                      // Readings on Holy Saturday represent the Easter Vigil,
+                      // not the daytime Office. Gold is a UI accent only.
+                      icon: days[day] == widget.easterVigilDate
+                          ? const Icon(
+                              Icons.circle,
+                              color: LiturgicalAccents.gold,
+                              size: 12,
+                              semanticLabel: 'Колер: Белы',
+                            )
+                          : VestmentMarker(
+                              colors: widget.colorsOf(days[day]!),
+                              size: 12,
+                            ),
                       label: Text(
                         '${_dayLabels[day] ?? '$day'} · '
                         '${DateFormat('d.MM', 'be').format(dateOfIso(days[day]!))}',

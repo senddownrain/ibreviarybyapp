@@ -26,6 +26,7 @@ import 'package:mybrev_flutter/services/hive_service.dart';
 import 'package:mybrev_flutter/services/liturgical_content_service.dart';
 import 'package:mybrev_flutter/services/parsed_readings_service.dart';
 import 'package:mybrev_flutter/utils/hours_liturgical_options.dart';
+import 'package:mybrev_flutter/utils/liturgical_visual.dart';
 import 'package:mybrev_flutter/widgets/ambient_date_picker.dart';
 import 'package:mybrev_flutter/widgets/ordo/liturgical_month_calendar.dart';
 import 'package:mybrev_flutter/widgets/ordo/vestment_marker.dart';
@@ -964,6 +965,45 @@ void main() {
       expect(find.byType(LiturgicalPickerScreen), findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    for (final year in [2026, 2027]) {
+      testWidgets('$branch Holy Saturday marker in $year', (tester) async {
+        await start(
+          tester,
+          location: '/$branch/picker',
+          selectedDate: DateTime(year, 10, 7),
+          onlyMinsk: true,
+        );
+        await tapVisible(
+          tester,
+          find.byKey(const Key('picker-period-holyweek')),
+        );
+        for (var day = 1; day <= 7; day++) {
+          final button = find.byKey(Key('picker-day-$day'));
+          expect(button, findsOneWidget);
+          final gold = find.descendant(
+            of: button,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Icon &&
+                  widget.icon == Icons.circle &&
+                  widget.color == LiturgicalAccents.gold,
+            ),
+          );
+          final vestment = find.descendant(
+            of: button,
+            matching: find.byType(VestmentMarker),
+          );
+          final isVigil = readingsMode && day == 7;
+          expect(gold, isVigil ? findsOneWidget : findsNothing);
+          expect(vestment, isVigil ? findsNothing : findsOneWidget);
+          if (isVigil) {
+            expect(tester.widget<Icon>(gold).semanticLabel, 'Колер: Белы');
+          }
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     for (final januaryDay in [1, 2]) {
       final iso = '2027-01-0$januaryDay';
