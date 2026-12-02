@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mybrev_flutter/widgets/liturgical_date_navigation_row.dart';
-import 'package:mybrev_flutter/widgets/liturgical_heading_text.dart';
+import 'package:mybrev_flutter/widgets/liturgical_bookmark_date.dart';
 import 'package:mybrev_flutter/providers/liturgical_day_presentation_provider.dart';
 import 'package:mybrev_flutter/providers/diocese_provider.dart';
 import 'package:mybrev_flutter/theme/reader.dart';
@@ -46,21 +45,7 @@ class LiturgicalDayHeader extends StatelessWidget {
     final p = presentation;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final surfaceDecoration = BoxDecoration(
-      color: cs.onSurface.withValues(alpha: dark ? 0.035 : 0.025),
-      border: Border.all(
-        color: cs.onSurface.withValues(alpha: dark ? 0.09 : 0.08),
-        width: 0.8,
-      ),
-      borderRadius: BorderRadius.circular(14),
-    );
-    // Reading-year metadata is supplied explicitly by ReadingsScreen. Do not
-    // repeat the psalter week here: it belongs inside the individual Hour.
-    final metadataSuffix = (metadata ?? '')
-        .replaceFirst(p.weekday, '')
-        .replaceFirst(RegExp(r'^\s*·\s*'), '')
-        .trim();
+    // Reading-year metadata belongs to Readings, and the psalter week to Ora.
     final rank = p.rank.trim();
     // A Sunday or an ordinary weekday already has its rank in the day label.
     final showRank =
@@ -72,17 +57,9 @@ class LiturgicalDayHeader extends StatelessWidget {
     // A rank (feast/memorial/solemnity) is the important metadata for a
     // celebration. For an ordinary day, emphasize the weekday instead.
     final emphasizedMetadata = showRank ? rank : p.weekday;
-    final quietMetadata = [
-      if (showRank) p.weekday,
-      if (metadataSuffix.isNotEmpty) metadataSuffix,
-    ];
-    final metadataTail = quietMetadata.isEmpty
-        ? ''
-        : ' · ${quietMetadata.join(' · ')}';
+    final metadataTail = metadata == null ? '' : ' · $metadata';
 
-    // Display local diocesan context in one quiet line ABOVE the celebration
-    // title. Explicit union badges take precedence over _place (which may
-    // describe a broader source); neither is shown for a common weekday.
+    // Explicit union badges take precedence over a broader source locality.
     final diocesanLabels =
         (p.badges.isNotEmpty
                 ? p.badges.map(_fullDioceseLabel)
@@ -93,206 +70,127 @@ class LiturgicalDayHeader extends StatelessWidget {
             .toSet()
             .toList();
 
+    final celebration = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: _controlInset,
+        vertical: 6,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  p.title,
+                  key: Key('$keyPrefix-celebration-title'),
+                  style: ReaderTheme.of(context).liturgicalCelebrationTitle(),
+                ),
+              ),
+              if (showVariants) ...[
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  key: Key('$keyPrefix-celebration-disclosure'),
+                  size: 20,
+                  color: p.accent,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text.rich(
+            key: Key('$keyPrefix-day-metadata'),
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: emphasizedMetadata,
+                  style: TextStyle(
+                    fontSize: LiturgicalHeaderTypography.control,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface,
+                  ),
+                ),
+                TextSpan(text: metadataTail),
+              ],
+            ),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: LiturgicalHeaderTypography.metadata,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          if (diocesanLabels.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              diocesanLabels.join(' · '),
+              key: Key('$keyPrefix-celebration-dioceses'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: LiturgicalHeaderTypography.locality,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: _controlInset),
-          child: LiturgicalHeadingText(
-            sectionTitle,
-            style: ReaderTheme.of(context).documentTitle(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        LiturgicalDateNavigationRow(
-          date: p.date,
-          keyPrefix: keyPrefix,
-          onDateTap: onDateTap,
-          onPrevious: onPrevious,
-          onNext: onNext,
-          onToday: onToday,
-          surfaceDecoration: surfaceDecoration,
-        ),
-        if (dateHint != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _controlInset),
-            child: dateHint!,
-          ),
-        const SizedBox(height: 14),
-        _CelebrationSelectionSurface(
-          keyPrefix: keyPrefix,
-          enabled: showVariants,
-          decoration: surfaceDecoration,
-          onTap: onVariants,
-          semanticsLabel: 'Іншыя варыянты літургічнага дня: ${p.title}',
-          child: Stack(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Let the rendered text set the height of the accent and card.
-              PositionedDirectional(
-                start: _controlInset,
-                top: 13,
-                bottom: 14,
-                width: 4,
-                child: AnimatedContainer(
-                  key: Key('$keyPrefix-celebration-accent'),
-                  duration: const Duration(milliseconds: 300),
-                  decoration: BoxDecoration(
-                    color: p.accent,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
+              LiturgicalBookmarkDate(
+                presentation: p,
+                keyPrefix: keyPrefix,
+                onDateTap: onDateTap,
+                onPrevious: onPrevious,
+                onNext: onNext,
+                onToday: onToday,
               ),
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  _controlInset + 12,
-                  10,
-                  _controlInset,
-                  11,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (diocesanLabels.isNotEmpty) ...[
-                      Text(
-                        diocesanLabels.join(' · '),
-                        key: Key('$keyPrefix-celebration-dioceses'),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontSize: 12.5,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                    LiturgicalHeadingText(
-                      p.title,
-                      key: Key('$keyPrefix-celebration-title'),
-                      style: ReaderTheme.of(context)
-                          .displayTitle(29)
-                          .copyWith(color: cs.onSurface, height: 1.18),
-                    ),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 6),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(
-                            child: Text.rich(
-                              key: Key('$keyPrefix-day-metadata'),
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: emphasizedMetadata,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w600,
-                                          color: cs.onSurface,
-                                        ),
-                                  ),
-                                  TextSpan(text: metadataTail),
-                                ],
-                              ),
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    fontSize: 14.5,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                            ),
-                          ),
-                          if (showVariants) ...[
-                            const SizedBox(width: 12),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 3),
-                              child: Icon(
-                                Icons.edit_outlined,
-                                key: Key('$keyPrefix-celebration-edit-icon'),
-                                size: 18,
-                                color: cs.onSurfaceVariant.withValues(
-                                  alpha: 0.7,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              ?dateHint,
+              const SizedBox(height: 12),
+              Text(
+                sectionTitle,
+                style: ReaderTheme.of(context).documentTitle(),
               ),
+              const SizedBox(height: 6),
             ],
           ),
         ),
+        if (showVariants)
+          Semantics(
+            button: true,
+            label: 'Іншыя варыянты літургічнага дня',
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                key: Key('$keyPrefix-alternatives-control'),
+                onTap: onVariants,
+                borderRadius: BorderRadius.circular(12),
+                overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+                  if (states.contains(WidgetState.pressed)) {
+                    return cs.onSurface.withValues(alpha: 0.08);
+                  }
+                  if (states.contains(WidgetState.focused) ||
+                      states.contains(WidgetState.hovered)) {
+                    return cs.onSurface.withValues(alpha: 0.04);
+                  }
+                  return null;
+                }),
+                child: celebration,
+              ),
+            ),
+          )
+        else
+          celebration,
         if (showVariants && variantsHint != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: _controlInset),
             child: variantsHint!,
           ),
       ],
-    );
-  }
-}
-
-/// The celebration itself is the selector. Its title stays full-width,
-/// while a small edit glyph quietly signals the affordance at the bottom.
-/// Keep the stable key on the entire interactive surface for the product tour.
-class _CelebrationSelectionSurface extends StatelessWidget {
-  const _CelebrationSelectionSurface({
-    required this.keyPrefix,
-    required this.enabled,
-    required this.decoration,
-    required this.onTap,
-    required this.semanticsLabel,
-    required this.child,
-  });
-
-  final String keyPrefix;
-  final bool enabled;
-  final BoxDecoration decoration;
-  final VoidCallback onTap;
-  final String semanticsLabel;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!enabled) return child;
-    final ink = Theme.of(context).colorScheme.onSurface;
-    final radius = decoration.borderRadius!.resolve(Directionality.of(context));
-    return Semantics(
-      button: true,
-      label: semanticsLabel,
-      child: Material(
-        color: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: Key('$keyPrefix-alternatives-control'),
-          onTap: onTap,
-          borderRadius: radius,
-          // Make the entire day respond to a press, without turning the
-          // reading-style heading into a prominent outlined button.
-          overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
-            if (states.contains(WidgetState.pressed)) {
-              return ink.withValues(alpha: 0.08);
-            }
-            if (states.contains(WidgetState.focused) ||
-                states.contains(WidgetState.hovered)) {
-              return ink.withValues(alpha: 0.04);
-            }
-            return null;
-          }),
-          child: Stack(
-            fit: StackFit.passthrough,
-            children: [
-              // Paint the outline without adding its width to the layout.
-              Positioned.fill(child: Ink(decoration: decoration)),
-              child,
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

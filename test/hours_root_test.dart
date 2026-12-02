@@ -318,12 +318,14 @@ void main() {
       find.text('Гэты каментар павінен быць толькі ўнутры гадзіны.'),
       findsNothing,
     );
-    expect(
-      tester.getSize(find.byKey(const Key('hours-celebration-accent'))).height,
-      greaterThan(
-        tester.getSize(find.byKey(const Key('hours-celebration-title'))).height,
-      ),
+    final ribbon = tester.getRect(
+      find.byKey(const Key('hours-celebration-accent')),
     );
+    final dateBounds = tester.getRect(
+      find.byKey(const Key('hours-date-control')),
+    );
+    expect(dateBounds.contains(ribbon.center), isTrue);
+    expect(ribbon.height, greaterThan(ribbon.width));
   });
 }
 

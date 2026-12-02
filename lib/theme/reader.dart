@@ -78,6 +78,11 @@ class ReaderTheme {
         : GoogleFonts.cormorantGaramond(textStyle: base);
   }
 
+  /// Context title for the Quiet Book liturgical bookmark experiment.
+  TextStyle liturgicalCelebrationTitle() => displayTitle(
+    LiturgicalHeaderTypography.celebration,
+  ).copyWith(height: 1.18);
+
   /// A document title is fixed to the page scale, independent of reader Aa.
   TextStyle documentTitle() =>
       displayTitle(documentTitleSize).copyWith(height: 1.12);
@@ -222,4 +227,13 @@ abstract final class LiturgicalSpacing {
   static const dividerBefore = 22.0;
   static const dividerAfter = 21.0;
   static const plainTextAfter = 12.0;
+}
+
+/// System-scaled roles shared by the liturgical roots and Hour context.
+abstract final class LiturgicalHeaderTypography {
+  static const celebration = 24.0;
+  static const control = 17.0; // Date, rank, Hour rows and the Readings action.
+  static const today = 16.0;
+  static const metadata = 15.0;
+  static const locality = 14.0;
 }

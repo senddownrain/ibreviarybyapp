@@ -13,6 +13,7 @@ import 'package:mybrev_flutter/constants/liturgical.dart';
 import 'package:mybrev_flutter/providers/liturgical_provider.dart';
 import 'package:mybrev_flutter/providers/liturgical_navigation_sync_provider.dart';
 import 'package:mybrev_flutter/theme/glass.dart';
+import 'package:mybrev_flutter/theme/reader.dart';
 import 'package:mybrev_flutter/utils/hours_liturgical_options.dart';
 import 'package:mybrev_flutter/utils/liturgical_vespers.dart';
 import 'package:mybrev_flutter/widgets/data_loading_notice.dart';
@@ -235,6 +236,7 @@ class _HourRow extends StatelessWidget {
                     Text(
                       label ?? hour.label,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontSize: LiturgicalHeaderTypography.control,
                         fontWeight: FontWeight.w600,
                         color: cs.onSurface,
                       ),
@@ -242,6 +244,7 @@ class _HourRow extends StatelessWidget {
                     Text(
                       hour.subtitle,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: LiturgicalHeaderTypography.metadata,
                         color: cs.onSurfaceVariant,
                       ),
                     ),

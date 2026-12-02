@@ -926,10 +926,9 @@ class _ReadingsScreenState extends ConsumerState<ReadingsScreen> {
                     // Proper festal readings can be year-independent and
                     // therefore have no document cycle. The calendar year
                     // remains visible as context even for those readings.
-                    metadata: [
-                      sharedPresentation.weekday,
-                      'Год ${cycleLabel ?? _cycleLabel(getCycleForDate(sharedPresentation.date))}',
-                    ].join(' · '),
+                    metadata: _manualCycle != null
+                        ? null
+                        : 'Год ${cycleLabel ?? _cycleLabel(getCycleForDate(sharedPresentation.date))}',
                     onToday: () => ref
                         .read(liturgicalNavigationControllerProvider)
                         .openDate(DateTime.now()),
@@ -971,6 +970,10 @@ class _ReadingsScreenState extends ConsumerState<ReadingsScreen> {
                     key: const Key('readings-cycle-metadata'),
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: usesCalendar
+                          ? LiturgicalHeaderTypography.metadata
+                          : null,
+                      fontWeight: usesCalendar ? FontWeight.w400 : null,
                     ),
                   ),
                 ],
@@ -2029,7 +2032,10 @@ class _SectionLabel extends StatelessWidget {
         top: LiturgicalSpacing.sectionBefore,
         bottom: LiturgicalSpacing.sectionTitleToBody,
       ),
-      child: Text(_readingLabel(text).toUpperCase(), style: rubric.readingsSectionHeading(base)),
+      child: Text(
+        _readingLabel(text).toUpperCase(),
+        style: rubric.readingsSectionHeading(base),
+      ),
     );
   }
 }
@@ -2118,7 +2124,8 @@ class _ReadingTextState extends ConsumerState<_ReadingText> {
     return AdaptiveProseAlignment(
       selected: selected,
       style: widget.textStyle,
-      builder: (context, alignment) => _buildContent(context, alignment, selected),
+      builder: (context, alignment) =>
+          _buildContent(context, alignment, selected),
     );
   }
 
@@ -2130,16 +2137,18 @@ class _ReadingTextState extends ConsumerState<_ReadingText> {
     if (RegExp(r'<[a-z][\s\S]*>', caseSensitive: false).hasMatch(widget.text)) {
       final reader = ReaderTheme.of(context);
       final htmlStyles = <String, Style>{
-          ...liturgicalDocumentStyles(reader: reader, body: widget.textStyle),
-          if (widget.isProse) ...{
-            'body': liturgicalDocumentStyles(reader: reader, body: widget.textStyle)['body']!
-              ..textAlign = alignment,
-            'p': Style(
-              textAlign: alignment,
-              margin: Margins.only(bottom: LiturgicalSpacing.paragraphAfter),
-            ),
-          },
-          '.psalm-strophe-even': Style(margin: Margins.only(bottom: 14)),
+        ...liturgicalDocumentStyles(reader: reader, body: widget.textStyle),
+        if (widget.isProse) ...{
+          'body': liturgicalDocumentStyles(
+            reader: reader,
+            body: widget.textStyle,
+          )['body']!..textAlign = alignment,
+          'p': Style(
+            textAlign: alignment,
+            margin: Margins.only(bottom: LiturgicalSpacing.paragraphAfter),
+          ),
+        },
+        '.psalm-strophe-even': Style(margin: Margins.only(bottom: 14)),
       };
       final formatted = widget.isPsalm
           ? formatReadingPsalmHtml(widget.text)
@@ -2175,8 +2184,7 @@ class _ReadingTextState extends ConsumerState<_ReadingText> {
               ))
                 TextSpan(
                   text: piece,
-                  recognizer:
-                      namespace == null || widget.onSentenceTap == null
+                  recognizer: namespace == null || widget.onSentenceTap == null
                       ? null
                       : _recognizerFor('$namespace:${sentence.index}'),
                   style: piece == '*' || piece == '†'
@@ -2192,7 +2200,9 @@ class _ReadingTextState extends ConsumerState<_ReadingText> {
       ],
     );
     // Rubric marks (`*`, `†`) and psalmody keep the existing renderer.
-    if (widget.isProse && !widget.isPsalm && !plainText.contains(RegExp(r'[*†]'))) {
+    if (widget.isProse &&
+        !widget.isPsalm &&
+        !plainText.contains(RegExp(r'[*†]'))) {
       return HyphenatedProse(
         span: span,
         selected: selected,

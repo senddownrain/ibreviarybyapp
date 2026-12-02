@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/widgets/liturgical_bookmark.dart';
 import 'package:mybrev_flutter/widgets/feast_comment_text.dart';
 import 'package:mybrev_flutter/widgets/hyphenated_prose.dart';
 import 'package:mybrev_flutter/utils/picked_feast_readings.dart';
@@ -546,15 +547,39 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     final header = ReaderContextHeader(
       titleAnchorKey: _hourTitleAnchor,
       accentColor: accent,
-      eyebrow:
-          '${weekday[0].toUpperCase()}${weekday.substring(1)}, ${DateFormat('d MMMM y', 'be').format(widget.date)}',
-      subtitle: celebration,
-      eyebrowStyle: theme.textTheme.bodyMedium?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
+      contextBlock: Row(
+        key: const Key('ora-liturgical-context'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LiturgicalBookmark(color: accent),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${weekday[0].toUpperCase()}${weekday.substring(1)}, ${DateFormat('d MMMM y', 'be').format(widget.date)}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: LiturgicalHeaderTypography.metadata,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  celebration,
+                  style: ReaderTheme.of(context).liturgicalCelebrationTitle(),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
-      subtitleStyle: ReaderTheme.of(context).displayTitle(24),
       title: _oraTitle(widget.oraType),
       metadata: contextSummary,
+      metadataStyle: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+        fontSize: LiturgicalHeaderTypography.metadata,
+      ),
       details: placeLabel.isEmpty
           ? null
           : Row(
@@ -570,6 +595,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
                     placeLabel,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: LiturgicalHeaderTypography.locality,
                     ),
                   ),
                 ),
@@ -607,6 +633,12 @@ class _OraScreenState extends ConsumerState<OraScreen> {
           },
           icon: const PhosphorIcon(PhosphorIconsRegular.bookOpenText, size: 19),
           label: const Text('Чытанні'),
+          style: TextButton.styleFrom(
+            textStyle: const TextStyle(
+              fontSize: LiturgicalHeaderTypography.control,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ),
       ],
     );

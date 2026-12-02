@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:mybrev_flutter/constants/liturgical.dart';
 import 'package:mybrev_flutter/widgets/liturgical_heading_text.dart';
 
-/// A single date control shared by the Hours and Readings headers.
+/// Date navigation on the Ordo screen.
 ///
 /// The Today action occupies a permanent slot, so the date never shifts when
 /// the user navigates away from today. The icon is only visible and focusable

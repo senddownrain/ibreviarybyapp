@@ -58,35 +58,29 @@ void main() {
     contextMetadata: contextMetadata,
   );
 
-  testWidgets('shows celebration rank but not the psalter week in daily header', (
-    tester,
-  ) async {
-    await showHeader(tester, presentation: sample());
-    final text = tester.widget<Text>(
-      find.byKey(const Key('hours-day-metadata')),
-    );
-    expect(
-      text.textSpan!.toPlainText(),
-      'Успамін · Аўторак',
-    );
-    expect(tester.takeException(), isNull);
-    tester.view.reset();
-  });
+  testWidgets(
+    'shows celebration rank but not the psalter week in daily header',
+    (tester) async {
+      await showHeader(tester, presentation: sample());
+      final text = tester.widget<Text>(
+        find.byKey(const Key('hours-day-metadata')),
+      );
+      expect(text.textSpan!.toPlainText(), 'Успамін');
+      expect(tester.takeException(), isNull);
+      tester.view.reset();
+    },
+  );
 
   testWidgets('preserves readings-specific cycle metadata', (tester) async {
-    await showHeader(
-      tester,
-      presentation: sample(),
-      metadata: 'Аўторак · Год II',
-    );
+    await showHeader(tester, presentation: sample(), metadata: 'Год II');
     final text = tester.widget<Text>(
       find.byKey(const Key('hours-day-metadata')),
     );
-    expect(text.textSpan!.toPlainText(), 'Успамін · Аўторак · Год II');
+    expect(text.textSpan!.toPlainText(), 'Успамін · Год II');
     tester.view.reset();
   });
 
-  testWidgets('uses full Minsk diocese name above the title, no chips', (
+  testWidgets('uses full Minsk diocese name below the title, no chips', (
     tester,
   ) async {
     await showHeader(
@@ -102,14 +96,14 @@ void main() {
     expect(find.byKey(const Key('hours-celebration-dioceses')), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Мінска-Магілёўская архідыяцэзія')).dy,
-      lessThan(tester.getTopLeft(find.byKey(const Key('hours-celebration-title'))).dy),
+      greaterThan(
+        tester.getTopLeft(find.byKey(const Key('hours-celebration-title'))).dy,
+      ),
     );
     tester.view.reset();
   });
 
-  testWidgets('preserves a Vitebsk-specific rank and locality', (
-    tester,
-  ) async {
+  testWidgets('preserves a Vitebsk-specific rank and locality', (tester) async {
     await showHeader(
       tester,
       presentation: sample(
@@ -123,7 +117,7 @@ void main() {
     final text = tester.widget<Text>(
       find.byKey(const Key('hours-day-metadata')),
     );
-    expect(text.textSpan!.toPlainText(), 'Урачыстасць · Чацвер');
+    expect(text.textSpan!.toPlainText(), 'Урачыстасць');
     expect(find.text('Віцебская дыяцэзія'), findsOneWidget);
     expect(find.text('Віцебск'), findsNothing);
     expect(find.byType(Chip), findsNothing);
@@ -135,10 +129,7 @@ void main() {
   ) async {
     await showHeader(
       tester,
-      presentation: sample(
-        place: '',
-        badges: const ['Мінск', 'Віцебск'],
-      ),
+      presentation: sample(place: '', badges: const ['Мінск', 'Віцебск']),
     );
     expect(
       find.text('Мінска-Магілёўская архідыяцэзія · Віцебская дыяцэзія'),
@@ -180,7 +171,7 @@ void main() {
     tester.view.reset();
   });
 
-  testWidgets('memorial rank is prominent, while weekday is secondary', (
+  testWidgets('memorial rank uses 17 sp and weekday appears once', (
     tester,
   ) async {
     await showHeader(tester, presentation: sample());
@@ -189,7 +180,9 @@ void main() {
     );
     final emphasis = (text.textSpan! as TextSpan).children!.first as TextSpan;
     expect(emphasis.text, 'Успамін');
+    expect(emphasis.style?.fontSize, 17);
     expect(emphasis.style?.fontWeight, FontWeight.w600);
+    expect(find.text('Аўторак'), findsOneWidget);
     tester.view.reset();
   });
 
@@ -220,31 +213,34 @@ void main() {
     final action = find.byKey(const Key('hours-alternatives-control'));
     final title = find.byKey(const Key('hours-celebration-title'));
     final metadata = find.byKey(const Key('hours-day-metadata'));
-    final edit = find.byKey(const Key('hours-celebration-edit-icon'));
+    final disclosure = find.byKey(const Key('hours-celebration-disclosure'));
     expect(action, findsOneWidget);
     expect(find.text('Варыянты'), findsNothing);
-    expect(edit, findsOneWidget);
+    expect(disclosure, findsOneWidget);
     expect(tester.getRect(action).contains(tester.getCenter(title)), isTrue);
     expect(tester.getRect(action).contains(tester.getCenter(metadata)), isTrue);
     expect(
-      (tester.getRect(edit).center.dy - tester.getRect(metadata).center.dy).abs(),
-      lessThan(15),
+      tester.widget<Icon>(disclosure).icon,
+      Icons.keyboard_arrow_down_rounded,
     );
-    final surface = tester.widget<Ink>(
+    expect(tester.getCenter(disclosure).dy, tester.getCenter(title).dy);
+    expect(
       find.descendant(of: action, matching: find.byType(Ink)),
+      findsNothing,
     );
-    final decoration = surface.decoration! as BoxDecoration;
-    expect(decoration.border, isNotNull);
-    expect(decoration.color!.a, closeTo(0.025, 0.0001));
     final inkWell = tester.widget<InkWell>(action);
-    expect(inkWell.overlayColor!.resolve({WidgetState.pressed})!.a,
-        closeTo(0.08, 0.0001));
-    expect(inkWell.overlayColor!.resolve({WidgetState.hovered})!.a,
-        closeTo(0.04, 0.0001));
+    expect(
+      inkWell.overlayColor!.resolve({WidgetState.pressed})!.a,
+      closeTo(0.08, 0.0001),
+    );
+    expect(
+      inkWell.overlayColor!.resolve({WidgetState.hovered})!.a,
+      closeTo(0.04, 0.0001),
+    );
     expect(inkWell.overlayColor!.resolve({}), isNull);
     await tester.tap(title);
     expect(taps, 1);
-    await tester.tap(edit);
+    await tester.tap(disclosure);
     expect(taps, 2);
     final card = tester.getRect(action);
     await tester.tapAt(Offset(card.left + 3, card.center.dy));
@@ -254,54 +250,63 @@ void main() {
     tester.view.reset();
   });
 
-  testWidgets('long feast and metadata fit at narrow width; tour targets full day', (
-    tester,
-  ) async {
-    await showHeader(
-      tester,
-      width: 280,
-      keyPrefix: 'readings',
-      presentation: sample(rank: 'Урачыстасць'),
-      metadata: 'Аўторак · Год II',
-    );
-    final action = find.byKey(const Key('readings-alternatives-control'));
-    final title = find.byKey(const Key('readings-celebration-title'));
-    final metadata = find.byKey(const Key('readings-day-metadata'));
-    expect(action, findsOneWidget);
-    expect(tester.getRect(action).contains(tester.getCenter(title)), isTrue);
-    expect(tester.getRect(action).contains(tester.getCenter(metadata)), isTrue);
-    expect(
-      tester.getRect(find.byKey(const Key('readings-celebration-edit-icon'))).right,
-      lessThanOrEqualTo(tester.view.physicalSize.width),
-    );
-    final tourVariants = defaultTourSteps.singleWhere(
-      (step) => step.id == 'tour.variants',
-    );
-    expect(tourVariants.anchors, hasLength(1));
-    expect(tourVariants.spotlightPadding, 0);
-    expect(
-      tourVariants.anchors.single.test('readings-alternatives-control'),
-      isTrue,
-    );
-    expect(tourVariants.anchors.single.test('readings-celebration-title'),
-        isFalse);
-    final spotlight = resolveStepRect(
-      tester.element(find.byType(LiturgicalDayHeader)),
-      tourVariants,
-    );
-    final heading = tester.widget<Text>(
-      find.descendant(of: title, matching: find.byType(Text)),
-    );
-    expect(heading.style!.fontSize, 29);
-    expect(heading.textScaler!.scale(29), 29);
-    expect(heading.maxLines, isNull);
-    expect(spotlight, tester.getRect(action),
-        reason: 'The tour must spotlight the WHOLE tappable day.');
-    expect(tester.takeException(), isNull);
-    tester.view.reset();
-  });
+  testWidgets(
+    'long feast and metadata fit at narrow width; tour targets full day',
+    (tester) async {
+      await showHeader(
+        tester,
+        width: 280,
+        keyPrefix: 'readings',
+        presentation: sample(rank: 'Урачыстасць'),
+        metadata: 'Год II',
+      );
+      final action = find.byKey(const Key('readings-alternatives-control'));
+      final title = find.byKey(const Key('readings-celebration-title'));
+      final metadata = find.byKey(const Key('readings-day-metadata'));
+      expect(action, findsOneWidget);
+      expect(tester.getRect(action).contains(tester.getCenter(title)), isTrue);
+      expect(
+        tester.getRect(action).contains(tester.getCenter(metadata)),
+        isTrue,
+      );
+      expect(
+        tester
+            .getRect(find.byKey(const Key('readings-celebration-disclosure')))
+            .right,
+        lessThanOrEqualTo(tester.view.physicalSize.width),
+      );
+      final tourVariants = defaultTourSteps.singleWhere(
+        (step) => step.id == 'tour.variants',
+      );
+      expect(tourVariants.anchors, hasLength(1));
+      expect(tourVariants.spotlightPadding, 0);
+      expect(
+        tourVariants.anchors.single.test('readings-alternatives-control'),
+        isTrue,
+      );
+      expect(
+        tourVariants.anchors.single.test('readings-celebration-title'),
+        isFalse,
+      );
+      final spotlight = resolveStepRect(
+        tester.element(find.byType(LiturgicalDayHeader)),
+        tourVariants,
+      );
+      final heading = tester.widget<Text>(title);
+      expect(heading.style!.fontSize, 24);
+      expect(heading.textScaler, isNull); // Inherits the system scaler.
+      expect(heading.maxLines, isNull);
+      expect(
+        spotlight,
+        tester.getRect(action),
+        reason: 'The tour must spotlight the WHOLE tappable day.',
+      );
+      expect(tester.takeException(), isNull);
+      tester.view.reset();
+    },
+  );
 
-  testWidgets('nonselectable celebration has no edit glyph or tap action', (
+  testWidgets('nonselectable celebration has no disclosure or tap action', (
     tester,
   ) async {
     var taps = 0;
@@ -312,7 +317,7 @@ void main() {
       onVariants: () => taps++,
     );
     expect(find.byKey(const Key('hours-alternatives-control')), findsNothing);
-    expect(find.byKey(const Key('hours-celebration-edit-icon')), findsNothing);
+    expect(find.byKey(const Key('hours-celebration-disclosure')), findsNothing);
     final tourVariants = defaultTourSteps.singleWhere(
       (step) => step.id == 'tour.variants',
     );
@@ -329,7 +334,7 @@ void main() {
     expect(tester.takeException(), isNull);
     tester.view.reset();
   });
-  testWidgets('dark theme has a soft 3.5 percent selection surface', (
+  testWidgets('dark theme keeps the frameless selection and press feedback', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -354,19 +359,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     final action = find.byKey(const Key('hours-alternatives-control'));
-    final ink = tester.widget<Ink>(
-      find.descendant(of: action, matching: find.byType(Ink)),
-    );
-    final decoration = ink.decoration! as BoxDecoration;
-    expect(decoration.border, isNotNull);
-    expect(decoration.color!.a, closeTo(0.035, 0.0001));
     expect(
-      tester.widget<InkWell>(action)
-          .overlayColor!.resolve({WidgetState.pressed})!.a,
+      find.descendant(of: action, matching: find.byType(Ink)),
+      findsNothing,
+    );
+    expect(
+      tester.widget<InkWell>(action).overlayColor!.resolve({
+        WidgetState.pressed,
+      })!.a,
       closeTo(0.08, 0.0001),
     );
     expect(tester.takeException(), isNull);
     tester.view.reset();
   });
-
 }

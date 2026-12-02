@@ -280,6 +280,7 @@ class ReaderScaffold extends StatelessWidget {
               controller: scrollController!,
               titleAnchor: hourTitleAnchor!,
               title: hourTitle!,
+              accentColor: seasonColor,
               onTap: onChangeHour!,
               // Wait until the book title has passed the status area, not merely
               // entered the floating controls' row.
@@ -730,9 +731,11 @@ class ReaderContextHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.accentColor,
+    this.contextBlock,
     this.eyebrow,
     this.subtitle,
     this.metadata,
+    this.metadataStyle,
     this.details,
     this.onTitleTap,
     this.titleActionLabel,
@@ -744,9 +747,11 @@ class ReaderContextHeader extends StatelessWidget {
 
   final String title;
   final Color? accentColor;
+  final Widget? contextBlock;
   final String? eyebrow;
   final String? subtitle;
   final String? metadata;
+  final TextStyle? metadataStyle;
   final Widget? details;
   final VoidCallback? onTitleTap;
   final String? titleActionLabel;
@@ -772,27 +777,31 @@ class ReaderContextHeader extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if ((eyebrow ?? '').isNotEmpty)
-              Text(
-                eyebrow!,
-                style:
-                    eyebrowStyle ??
-                    Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: accent,
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-            if ((subtitle ?? '').isNotEmpty) ...[
-              const SizedBox(height: 7),
-              Text(
-                subtitle!,
-                style:
-                    subtitleStyle ??
-                    Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      height: 1.45,
-                    ),
-              ),
+            if (contextBlock != null)
+              contextBlock!
+            else ...[
+              if ((eyebrow ?? '').isNotEmpty)
+                Text(
+                  eyebrow!,
+                  style:
+                      eyebrowStyle ??
+                      Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: accent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              if ((subtitle ?? '').isNotEmpty) ...[
+                const SizedBox(height: 7),
+                Text(
+                  subtitle!,
+                  style:
+                      subtitleStyle ??
+                      Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        height: 1.45,
+                      ),
+                ),
+              ],
             ],
             const SizedBox(height: 9),
             if (onTitleTap == null)
@@ -823,9 +832,11 @@ class ReaderContextHeader extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 metadata!,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                style:
+                    metadataStyle ??
+                    Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
               ),
             ],
             if (details != null) ...[const SizedBox(height: 8), details!],

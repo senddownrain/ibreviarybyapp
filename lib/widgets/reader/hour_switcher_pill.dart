@@ -35,6 +35,7 @@ class HourSwitcherPill extends StatefulWidget {
     required this.onTap,
     required this.topInset,
     this.edgeProtectionBuilder,
+    this.accentColor,
   });
 
   final ScrollController controller;
@@ -42,6 +43,7 @@ class HourSwitcherPill extends StatefulWidget {
   final String title;
   final VoidCallback onTap;
   final double topInset;
+  final Color? accentColor;
 
   /// Shares the measured title state with the top edge; no second scroll listener.
   final Widget Function(bool visible)? edgeProtectionBuilder;
@@ -159,9 +161,10 @@ class _HourSwitcherPillState extends State<HourSwitcherPill> {
                               ),
                             ),
                             const SizedBox(width: 4),
-                            const Icon(
+                            Icon(
                               Icons.keyboard_arrow_down_rounded,
                               size: 18,
+                              color: widget.accentColor,
                             ),
                           ],
                         ),

@@ -36,6 +36,8 @@ import 'package:mybrev_flutter/utils/liturgical_visual.dart';
 import 'package:mybrev_flutter/widgets/liturgical_calendar_sheet.dart';
 import 'package:mybrev_flutter/widgets/liturgical_day_header.dart';
 import 'package:mybrev_flutter/screens/ordo_screen.dart';
+import 'package:mybrev_flutter/screens/ora_screen.dart';
+import 'package:mybrev_flutter/widgets/liturgical_bookmark.dart';
 import 'package:mybrev_flutter/widgets/hours_options_sheet.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_navigation.dart';
@@ -65,10 +67,8 @@ class _FourDioceses extends DioceseSelectionNotifier {
 
 class _VitebskDiocese extends DioceseSelectionNotifier {
   @override
-  DioceseSelection build() => const DioceseSelection(
-    primary: 'vitebsk',
-    selected: ['vitebsk'],
-  );
+  DioceseSelection build() =>
+      const DioceseSelection(primary: 'vitebsk', selected: ['vitebsk']);
 }
 
 /// The «Today» buttons exist only when the shown date is not the real today
@@ -195,78 +195,70 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets(
-    'approved 12 November Vitebsk Hours and Readings headers',
-    (tester) async {
-      final (router, container) = await start(
-        tester,
-        date: DateTime(2026, 11, 12),
-        overrides: [
-          dioceseSelectionProvider.overrideWith(_VitebskDiocese.new),
-        ],
-      );
-      final presentation = container.read(liturgicalDayPresentationProvider);
-      expect(presentation.title, contains('Язафата'));
-      expect(presentation.place, contains('Віцебская дыяцэзія'));
-      expect(presentation.rank, isNotEmpty);
-      expect(find.text('Віцебская дыяцэзія'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(LiturgicalDayHeader),
-          matching: find.byType(Chip),
-        ),
-        findsNothing,
-      );
-      expect(
-        tester.getTopLeft(find.text('Віцебская дыяцэзія')).dy,
-        lessThan(
-          tester.getTopLeft(
-            find.byKey(const Key('hours-celebration-title')),
-          ).dy,
-        ),
-      );
-      final hoursMetadata = tester.widget<Text>(
-        find.byKey(const Key('hours-day-metadata')),
-      );
-      expect(
-        hoursMetadata.textSpan!.toPlainText(),
-        startsWith(presentation.rank),
-      );
-      expect(
-        hoursMetadata.textSpan!.toPlainText(),
-        isNot(contains('тыдзень Псалтыра')),
-      );
-      await snapshot(tester, 'approved-vitebsk-hours-12-nov-2026');
+  testWidgets('approved 12 November Vitebsk Hours and Readings headers', (
+    tester,
+  ) async {
+    final (router, container) = await start(
+      tester,
+      date: DateTime(2026, 11, 12),
+      overrides: [dioceseSelectionProvider.overrideWith(_VitebskDiocese.new)],
+    );
+    final presentation = container.read(liturgicalDayPresentationProvider);
+    expect(presentation.title, contains('Язафата'));
+    expect(presentation.place, contains('Віцебская дыяцэзія'));
+    expect(presentation.rank, isNotEmpty);
+    expect(find.text('Віцебская дыяцэзія'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(LiturgicalDayHeader),
+        matching: find.byType(Chip),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getTopLeft(find.text('Віцебская дыяцэзія')).dy,
+      greaterThan(
+        tester.getTopLeft(find.byKey(const Key('hours-celebration-title'))).dy,
+      ),
+    );
+    final hoursMetadata = tester.widget<Text>(
+      find.byKey(const Key('hours-day-metadata')),
+    );
+    expect(
+      hoursMetadata.textSpan!.toPlainText(),
+      startsWith(presentation.rank),
+    );
+    expect(
+      hoursMetadata.textSpan!.toPlainText(),
+      isNot(contains('тыдзень Псалтыра')),
+    );
+    await snapshot(tester, 'approved-vitebsk-hours-12-nov-2026');
 
-      router.go('/readings');
-      await tester.pumpAndSettle();
-      expect(find.text('Віцебская дыяцэзія'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(LiturgicalDayHeader),
-          matching: find.byType(Chip),
-        ),
-        findsNothing,
-      );
-      final readingsMetadata = tester.widget<Text>(
-        find.byKey(const Key('readings-day-metadata')),
-      );
-      expect(
-        readingsMetadata.textSpan!.toPlainText(),
-        startsWith(presentation.rank),
-      );
-      expect(
-        readingsMetadata.textSpan!.toPlainText(),
-        contains('Год II'),
-      );
-      expect(
-        readingsMetadata.textSpan!.toPlainText(),
-        isNot(contains('тыдзень Псалтыра')),
-      );
-      await snapshot(tester, 'approved-vitebsk-readings-12-nov-2026');
-      expect(tester.takeException(), isNull);
-    },
-  );
+    router.go('/readings');
+    await tester.pumpAndSettle();
+    expect(find.text('Віцебская дыяцэзія'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(LiturgicalDayHeader),
+        matching: find.byType(Chip),
+      ),
+      findsNothing,
+    );
+    final readingsMetadata = tester.widget<Text>(
+      find.byKey(const Key('readings-day-metadata')),
+    );
+    expect(
+      readingsMetadata.textSpan!.toPlainText(),
+      startsWith(presentation.rank),
+    );
+    expect(readingsMetadata.textSpan!.toPlainText(), contains('Год II'));
+    expect(
+      readingsMetadata.textSpan!.toPlainText(),
+      isNot(contains('тыдзень Псалтыра')),
+    );
+    await snapshot(tester, 'approved-vitebsk-readings-12-nov-2026');
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     '12 November alternatives show each diocese once while preserving ranks',
@@ -274,9 +266,7 @@ void main() {
       final (router, container) = await start(
         tester,
         date: DateTime(2026, 11, 12),
-        overrides: [
-          dioceseSelectionProvider.overrideWith(_FourDioceses.new),
-        ],
+        overrides: [dioceseSelectionProvider.overrideWith(_FourDioceses.new)],
       );
       await tester.tap(find.byKey(const Key('hours-alternatives-control')));
       await tester.pumpAndSettle();
@@ -286,10 +276,13 @@ void main() {
           .sortedOptions
           .where((option) => !option.disabled && option.day != null)
           .toList();
-      final localOptions = options.where(
-        (option) => option.badges.contains('Мінск') ||
-            option.badges.contains('Віцебск'),
-      ).toList();
+      final localOptions = options
+          .where(
+            (option) =>
+                option.badges.contains('Мінск') ||
+                option.badges.contains('Віцебск'),
+          )
+          .toList();
       expect(localOptions.any((o) => o.badges.contains('Мінск')), isTrue);
       expect(localOptions.any((o) => o.badges.contains('Віцебск')), isTrue);
       for (final option in localOptions) {
@@ -299,8 +292,11 @@ void main() {
         final subtitle = choice.subtitle ?? '';
         final pieces = subtitle.split(' · ');
         for (final badge in option.badges) {
-          expect(pieces, isNot(contains(badge)),
-              reason: 'Duplicate diocese badge in ${option.title}');
+          expect(
+            pieces,
+            isNot(contains(badge)),
+            reason: 'Duplicate diocese badge in ${option.title}',
+          );
           final full = switch (badge) {
             'Мінск' => 'Мінска-Магілёўская архідыяцэзія',
             'Віцебск' => 'Віцебская дыяцэзія',
@@ -309,12 +305,15 @@ void main() {
             _ => badge,
           };
           expect(subtitle, contains(full));
-          expect(full.allMatches(subtitle).length, 1,
-              reason: 'Repeated full diocese in ${option.title}');
+          expect(
+            full.allMatches(subtitle).length,
+            1,
+            reason: 'Repeated full diocese in ${option.title}',
+          );
         }
         if (option.ordo case final ordo?) {
-          final rank = kRankLabels[ordo.rank] ??
-              ordoOfficeKindLabel(ordo.officeKind);
+          final rank =
+              kRankLabels[ordo.rank] ?? ordoOfficeKindLabel(ordo.officeKind);
           if (rank.isNotEmpty) expect(subtitle, startsWith(rank));
         }
       }
@@ -324,7 +323,7 @@ void main() {
   );
 
   testWidgets(
-    'date control visual preview: quiet celebration edit on 18 November',
+    'date control visual preview: quiet celebration disclosure on 18 November',
     (tester) async {
       final (router, _) = await start(
         tester,
@@ -371,32 +370,18 @@ void main() {
         final date = bounds('date-control');
         final day = bounds('alternatives-control');
         final accent = bounds('celebration-accent');
-        final pencil = bounds('celebration-edit-icon');
+        final disclosure = bounds('celebration-disclosure');
         final metadata = bounds('day-metadata');
-        final dateSurface = tester.widget<DecoratedBox>(
-          find.byKey(Key('$prefix-date-control')),
-        );
-        final dateDecoration = dateSurface.decoration as BoxDecoration;
-        final daySurface = tester.widget<Ink>(
-          find.descendant(
-            of: find.byKey(Key('$prefix-alternatives-control')),
-            matching: find.byType(Ink),
-          ),
-        );
-        final dayDecoration = daySurface.decoration as BoxDecoration;
-
-        expect(dateDecoration.border, isNotNull);
-        expect(dateDecoration, dayDecoration);
-        expect(day.left, closeTo(date.left, 0.1));
-        expect(day.right, closeTo(date.right, 0.1));
-        expect(accent.left, greaterThan(day.left));
-        expect(accent.top, greaterThan(day.top));
-        expect(accent.bottom, lessThan(day.bottom));
-        expect(
-          day.right - pencil.right,
-          closeTo(day.bottom - pencil.bottom, 0.1),
-        );
-        expect(day.bottom - metadata.bottom, inInclusiveRange(8, 14));
+        expect(date.contains(accent.center), isTrue);
+        expect(accent.bottom, lessThan(day.top));
+        expect(day.contains(disclosure.center), isTrue);
+        expect(disclosure.center.dy, bounds('celebration-title').center.dy);
+        expect(day.contains(metadata.center), isTrue);
+        final previous = bounds('previous-day');
+        final next = bounds('next-day');
+        expect(previous.center.dy, next.center.dy);
+        expect(previous.right, next.left);
+        expect(next.right, lessThan(390));
         return day;
       }
 
@@ -421,9 +406,7 @@ void main() {
     },
   );
 
-  testWidgets('date control visual preview: light Readings', (
-    tester,
-  ) async {
+  testWidgets('date control visual preview: light Readings', (tester) async {
     final (router, _) = await start(
       tester,
       width: 390,
@@ -433,26 +416,26 @@ void main() {
     router.go('/readings');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('readings-today')), findsOneWidget);
-    final dateBox = tester.widget<DecoratedBox>(
-      find.byKey(const Key('readings-date-control')),
-    );
-    final dateDecoration = dateBox.decoration as BoxDecoration;
-    expect(dateDecoration.boxShadow, isNull);
-    expect(dateDecoration.border, isNotNull);
     final action = find.byKey(const Key('readings-alternatives-control'));
     expect(tester.widget<InkWell>(action).onTap, isNotNull);
-    final celebration = tester.widget<Ink>(
+    expect(
       find.descendant(of: action, matching: find.byType(Ink)),
+      findsNothing,
     );
-    final surfaceDecoration = celebration.decoration! as BoxDecoration;
-    expect(surfaceDecoration, dateDecoration);
-    expect(surfaceDecoration.color!.a, closeTo(0.025, 0.0001));
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    final disclosure = find.byKey(const Key('readings-celebration-disclosure'));
+    expect(
+      tester.widget<Icon>(disclosure).icon,
+      Icons.keyboard_arrow_down_rounded,
+    );
     expect(find.text('Варыянты'), findsNothing);
     expect(
-      tester.getRect(action).contains(
-        tester.getCenter(find.byKey(const Key('readings-celebration-title'))),
-      ),
+      tester
+          .getRect(action)
+          .contains(
+            tester.getCenter(
+              find.byKey(const Key('readings-celebration-title')),
+            ),
+          ),
       isTrue,
     );
     await snapshot(tester, 'polished-date-control-readings-light-2026-11-13');
@@ -555,7 +538,7 @@ void main() {
         alternative,
       );
       expect(find.byKey(const Key('readings-today')), findsOneWidget);
-      expect(find.text('Сёння'), findsNothing);
+      expect(find.text('Сёння'), findsOneWidget);
       await snapshot(tester, 'readings-marian');
       await tester.tap(find.byKey(const Key('readings-date-action')));
       await tester.pumpAndSettle();
@@ -569,6 +552,12 @@ void main() {
     'Hours date expands the same chooser; Today and deep search remain available',
     (tester) async {
       final (router, container) = await start(tester);
+      await tester.tap(find.byKey(const Key('hours-next-day')));
+      await tester.pumpAndSettle();
+      expect(container.read(selectedDateProvider), DateTime(2026, 10, 8));
+      await tester.tap(find.byKey(const Key('hours-previous-day')));
+      await tester.pumpAndSettle();
+      expect(container.read(selectedDateProvider), DateTime(2026, 10, 7));
       await tester.tap(find.byKey(const Key('hours-previous-day')));
       await tester.pumpAndSettle();
       expect(container.read(selectedDateProvider), DateTime(2026, 10, 6));
@@ -849,14 +838,77 @@ void main() {
       final header = tester.widget<ReaderContextHeader>(
         find.byType(ReaderContextHeader),
       );
-      expect(header.eyebrow, 'Серада, 14 кастрычніка 2026');
-      expect(header.subtitle, contains('Калікста'));
+      final context = find.byKey(const Key('ora-liturgical-context'));
+      expect(
+        find.descendant(of: context, matching: find.byType(LiturgicalBookmark)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: context,
+          matching: find.text('Серада, 14 кастрычніка 2026'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: context, matching: find.textContaining('Калікста')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: context, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: context, matching: find.byType(Icon)),
+        findsNothing,
+      );
       expect(header.title, 'Заклік');
       expect(header.metadata, 'Звычайны перыяд · IV тыдзень Псалтыра');
       await snapshot(tester, 'hour-14-october');
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Lauds keeps its scroll chrome, readings link and back route', (
+    tester,
+  ) async {
+    await start(tester, date: DateTime(2026, 11, 29));
+    final hour = find.byKey(const Key('hours-hour-laudes'));
+    await tester.ensureVisible(hour);
+    await tester.tap(hour);
+    await tester.pumpAndSettle();
+    final ora = find.byType(OraScreen);
+    final readings = find.byKey(const Key('ora-readings-action'));
+    final frame = find.byKey(const Key('ora-liturgical-context'));
+    final compact = find.byKey(const Key('hour-switcher-opacity'));
+    expect(ora, findsOneWidget);
+    expect(frame, findsOneWidget);
+    expect(tester.widget<AnimatedOpacity>(compact).opacity, 0);
+    await tester.tap(readings);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('readings-date-control')), findsOneWidget);
+    await tester.tap(find.byTooltip('Вярнуцца да Ora'));
+    await tester.pumpAndSettle();
+    expect(ora, findsOneWidget);
+
+    final scroll = find
+        .descendant(of: ora, matching: find.byType(Scrollable))
+        .first;
+    await tester.drag(scroll, const Offset(0, -710));
+    await tester.pumpAndSettle();
+    expect(frame.hitTestable(), findsNothing);
+    expect(tester.widget<AnimatedOpacity>(compact).opacity, 1);
+    final glyph = find.descendant(
+      of: compact,
+      matching: find.byIcon(Icons.keyboard_arrow_down_rounded),
+    );
+    expect(tester.widget<Icon>(glyph).color, LiturgicalAccents.violet);
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(ora, findsNothing);
+    expect(hour, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Readings variants keep calendar celebrations separate from sets and Office templates',
