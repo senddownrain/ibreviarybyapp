@@ -18,7 +18,7 @@ part 'firebase_access_sets_v2.dart';
 
 /// Shared claim/grant batch contract and owner-scoped reads from mybrev.
 class FirebasePriestAccess
-    implements PriestAccessGateway, PriestSessionChanges {
+    implements PriestAccessGateway, PriestSessionChanges, PrayerTagRevisions {
   static const appName = 'mybrev-priest';
   static const _server = GetOptions(source: Source.server);
   static const _timeout = Duration(seconds: 15);
@@ -372,6 +372,54 @@ class FirebasePriestAccess
           if (protected) 'effectivePriestOnly': true,
         }),
     };
+  }
+
+  @override
+  Future<int?> publicPrayerTagRevision() async {
+    try {
+      final marker = await _serverRead(
+        'public.prayerTagRevision',
+        () => FirebaseFirestore.instance
+            .doc('priestContentControl/publicPrayerTags')
+            .get(_server)
+            .timeout(_timeout),
+        (result) => result.exists ? 1 : 0,
+      );
+      return marker.data()?['revision'] as int? ?? 0;
+    } on FirebaseException catch (error) {
+      // Upgrading the reader before publication of the new Rules is supported.
+      if (error.code == 'permission-denied') return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Map<String, int>> protectedPrayerTagRevisions(
+    Set<String> sets, {
+    bool legacy = false,
+  }) async {
+    if (sets.isEmpty) return const {};
+    try {
+      final db = _privateDb!;
+      return Map.fromEntries(
+        await Future.wait(
+          sets.map((set) async {
+            final marker = await _get(
+              'protected.prayerTagRevision',
+              db.doc(
+                legacy
+                    ? 'priestContentControl/legacyPrayerTags'
+                    : 'accessSetsV2/$set/catalogRevision/prayerTags',
+              ),
+            ).timeout(_timeout);
+            return MapEntry(set, marker.data()?['revision'] as int? ?? 0);
+          }),
+        ),
+      );
+    } on FirebaseException catch (error) {
+      if (error.code == 'permission-denied') return const {};
+      rethrow;
+    }
   }
 
   @override
