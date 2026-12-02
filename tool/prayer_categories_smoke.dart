@@ -7,11 +7,25 @@ import 'package:mybrev_flutter/models/priest_access_content.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
+  final tagState = Uri.base.queryParameters['tag'];
+  final tagName = tagState == null ? 'root-tag' : 'Ранішнія';
+  final tagged = {
+    'tags': [tagName],
+    if (tagState != null)
+      'prayerTagRefs': [
+        {
+          'id': 'tag_fixture',
+          'name': tagName,
+          'visibleInFilters': tagState != 'hidden',
+          'aliases': ['root-tag'],
+        },
+      ],
+  };
   final content = PrayerAccessContent(
     {
       'tagged': {
         'title': 'Ранішняя малітва',
-        'tags': ['root-tag'],
+        ...tagged,
         'text': 'Сінтэтычны тэкст для праверкі інтэрфейсу.',
       },
       'manual': {
@@ -21,7 +35,7 @@ void main() {
       },
       'both': {
         'title': 'Малітва па тэгу і спасылцы',
-        'tags': ['root-tag'],
+        ...tagged,
         'text': 'Сінтэтычная малітва.',
       },
       'leaf-prayer': {
@@ -49,7 +63,7 @@ void main() {
     {
       'root': {
         'name': 'Штодзённыя малітвы з доўгай назвай катэгорыі',
-        'tags': ['root-tag'],
+        ...tagged,
         'prayerIds': ['manual', 'both', 'shared-private'],
         'order': 10,
         'iconKey': 'virgin-mary',
