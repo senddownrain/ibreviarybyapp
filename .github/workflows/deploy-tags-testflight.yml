@@ -1,0 +1,93 @@
+name: Upload reviewed prayer tags build to TestFlight
+on:
+  push:
+    branches:
+      - codex/deploy-tags-testflight-1ccd4b2
+    paths:
+      - .github/workflows/deploy-tags-testflight.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mybrev-beta-release-ios
+  cancel-in-progress: false
+
+jobs:
+  credentials:
+    if: github.repository == 'senddownrain/ibreviarybyapp' && github.ref == 'refs/heads/codex/deploy-tags-testflight-1ccd4b2'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm the existing TestFlight integration credentials
+        env:
+          HAS_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID != '' }}
+          HAS_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID != '' }}
+          HAS_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 != '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAS_KEY_ID" != true || "$HAS_ISSUER" != true || "$HAS_KEY" != true ]]; then
+            echo '::error::The repository TestFlight API credential is incomplete.'
+            exit 1
+          fi
+
+  testflight:
+    needs: credentials
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      APPROVED_SHA: 1ccd4b28a65a3c9a777a909b55d79de49311cdcb
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1ccd4b28a65a3c9a777a909b55d79de49311cdcb
+          persist-credentials: false
+      - name: Confirm the reviewed release revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$APPROVED_SHA"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.41.4'
+          cache: true
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: Verify access to the existing TestFlight app
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
+        run: bundle exec fastlane ios check
+      - name: Prepare temporary signing keychain
+        run: |
+          set -euo pipefail
+          release_keychain="$RUNNER_TEMP/mybrev-testflight.keychain-db"
+          release_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$release_password"
+          security create-keychain -p "$release_password" "$release_keychain"
+          security set-keychain-settings -lut 7200 "$release_keychain"
+          security unlock-keychain -p "$release_password" "$release_keychain"
+          security list-keychains -d user -s "$release_keychain"
+          security default-keychain -s "$release_keychain"
+          printf 'CERT_KEYCHAIN_PATH=%s\nCERT_KEYCHAIN_PASSWORD=%s\n' "$release_keychain" "$release_password" >> "$GITHUB_ENV"
+      - name: Sign and upload the existing test identity to TestFlight
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
+          IOS_DISTRIBUTE_EXTERNAL: 'false'
+          IOS_TESTFLIGHT_GROUPS: ''
+          RELEASE_NOTES: 'Кіраванне тэгамі малітваў і абнаўленне фільтраў у малітоўніку.'
+        run: |
+          set -euo pipefail
+          bundle exec fastlane ios beta
+          cat fastlane/release-result-ios.env >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the temporary signing keychain
+        if: always()
+        run: |
+          if [ -e "$RUNNER_TEMP/mybrev-testflight.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/mybrev-testflight.keychain-db"
+          fi
