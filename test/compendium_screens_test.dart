@@ -195,7 +195,20 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('compendium-part-p1')));
       await tester.pumpAndSettle();
       expect(find.byKey(shortcut), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('compendium-question-row-1')));
+      final partLocation = _location(router);
+      final firstQuestion = find.byKey(
+        const ValueKey('compendium-question-row-1'),
+      );
+      await tester.tap(firstQuestion);
+      await tester.pumpAndSettle();
+      expect(_location(router), '/prayers/compendium/question/1');
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_location(router), partLocation);
+      expect(firstQuestion, findsOneWidget);
+
+      await tester.tap(firstQuestion);
       await tester.pumpAndSettle();
       final next = find.byKey(const Key('compendium-next'));
       await tester.ensureVisible(next);
