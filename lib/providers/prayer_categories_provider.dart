@@ -87,22 +87,16 @@ final visibleGlobalPrayerCategoriesProvider =
       final access = ref.watch(priestAccessProvider);
       final categories = ref.watch(globalPrayerCategoriesProvider);
       final source = (access.content ?? access.publicContent)?.categories;
-      final policy = source == null ? null : PriestAccessPolicy(source);
-      if (policy == null) {
-        return categories.whenData(
-          (items) => items.where((item) => !item.isProtected).toList(),
+      if (source != null) {
+        return AsyncData(
+          projectPrayerCategories(
+            source,
+            allowRestricted: access.content != null,
+          ),
         );
       }
       return categories.whenData(
-        (items) => [
-          for (final item in items)
-            if (!item.isProtected &&
-                policy.categoryPublished(item.id) &&
-                !policy.categoryRestricted(item.id))
-              item
-            else
-              ?_projectCategory(policy, item.id, access.content != null),
-        ],
+        (items) => items.where((item) => !item.isProtected).toList(),
       );
     });
 

@@ -190,6 +190,8 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
   bool _quotaBlocked = false;
   bool _helpLoaded = false;
   AccessSetsMode? _publicMode;
+  int? _publicTagRevision;
+  Map<String, int> _protectedTagRevisions = const {};
   AccessSetsCatalogSession? _catalogSession;
   Future<void>? _catalogRequest;
   Future<void>? _checking;
@@ -712,17 +714,47 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
       );
       if (!_current(generation)) return;
       if (access?.mode != null) _record['v2RulesUid'] = uid;
-      // Keep the existing physical public refresh once per process and again
-      // at a rollout change. Resume never reads either protected collection.
       var public = state.publicContent;
       final mode = access?.mode ?? AccessSetsMode.legacy;
-      if (public == null || mode != _publicMode) {
+      final client = gateway;
+      final revisions = client is PrayerTagRevisions
+          ? client as PrayerTagRevisions
+          : null;
+      final revision = await revisions?.publicPrayerTagRevision();
+      if (!_current(generation)) return;
+      final readableSets = _readableSets(access);
+      final setRevisions =
+          await revisions?.protectedPrayerTagRevisions(
+            readableSets,
+            legacy: mode == AccessSetsMode.legacy,
+          ) ??
+          const <String, int>{};
+      if (!_current(generation)) return;
+      final publicChanged = revision != null && revision != _publicTagRevision;
+      final protectedChanged = !mapEquals(setRevisions, _protectedTagRevisions);
+      if (uid != null &&
+          _offlineSnapshot != null &&
+          (publicChanged || protectedChanged)) {
+        _cacheVisible = false;
+        _record['cacheRecheckUid'] = uid;
+        await _save();
+        if (!_current(generation)) return;
+        _syncRequired = true;
+      }
+      if (public == null || mode != _publicMode || publicChanged) {
         public = (await gateway.publicContent()).publicOnly;
+        if (!_current(generation)) return;
+        if (revision != null &&
+            await revisions!.publicPrayerTagRevision() != revision) {
+          throw const PriestAccessException('SERVICE_UNAVAILABLE');
+        }
         if (!_current(generation)) return;
         await persistPublic?.call(public);
         if (!_current(generation)) return;
         _publicMode = mode;
+        _publicTagRevision = revision;
       }
+      _protectedTagRevisions = setRevisions;
 
       final registered =
           access?.legacy?.active == true || access?.grant?.active == true;
@@ -902,6 +934,22 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
           : session == null
           ? await gateway.protectedContent(uid)
           : await session.load(public);
+      if (!_current(generation)) return;
+      final client = gateway;
+      if (client is PrayerTagRevisions) {
+        final revisions = client as PrayerTagRevisions;
+        final markers = await revisions.protectedPrayerTagRevisions(
+          sets,
+          legacy: access.mode != AccessSetsMode.canonical,
+        );
+        if (!_current(generation)) return;
+        if (!mapEquals(markers, _protectedTagRevisions) ||
+            (_publicTagRevision != null &&
+                await revisions.publicPrayerTagRevision() !=
+                    _publicTagRevision)) {
+          throw const PriestAccessException('SERVICE_UNAVAILABLE');
+        }
+      }
       if (!_current(generation)) return;
       final safePublic = public.mergeProtected(private).publicOnly;
       if (safePublic.prayers.length != public.prayers.length ||
