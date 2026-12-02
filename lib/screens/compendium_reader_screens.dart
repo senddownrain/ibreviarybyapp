@@ -7,6 +7,7 @@ import 'package:mybrev_flutter/models/compendium.dart';
 import 'package:mybrev_flutter/providers/compendium_provider.dart';
 import 'package:mybrev_flutter/screens/compendium_node_screen.dart';
 import 'package:mybrev_flutter/utils/compendium_data.dart';
+import 'package:mybrev_flutter/widgets/compendium/compendium_contents_pill.dart';
 import 'package:mybrev_flutter/widgets/compendium/compendium_search_host.dart';
 import 'package:mybrev_flutter/widgets/compendium/compendium_widgets.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
@@ -21,6 +22,7 @@ Widget _readerMessage({
   reader: true,
   child: ReaderScaffold(
     semanticLabel: semanticLabel,
+    leadingGroup: const CompendiumContentsPill(),
     content: Center(
       child: loading
           ? const AppProgressLine(key: Key('compendium-loading'))
@@ -89,6 +91,7 @@ class _CompendiumQuestionScreenState
           semanticLabel: 'Пытанне ${question.number}. ${question.question}',
           seasonColor: cs.tertiary,
           chromeMode: ReaderChromeMode.compact,
+          leadingGroup: const CompendiumContentsPill(),
           scrollController: _scrollController,
           showScrollToTop: true,
           onSwipePrevious: previous == null ? null : () => open(previous),

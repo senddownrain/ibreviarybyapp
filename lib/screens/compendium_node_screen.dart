@@ -5,8 +5,10 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'package:mybrev_flutter/constants/compendium.dart';
 import 'package:mybrev_flutter/providers/compendium_provider.dart';
+import 'package:mybrev_flutter/widgets/compendium/compendium_contents_pill.dart';
 import 'package:mybrev_flutter/widgets/compendium/compendium_search_host.dart';
 import 'package:mybrev_flutter/widgets/compendium/compendium_widgets.dart';
+import 'package:mybrev_flutter/widgets/floating_top_actions.dart';
 import 'package:mybrev_flutter/widgets/loading/app_load_states.dart';
 
 /// Compatibility for links created by the former hierarchy navigation.
@@ -77,19 +79,26 @@ class _CompendiumLegacyScreenState
     }
     return CompendiumSearchHost(
       child: Scaffold(
-        body: Center(
-          child: state.isLoading || location != null
-              ? const AppProgressLine(key: Key('compendium-loading'))
-              : CompendiumMessage(
-                  key: const Key('compendium-node-not-found'),
-                  icon: PhosphorIconsLight.bookOpenText,
-                  title: 'Раздзел не знойдзены',
-                  message: 'Вярніцеся да зместу Кампендыя.',
-                  action: TextButton(
-                    onPressed: () => context.go(compendiumLocation()),
-                    child: const Text('Да зместу'),
-                  ),
-                ),
+        body: Stack(
+          children: [
+            Center(
+              child: state.isLoading || location != null
+                  ? const AppProgressLine(key: Key('compendium-loading'))
+                  : CompendiumMessage(
+                      key: const Key('compendium-node-not-found'),
+                      icon: PhosphorIconsLight.bookOpenText,
+                      title: 'Раздзел не знойдзены',
+                      message: 'Вярніцеся да зместу Кампендыя.',
+                      action: TextButton(
+                        onPressed: () => context.go(compendiumLocation()),
+                        child: const Text('Да зместу'),
+                      ),
+                    ),
+            ),
+            const FloatingTopActions(
+              leadingGroup: CompendiumContentsPill(),
+            ),
+          ],
         ),
       ),
     );
