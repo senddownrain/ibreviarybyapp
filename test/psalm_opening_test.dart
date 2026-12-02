@@ -80,33 +80,61 @@ void main() {
       }
     }
   });
-  test('only special leading † stays with its phrase in break modes', () {
+  test('Psalm 18 starts a new line with † in every mode', () {
     final source = formatPsalmHtml(
-      '<p>Божа наш † працяг першай страфы * канец.</p>'
+      '<p>Буду любіць Цябе, Пане, моц мая. <em>†</em>'
+      '<br class="legacy"><em>†</em><b>Пан</b> – мая скала * Ён мой Збаўца.</p>'
       '<p>Іншы верш † адказ * апошняе.</p>',
     );
-    final rendered = formatPsalmOpening(source, 'Ант. Божа наш');
-    for (final mode in [PsalmodyMode.leftBreak, PsalmodyMode.leftBreakIndent]) {
-      final lines = parseFragment(
+    final rendered = formatPsalmOpening(
+      source,
+      'Ант. Буду любіць Цябе, Пане, моц мая.',
+    );
+    for (final mode in PsalmodyMode.values) {
+      final strophes = parseFragment(
         preparePsalmChoirHtml(rendered, mode: mode),
-      ).querySelectorAll('.psalm-line');
-      final continuation = lines.firstWhere(
-        (line) => line.querySelector('.psalm-opening-flexa') != null,
-      );
-      expect(
-        continuation.text.replaceAll('\u00a0', ' '),
-        contains('† працяг першай'),
-      );
-      expect(lines.map((line) => line.text.trim()), contains('канец.'));
-      if (mode == PsalmodyMode.leftBreakIndent) {
-        expect(
-          lines.map((line) => line.text.trim()),
-          contains('Іншы верш † адказ *'),
-        );
+      ).querySelectorAll('.psalm-strophe');
+      expect(strophes, hasLength(2));
+      final lines = strophes.first.querySelectorAll('.psalm-line');
+      String text(int index) =>
+          lines[index].text.replaceAll('\u00a0', ' ').trim();
+      expect(lines.first.querySelector('.psalm-opening-flexa'), isNull);
+      expect(text(0), 'Буду любіць Цябе, Пане, моц мая. †');
+      expect(lines[1].querySelector('.psalm-opening-flexa'), isNotNull);
+      expect(lines[1].querySelector('b')?.text, 'Пан');
+      expect(lines[1].classes, isNot(contains('psalm-cadence-indent')));
+      expect(strophes.first.querySelector('br'), isNull);
+      if (mode == PsalmodyMode.alternatingStanzas) {
+        expect(lines, hasLength(2));
+        expect(text(1), '† Пан – мая скала * Ён мой Збаўца.');
       } else {
-        expect(lines.map((line) => line.text.trim()), contains('Іншы верш †'));
-        expect(lines.map((line) => line.text.trim()), contains('адказ *'));
+        expect(lines, hasLength(3));
+        expect(text(1), '† Пан – мая скала *');
+        expect(text(2), 'Ён мой Збаўца.');
+        expect(
+          lines[2].classes.contains('psalm-cadence-indent'),
+          mode == PsalmodyMode.leftBreakIndent,
+        );
       }
+    }
+  });
+
+  test('an asterisk and continuation share one break before the next word', () {
+    final psalm = formatPsalmOpening(
+      formatPsalmHtml('<p>Божа наш * працяг.</p>'),
+      'Ант. Божа наш',
+    );
+    for (final mode in PsalmodyMode.values) {
+      final lines = parseFragment(
+        preparePsalmChoirHtml(psalm, mode: mode),
+      ).querySelectorAll('.psalm-line');
+      expect(lines, hasLength(2));
+      expect(lines[0].text.trim(), 'Божа наш *');
+      expect(lines[1].text.replaceAll('\u00a0', ' ').trim(), '† працяг.');
+      expect(
+        lines[1].classes.contains('psalm-cadence-indent'),
+        mode == PsalmodyMode.leftBreakIndent,
+      );
     }
   });
 

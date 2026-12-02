@@ -761,7 +761,14 @@ String preparePsalmChoirHtml(
     _removePsalmLineBreaks(fragment, all: !breakAfterMarker);
     final pieces = fragment.nodes.expand(_choirPieces);
     final rendered = StringBuffer();
-    final segments = <String>[];
+    final segments = <({String html, bool indent})>[];
+    var indent = false;
+    void finishLine({required bool indentNext}) {
+      segments.add((html: rendered.toString(), indent: indent));
+      rendered.clear();
+      indent = indentNext;
+    }
+
     final linked = StringBuffer();
     void flushLink() {
       if (linked.isEmpty) return;
@@ -778,32 +785,38 @@ String preparePsalmChoirHtml(
         final cadence = parseFragment(
           piece.html,
         ).querySelector('.psalm-marker');
+        final opensLine =
+            cadence?.classes.contains('psalm-opening-flexa') ?? false;
+        if (opensLine &&
+            parseFragment(rendered.toString()).text!.trim().isNotEmpty) {
+          finishLine(indentNext: false);
+        }
         rendered.write(piece.html);
-        // Mode 1 breaks at ordinary † and *. Mode 2 breaks only at *.
-        // A continuation † never terminates its line.
+        final asterisk = cadence?.text.trim() == '*';
         if (breakAfterMarker &&
             cadence != null &&
-            !cadence.classes.contains('psalm-opening-flexa') &&
-            (mode != PsalmodyMode.leftBreakIndent ||
-                cadence.text.trim() == '*')) {
-          segments.add(rendered.toString());
-          rendered.clear();
+            !opensLine &&
+            (mode == PsalmodyMode.leftBreak || asterisk)) {
+          finishLine(indentNext: mode == PsalmodyMode.leftBreakIndent);
         }
       } else {
         linked.write(piece.html);
       }
     }
     flushLink();
-    if (breakAfterMarker && segments.isNotEmpty) {
+    if (segments.isNotEmpty) {
       if (parseFragment(rendered.toString()).text!.trim().isNotEmpty) {
-        segments.add(rendered.toString());
+        finishLine(indentNext: false);
       }
       final lines = StringBuffer();
       for (var i = 0; i < segments.length; i++) {
         // Ignore separator whitespace inherited from the source line.
-        final segment = segments[i].replaceFirst(RegExp(r'^(\s|&nbsp;)+'), '');
+        final segment = segments[i];
+        final html = segment.html.replaceFirst(RegExp(r'^(\s|&nbsp;)+'), '');
+        final continuation = i == 0 ? '' : ' psalm-continuation';
+        final indentClass = segment.indent ? ' psalm-cadence-indent' : '';
         lines.write(
-          '<span class="psalm-line${i == 0 ? '' : ' psalm-continuation'}">$segment</span>',
+          '<span class="psalm-line$continuation$indentClass">$html</span>',
         );
       }
       return '<p$attributes>$lines</p>';
