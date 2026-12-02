@@ -1,3 +1,5 @@
+import 'package:mybrev_flutter/models/prayer_tag.dart';
+
 class Prayer {
   final String id;
   final String title;
@@ -9,6 +11,22 @@ class Prayer {
   /// Optional printed page reference supplied by the prayer document.
   final String? pages;
   final List<String> tags;
+  final List<PrayerTag>? tagRefs;
+
+  Iterable<PrayerTag> get filterTags =>
+      (isLocal || tagRefs == null
+              ? tags.map(
+                  (tag) =>
+                      PrayerTag(id: isLocal ? 'local:$tag' : tag, name: tag),
+                )
+              : tagRefs!)
+          .where((tag) => tag.visibleInFilters);
+
+  Iterable<String> get personalGroupingTags => [
+    ...tags,
+    if (!isLocal)
+      for (final ref in tagRefs ?? const <PrayerTag>[]) ...ref.aliases,
+  ];
   final bool isLocal;
   final bool priestOnly;
   final String? categoryId;
@@ -23,6 +41,7 @@ class Prayer {
     this.source,
     this.pages,
     this.tags = const [],
+    this.tagRefs,
     this.isLocal = false,
     this.priestOnly = false,
     this.categoryId,
@@ -47,6 +66,7 @@ class Prayer {
           ).hasMatch(displayText));
 
   factory Prayer.fromMap(Map<String, dynamic> data, String id) {
+    final tags = _resolveTags(data['tags']);
     return Prayer(
       id: id,
       title: _resolveTitle(data),
@@ -55,7 +75,8 @@ class Prayer {
       textFormat: _asString(data['textFormat']),
       source: _asString(data['source']),
       pages: _asString(data['pages']),
-      tags: _resolveTags(data['tags']),
+      tags: tags,
+      tagRefs: PrayerTag.decode(data, tags),
       isLocal: data['isLocal'] == true,
       priestOnly:
           data['priestOnly'] == true || data['effectivePriestOnly'] == true,
@@ -73,6 +94,8 @@ class Prayer {
     if (source != null) 'source': source,
     if (pages != null) 'pages': pages,
     'tags': tags,
+    if (!isLocal && tagRefs != null)
+      'prayerTagRefs': tagRefs!.map((tag) => tag.toMap()).toList(),
     'isLocal': isLocal,
     if (priestOnly) 'priestOnly': true,
     if (categoryId != null) 'categoryId': categoryId,
@@ -98,6 +121,7 @@ class Prayer {
     source: source ?? this.source,
     pages: pages ?? this.pages,
     tags: tags ?? this.tags,
+    tagRefs: tags == null ? tagRefs : null,
     isLocal: isLocal ?? this.isLocal,
     priestOnly: priestOnly,
     categoryId: categoryId,

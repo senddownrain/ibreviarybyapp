@@ -826,11 +826,11 @@ class _PrayerTagsSheet extends ConsumerWidget {
                   children: [
                     for (final tag in tags)
                       FilterChip(
-                        label: Text(tag),
-                        selected: selected.contains(tag),
+                        label: Text(tag.name),
+                        selected: selected.contains(tag.id),
                         onSelected: (_) => ref
                             .read(prayersFilterProvider.notifier)
-                            .toggleTag(tag),
+                            .toggleTag(tag.id),
                       ),
                   ],
                 ),

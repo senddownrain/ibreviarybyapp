@@ -1,42 +1,150 @@
+import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' show parseFragment;
 
-/// Display-only full conclusion of Lauds/Vespers collects addressed to the Father.
-/// Data in the bundle and Firestore remain unchanged.
+/// Display-only conclusion of the concluding prayer, chosen by the Hour:
+/// full — Office of Readings, Lauds, Vespers; short — daytime Hours, Compline.
+/// One stored prayer serves several Hours, so the data are never rewritten.
+/// Every formula is the approved Belarusian text already used in the corpus.
+/// Twin: mybrev src/utils/officeCollectConclusion.js.
+enum CollectConclusion { full, short }
+
 const fullOfficeCollectConclusion =
     'Праз Пана нашага Езуса Хрыста, Твайго Сына, які з Табою жыве і '
     'валадарыць у еднасці Духа Святога, Бог, праз усе вякі вечныя. Амэн.';
 
-final _shortAtEnd = RegExp(r'Праз\s+Пана\s+нашага\.\s*$');
-final _shortHtmlAtEnd = RegExp(
-  r'Праз(?:\s|&nbsp;|&#0*160;|&#x0*a0;)+Пана(?:\s|&nbsp;|&#0*160;|&#x0*a0;)+нашага\.(?=(?:\s*</(?:span|font|b|strong|i|em|a)>)*\s*$)',
-  caseSensitive: false,
+// Prayer to the Father; the Son named at the end; prayer to the Son.
+const _father = (
+  full: fullOfficeCollectConclusion,
+  short: 'Праз Хрыста, Пана нашага. Амэн.',
+);
+const _son = (
+  full:
+      'Які з Табою жыве і валадарыць у еднасці Духа Святога, Бог, '
+      'праз усе вякі вечныя. Амэн.',
+  short: 'Які жыве і валадарыць праз усе вякі вечныя. Амэн.',
+);
+const _toSon = (
+  full:
+      'Які жывеш і валадарыш з Богам Айцом у еднасці Духа Святога, Бог, '
+      'праз усе вякі вечныя. Амэн.',
+  short: 'Які жывеш і валадарыш праз усе вякі вечныя. Амэн.',
 );
 
-/// Only expands the exact abbreviated ending at a prayer paragraph boundary.
-/// Alternatives are independent; completed and other concluding formulas remain
-/// exactly as stored. Safe to call repeatedly.
-String expandOfficeCollectConclusion(String source) {
-  if (!source.contains('Праз') || !source.contains('Пана')) return source;
+// Case matters: a lowercase «які з Табою…» is part of the prayer's sentence.
+RegExp _pattern(String text) => RegExp('${text.replaceAll(' ', r'\s+')}\\s*\$');
+const _amen = r'(?:\s+Амэн\.?)?';
+const _forever = '(?:(?:праз усе )?(?:на )?(?:вякі|векі) вечныя)';
+const _both = {CollectConclusion.full, CollectConclusion.short};
+const _shortOnly = {CollectConclusion.short};
+const _fullOnly = {CollectConclusion.full};
+
+final _rules = [
+  // Stored short forms (one with the doubled word that occurs in a source).
+  (_father, _both, _pattern(r'Праз Пана нашага(?: нашага)?\.?')),
+  (_son, _both, _pattern(r'Які з Табою жыве(?: і валадарыць)?\.?')),
+  // Stored full forms: shortened only where the Hour takes the short one.
+  (
+    _father,
+    _shortOnly,
+    _pattern(
+      'Праз Пана нашага Езуса Хрыста, Твайго Сына, які з Табою жыве і '
+      'валадарыць у еднасці Духа Святога, Бог, праз усе вякі вечныя\\.?'
+      '$_amen',
+    ),
+  ),
+  (
+    _son,
+    _shortOnly,
+    _pattern(
+      'Які з Табою жыве і валадарыць у еднасці Духа Святога, Бог, '
+      'праз усе вякі вечныя\\.?$_amen',
+    ),
+  ),
+  (
+    _toSon,
+    _shortOnly,
+    _pattern(
+      'Які жывеш і валадарыш з Богам Айцом у еднасці Духа Святога, Бог, '
+      'праз усе вякі вечныя\\.?$_amen',
+    ),
+  ),
+  // The short form of a prayer to the Son, stored for the daytime.
+  (_toSon, _fullOnly, _pattern('Які жывеш і валадарыш $_forever\\.?$_amen')),
+];
+
+/// Letters typed in the sources as Latin look-alikes; same length.
+String _lookalikes(String text) =>
+    text.replaceAll('i', 'і').replaceAll('I', 'І');
+
+/// [text] with the conclusion at its end replaced, or null.
+String? _concluded(String text, CollectConclusion form) {
+  final matched = _lookalikes(text);
+  for (final (kind, forms, pattern) in _rules) {
+    if (!forms.contains(form)) continue;
+    final match = pattern.firstMatch(matched);
+    if (match == null) continue;
+    return text.substring(0, match.start) +
+        (form == CollectConclusion.full ? kind.full : kind.short);
+  }
+  return null;
+}
+
+const _boundaries = {
+  'p',
+  'div',
+  'br',
+  'hr',
+  'li',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+};
+
+String formatOfficeCollectConclusion(String source, CollectConclusion form) {
+  if (!RegExp('Праз|Які').hasMatch(_lookalikes(source))) return source;
   if (!source.contains('<')) {
-    return source.replaceFirst(_shortAtEnd, fullOfficeCollectConclusion);
+    return source
+        .split('\n')
+        .map((line) => _concluded(line, form) ?? line)
+        .join('\n');
   }
   final root = parseFragment(source);
+  final run = <dom.Text>[];
   var changed = false;
-  for (final paragraph in root.querySelectorAll('p, div')) {
-    if (paragraph.querySelector('p, div') != null) continue;
-    final text = paragraph.text
-        .replaceAll('\u00a0', ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    if (!_shortAtEnd.hasMatch(text)) continue;
-    final original = paragraph.innerHtml;
-    final replacement = original.replaceFirst(
-      _shortHtmlAtEnd,
-      fullOfficeCollectConclusion,
-    );
-    if (replacement == original) continue;
-    paragraph.innerHtml = replacement;
+  // A formula split by inline markup is left as stored.
+  void flush() {
+    final last = run.reversed.where((n) => n.data.trim().isNotEmpty);
+    final node = last.isEmpty ? null : last.first;
+    run.clear();
+    if (node == null) return;
+    final next = _concluded(node.data, form);
+    if (next == null) return;
+    node.data = next;
     changed = true;
   }
+
+  void visit(dom.Node node) {
+    if (node is dom.Text) {
+      run.add(node);
+      return;
+    }
+    final boundary =
+        node is dom.Element && _boundaries.contains(node.localName);
+    if (boundary) flush();
+    for (final child in node.nodes) {
+      visit(child);
+    }
+    if (boundary) flush();
+  }
+
+  visit(root);
+  flush();
   return changed ? root.outerHtml : source;
 }
+
+/// The long conclusion (Office of Readings, Lauds, Vespers).
+String expandOfficeCollectConclusion(String source) =>
+    formatOfficeCollectConclusion(source, CollectConclusion.full);
