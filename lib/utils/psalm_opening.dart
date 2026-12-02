@@ -119,15 +119,17 @@ dom.Element _newMarker() => dom.Element.tag('span')
 
 void _markParagraphStart(dom.Element paragraph) {
   var marker = paragraph.querySelector('.psalm-marker');
-  if (marker == null ||
-      marker.text.trim() != '†' ||
-      _textBefore(paragraph, marker).trim().isNotEmpty) {
+  if (marker == null || !isLeadingPsalmDagger(paragraph, marker)) {
     _trimLeadingSpace(paragraph.nodes.toList());
     marker = _newMarker();
     paragraph.nodes.insert(0, marker);
   }
   _attachFollowingWord(paragraph, marker);
 }
+
+/// An existing dagger at the start of a strophe belongs to its next word.
+bool isLeadingPsalmDagger(dom.Node strophe, dom.Element marker) =>
+    marker.text.trim() == '†' && _textBefore(strophe, marker).trim().isEmpty;
 
 bool _trimLeadingSpace(List<dom.Node> nodes) {
   for (final node in nodes) {
@@ -175,7 +177,7 @@ String _visibleText(dom.Node node) {
   return node is dom.Element && node.localName == 'p' ? '$text ' : text;
 }
 
-String _textBefore(dom.Element paragraph, dom.Element marker) {
+String _textBefore(dom.Node paragraph, dom.Element marker) {
   var text = '';
   for (
     dom.Node node = marker;

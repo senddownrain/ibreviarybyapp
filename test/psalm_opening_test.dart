@@ -153,6 +153,19 @@ void main() {
     expect(addOpeningAntiphonFlexa(changed), changed);
   });
 
+  test('an authored strophe-initial dagger does not break or add a sign', () {
+    final prepared = formatPsalmHtml(
+      '<p><em>†</em><br class="legacy">Пан * працяг.</p>',
+    );
+    expect(formatPsalmOpening(prepared, 'Іншая антыфона.'), prepared);
+    final rendered = keepCadenceWithWord(preparePsalmChoirHtml(prepared));
+    final lines = parseFragment(rendered).querySelectorAll('.psalm-line');
+    expect(lines, hasLength(2));
+    expect(lines.first.querySelector('br'), isNull);
+    expect(lines.first.text.trim(), '†\u2060\u00a0\u2060Пан\u00a0\u2060*');
+    expect(lines.last.text.trim(), 'працяг.');
+  });
+
   // ADV-01/07/08: opening verses of Psalms 18, 81 and 147 (doc5 l.1122, 4148, 4535).
   for (final (name, antiphon, source, expected) in [
     (

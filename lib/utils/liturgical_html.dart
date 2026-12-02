@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:mybrev_flutter/utils/office_responsory_repeats.dart';
+import 'package:mybrev_flutter/utils/psalm_opening.dart';
 
 import 'package:mybrev_flutter/models/psalmody_preferences.dart';
 
@@ -97,11 +98,18 @@ String keepCadenceWithWord(String html) {
         edits[marker] = ' †';
       }
     }
-    for (final match in RegExp(r'†[ \t\r\n\u00a0]+(?=\S)').allMatches(plain)) {
+    for (final match in RegExp(
+      r'†[ \t\r\n\u00a0]*(?=[^\s\u2060])',
+    ).allMatches(plain)) {
       if (!continuationOffsets.contains(match.start)) continue;
-      edits[match.start + 1] = '\u2060\u00a0\u2060';
-      for (var i = match.start + 2; i < match.end; i++) {
-        edits[i] = '';
+      const join = '\u2060\u00a0\u2060';
+      if (match.end == match.start + 1) {
+        edits[match.start] = (edits[match.start] ?? '†') + join;
+      } else {
+        edits[match.start + 1] = join;
+        for (var i = match.start + 2; i < match.end; i++) {
+          edits[i] = '';
+        }
       }
     }
     var offset = 0;
@@ -742,6 +750,12 @@ String preparePsalmChoirHtml(
     final mutedClass = selectedChoir == choir ? ' psalm-choir-muted' : '';
 
     final fragment = parseFragment(content);
+    // Keep an authored initial dagger with the following word even if the
+    // opening antiphon did not match.
+    final firstMarker = fragment.querySelector('.psalm-marker');
+    if (firstMarker != null && isLeadingPsalmDagger(fragment, firstMarker)) {
+      firstMarker.classes.add('psalm-opening-flexa');
+    }
     // Let the renderer decide where cadence signs break the line, including
     // when the legacy break and its sign sit under different inline elements.
     _removePsalmLineBreaks(fragment, all: !breakAfterMarker);
