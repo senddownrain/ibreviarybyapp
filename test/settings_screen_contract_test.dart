@@ -126,7 +126,7 @@ void main() {
       'Каляровае вылучэнне чытанняў',
       'Літургічны каляндар',
       'Прапаноўваць навэнны',
-      'Дадзеныя афлайн',
+      'Тэксты і абнаўленні',
       'Асаблівы доступ',
       'Зваротная сувязь',
       'Інфармацыя',
@@ -240,7 +240,7 @@ void main() {
     }
     router.go('/settings?section=sync');
     await tester.pumpAndSettle();
-    expect(find.text('Дадзеныя афлайн').hitTestable(), findsOneWidget);
+    expect(find.text('Тэксты і абнаўленні').hitTestable(), findsOneWidget);
 
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 800);
