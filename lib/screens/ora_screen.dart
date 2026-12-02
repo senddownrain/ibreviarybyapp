@@ -545,14 +545,16 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     ].join(' · ');
     final header = ReaderContextHeader(
       titleAnchorKey: _hourTitleAnchor,
+      showLiturgicalBookmark: true,
       accentColor: accent,
       eyebrow:
           '${weekday[0].toUpperCase()}${weekday.substring(1)}, ${DateFormat('d MMMM y', 'be').format(widget.date)}',
       subtitle: celebration,
       eyebrowStyle: theme.textTheme.bodyMedium?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
+        fontSize: LiturgicalHeaderTypography.metadata,
       ),
-      subtitleStyle: ReaderTheme.of(context).displayTitle(24),
+      subtitleStyle: ReaderTheme.of(context).liturgicalCelebrationTitle(),
       title: _oraTitle(widget.oraType),
       metadata: contextSummary,
       details: placeLabel.isEmpty
@@ -607,6 +609,12 @@ class _OraScreenState extends ConsumerState<OraScreen> {
           },
           icon: const PhosphorIcon(PhosphorIconsRegular.bookOpenText, size: 19),
           label: const Text('Чытанні'),
+          style: TextButton.styleFrom(
+            textStyle: const TextStyle(
+              fontSize: LiturgicalHeaderTypography.rank,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ),
       ],
     );
