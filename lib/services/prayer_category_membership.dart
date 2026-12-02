@@ -31,7 +31,9 @@ bool prayerBelongsToCategory(
     final tags = category.tags.map((tag) => tag.trim().toLowerCase()).toSet();
     return prayer.categoryId == category.id ||
         prayer.categoryIds.contains(category.id) ||
-        prayer.tags.any((tag) => tags.contains(tag.trim().toLowerCase()));
+        prayer.personalGroupingTags.any(
+          (tag) => tags.contains(tag.trim().toLowerCase()),
+        );
   }
   return matchesPrayerCategory(
     prayerId: prayer.id,

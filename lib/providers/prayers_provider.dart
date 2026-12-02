@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show setEquals;
+import 'package:mybrev_flutter/models/prayer_tag.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:html/parser.dart' show parseFragment;
 import 'package:mybrev_flutter/content/content_store.dart';
@@ -42,13 +44,22 @@ class PrayersFilter {
 
 class PrayersFilterNotifier extends Notifier<PrayersFilter> {
   @override
-  PrayersFilter build() => const PrayersFilter();
+  PrayersFilter build() {
+    ref.listen(allTagsProvider, (_, tags) {
+      final selected = reconcileTagSelection(state.selectedTags, tags);
+      if (!setEquals(state.selectedTags, selected)) {
+        state = state.copyWith(selectedTags: selected, clearCategory: true);
+      }
+    });
+    return const PrayersFilter();
+  }
 
   void setSearch(String query) {
     state = state.copyWith(searchQuery: query);
   }
 
   void toggleTag(String tag) {
+    if (!ref.read(allTagsProvider).any((entry) => entry.id == tag)) return;
     final tags = Set<String>.from(state.selectedTags);
     if (tags.contains(tag)) {
       tags.remove(tag);
@@ -147,15 +158,32 @@ final favoritePrayersProvider = Provider<List<Prayer>>((ref) {
   return ids.map((id) => byId[id]).whereType<Prayer>().toList();
 });
 
-final allTagsProvider = Provider<List<String>>((ref) {
-  final prayers = ref.watch(prayerCatalogProvider);
-  final tags = <String>{};
-  for (final p in prayers) {
-    tags.addAll(p.tags);
-  }
-  final sorted = tags.toList()..sort();
-  return sorted;
+final allTagsProvider = Provider<List<PrayerTag>>((ref) {
+  final tags = <String, PrayerTag>{
+    for (final prayer in ref.watch(prayerCatalogProvider))
+      for (final tag in prayer.filterTags) tag.id: tag,
+  };
+  return tags.values.toList()
+    ..sort((left, right) => left.name.compareTo(right.name));
 });
+
+Set<String> reconcileTagSelection(
+  Set<String> selected,
+  Iterable<PrayerTag> tags,
+) {
+  final ids = {for (final tag in tags) tag.id};
+  final aliases = {
+    for (final tag in tags)
+      for (final alias in tag.aliases) alias: tag.id,
+  };
+  return {
+    for (final id in selected)
+      if (ids.contains(id))
+        id
+      else if (aliases[id] case final String target)
+        target,
+  };
+}
 
 final prayersFilterProvider =
     NotifierProvider<PrayersFilterNotifier, PrayersFilter>(
@@ -184,7 +212,9 @@ List<Prayer> filterAndSortPrayers(
 
   final filtered = prayers.where((p) {
     if (filter.selectedTags.isNotEmpty) {
-      final hasTag = p.tags.any((t) => filter.selectedTags.contains(t));
+      final hasTag = p.filterTags.any(
+        (tag) => filter.selectedTags.contains(tag.id),
+      );
       if (!hasTag) return false;
     }
     if (query.isNotEmpty) {

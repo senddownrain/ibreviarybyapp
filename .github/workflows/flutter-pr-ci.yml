@@ -145,7 +145,7 @@ jobs:
           flutter test test/prayer_category_widget_test.dart test/native_offline_catalog_test.dart
           test/prayer_category_comment_test.dart test/prayer_category_comment_bundle_test.dart
           test/prayer_category_contract_test.dart test/prayer_category_security_test.dart
-          test/prayer_categories_provider_test.dart test/prayers_provider_test.dart
+          test/prayer_categories_provider_test.dart test/prayers_provider_test.dart test/prayer_tag_filters_test.dart
           test/category_icons_test.dart
       - name: Sunday 32 Benedictus visual fixture
         env:

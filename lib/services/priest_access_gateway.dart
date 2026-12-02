@@ -53,3 +53,12 @@ abstract class PriestAccessGateway {
 abstract interface class PriestSessionChanges {
   Stream<String?> watchSession();
 }
+
+/// Compact synchronization checkpoints read through the existing catalog gates.
+abstract interface class PrayerTagRevisions {
+  Future<int?> publicPrayerTagRevision();
+  Future<Map<String, int>> protectedPrayerTagRevisions(
+    Set<String> sets, {
+    bool legacy = false,
+  });
+}
