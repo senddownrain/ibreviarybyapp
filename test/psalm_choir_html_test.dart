@@ -75,7 +75,10 @@ void main() {
           ),
         );
         if (mode != PsalmodyMode.alternatingStanzas) {
-          for (final prefix in ['працяг $i', 'яшчэ $i', 'канец $i']) {
+          final prefixes = mode == PsalmodyMode.leftBreakIndent
+              ? ['яшчэ $i']
+              : ['працяг $i', 'яшчэ $i', 'канец $i'];
+          for (final prefix in prefixes) {
             final continuation = line(prefix);
             final paragraph = tester.renderObject<RenderParagraph>(
               continuation,

@@ -11,14 +11,20 @@ void main() {
       '<p><b>Слава нашаму Пану <em>†</em> далей паём *</b> вечна.</p>'
       '<p>Наступная страфа * заўсёды.</p>',
     );
-    final result = omitEchoedPsalmOpening(
+    final result = formatPsalmOpening(
       prepared,
       '<p><span>1 ант.</span> Слава нашаму Пану.</p>',
     );
     final root = parseFragment(result);
     final verses = root.querySelectorAll('.psalm-strophe');
     expect(verses, hasLength(2));
-    expect(verses.first.text.trim().replaceAll('\u00a0', ' ').contains('† далей паём'), isTrue);
+    expect(
+      verses.first.text
+          .trim()
+          .replaceAll('\u00a0', ' ')
+          .contains('† далей паём'),
+      isTrue,
+    );
     expect(verses.first.querySelector('.psalm-opening-flexa'), isNotNull);
     expect(verses.first.text, contains('Слава нашаму Пану'));
     expect('†'.allMatches(verses.first.text), hasLength(2));
@@ -36,7 +42,7 @@ void main() {
       '',
       null,
     ]) {
-      expect(omitEchoedPsalmOpening(prepared, ant), prepared);
+      expect(formatPsalmOpening(prepared, ant), prepared);
     }
   });
 
@@ -45,21 +51,21 @@ void main() {
       '<p>Божа наш * благаслаўляем Цябе.</p>'
       '<p>Хвала Айцу * Амэн.</p>',
     );
-    final result = omitEchoedPsalmOpening(prepared, 'Ант. Божа наш');
+    final result = formatPsalmOpening(prepared, 'Ант. Божа наш');
     final text = parseFragment(result).text;
     expect(text, contains('благаслаўляем Цябе'));
     expect(text, contains('Хвала Айцу'));
     expect(text, contains('Божа наш'));
     expect(text, contains('*'));
-    expect(parseFragment(result).querySelector('.psalm-opening-flexa')?.text, '†');
+    expect(
+      parseFragment(result).querySelector('.psalm-opening-flexa')?.text,
+      '†',
+    );
   });
 
   test('ordinary † and * end their current lines, with mode break enabled', () {
     final html = formatPsalmHtml('<p>Першае † другое * трэцяе.</p>');
-    for (final mode in [
-      PsalmodyMode.leftBreak,
-      PsalmodyMode.leftBreakIndent,
-    ]) {
+    for (final mode in [PsalmodyMode.leftBreak, PsalmodyMode.leftBreakIndent]) {
       final result = preparePsalmChoirHtml(html, mode: mode);
       final lines = parseFragment(result).querySelectorAll('.psalm-line');
       if (mode == PsalmodyMode.leftBreakIndent) {
@@ -79,21 +85,24 @@ void main() {
       '<p>Божа наш † працяг першай страфы * канец.</p>'
       '<p>Іншы верш † адказ * апошняе.</p>',
     );
-    final rendered = omitEchoedPsalmOpening(source, 'Ант. Божа наш');
-    for (final mode in [
-      PsalmodyMode.leftBreak,
-      PsalmodyMode.leftBreakIndent,
-    ]) {
+    final rendered = formatPsalmOpening(source, 'Ант. Божа наш');
+    for (final mode in [PsalmodyMode.leftBreak, PsalmodyMode.leftBreakIndent]) {
       final lines = parseFragment(
         preparePsalmChoirHtml(rendered, mode: mode),
       ).querySelectorAll('.psalm-line');
       final continuation = lines.firstWhere(
         (line) => line.querySelector('.psalm-opening-flexa') != null,
       );
-      expect(continuation.text.replaceAll('\u00a0', ' '), contains('† працяг першай'));
+      expect(
+        continuation.text.replaceAll('\u00a0', ' '),
+        contains('† працяг першай'),
+      );
       expect(lines.map((line) => line.text.trim()), contains('канец.'));
       if (mode == PsalmodyMode.leftBreakIndent) {
-        expect(lines.map((line) => line.text.trim()), contains('Іншы верш † адказ *'));
+        expect(
+          lines.map((line) => line.text.trim()),
+          contains('Іншы верш † адказ *'),
+        );
       } else {
         expect(lines.map((line) => line.text.trim()), contains('Іншы верш †'));
         expect(lines.map((line) => line.text.trim()), contains('адказ *'));
@@ -101,20 +110,39 @@ void main() {
     }
   });
 
-  test('Psalm 27 keeps full opening and relocates isolated continuation cross', () {
-    final html = formatPsalmHtml(
-      '<p>Пан – маё святло і маё збаўленне, * каго ж мне баяцца?</p>'
-      '<p>†</p><p>Пан – ахова жыцця майго, * каго ж мне палохацца?</p>',
-    );
-    final result = omitEchoedPsalmOpening(html,
-      'Пан – маё святло і маё збаўленне, * каго ж мне баяцца?');
-    final root = parseFragment(result);
-    final strophes = root.querySelectorAll('.psalm-strophe');
-    expect(strophes.first.text, contains('каго ж мне баяцца?'));
-    expect(strophes.last.text.replaceAll('\u00a0', ' '), startsWith('† Пан – ахова'));
-    expect(root.querySelectorAll('p').where((p) => p.text.trim() == '†'), isEmpty);
-    expect(omitEchoedPsalmOpening(result, 'Пан – маё святло і маё збаўленне, * каго ж мне баяцца?'), result);
-  });
+  test(
+    'Psalm 27 keeps full opening and relocates isolated continuation cross',
+    () {
+      final html = formatPsalmHtml(
+        '<p>Пан – маё святло і маё збаўленне, *</p>'
+        '<p>каго ж мне баяцца?</p><p>†</p>'
+        '<p><em>Пан</em> – ахова жыцця майго, * каго ж мне палохацца?</p>',
+      );
+      final result = formatPsalmOpening(
+        html,
+        'Пан – маё святло і маё збаўленне, * каго ж мне баяцца?',
+      );
+      final root = parseFragment(result);
+      final strophes = root.querySelectorAll('.psalm-strophe');
+      expect(strophes.first.nextElementSibling?.text, 'каго ж мне баяцца?');
+      expect(
+        strophes.last.text.replaceAll('\u00a0', ' '),
+        startsWith('† Пан – ахова'),
+      );
+      expect(
+        root.querySelectorAll('p').where((p) => p.text.trim() == '†'),
+        isEmpty,
+      );
+      expect(
+        formatPsalmOpening(
+          result,
+          'Пан – маё святло і маё збаўленне, * каго ж мне баяцца?',
+        ),
+        result,
+      );
+      expect(strophes.last.querySelector('em')?.text, 'Пан');
+    },
+  );
 
   test('opening antiphon is ended by exactly one †', () {
     final original = '<p>Ант. Божа наш.</p>';
@@ -150,24 +178,24 @@ void main() {
       final prepared = formatPsalmHtml(
         '$source<p>Другі верш † пасярэдзіне, *<br />канец.</p>',
       );
-      final root = parseFragment(omitEchoedPsalmOpening(prepared, antiphon));
+      final root = parseFragment(formatPsalmOpening(prepared, antiphon));
       final verses = root.querySelectorAll('.psalm-strophe');
       expect(verses, hasLength(2));
       final first = verses.first.text.replaceAll('\u00a0', ' ').trim();
       expect(first.contains(expected), isTrue, reason: first);
-      expect(first, contains(antiphon.replaceFirst(RegExp(r'^\d ант\. '), '').replaceFirst(RegExp(r'\.
+      final echoed = antiphon.replaceFirst(RegExp(r'^\d ант\. '), '');
+      expect(first, startsWith(echoed.substring(0, echoed.length - 1)));
+      expect(
+        '†'.allMatches(first),
+        hasLength(name.startsWith('ADV-01') ? 2 : 1),
+      );
+      expect(
+        verses.first.querySelectorAll('.psalm-opening-flexa'),
+        hasLength(1),
+      );
       expect(verses.last.text, contains('Другі верш † пасярэдзіне'));
       for (final other in ['', 'Ант. Іншая антыфона.']) {
-        expect(omitEchoedPsalmOpening(prepared, other), prepared);
-      }
-    });
-  }
-}
-), '')));
-      expect('†'.allMatches(first), hasLength(name.startsWith('ADV-01') ? 2 : 1));
-      expect(verses.last.text, contains('Другі верш † пасярэдзіне'));
-      for (final other in ['', 'Ант. Іншая антыфона.']) {
-        expect(omitEchoedPsalmOpening(prepared, other), prepared);
+        expect(formatPsalmOpening(prepared, other), prepared);
       }
     });
   }

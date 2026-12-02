@@ -51,7 +51,7 @@ String markLiturgicalCadenceSigns(String html) {
 
 /// Render-only: prevent a cadence sign from wrapping away from its word,
 /// including when its color span or choir link splits the inline text.
-/// Explicit line breaks and a dagger at the beginning of a verse stay intact.
+/// A continuation dagger is bound to the word that follows it.
 String keepCadenceWithWord(String html) {
   final root = parseFragment(html);
   final run = <dom.Text>[];
@@ -74,18 +74,30 @@ String keepCadenceWithWord(String html) {
       }
       position += node.data.length;
     }
-    final pattern = RegExp(r'\S[ \t\u00a0]+(?:[*†]|/(?=\s|$))');
+    final pattern = RegExp(r'([ \t\r\n\u00a0]*)([*†]|/(?=\s|$))');
     for (final match in pattern.allMatches(plain)) {
+      final gap = match.group(1)!;
       final marker = match.end - 1;
-      if (continuationOffsets.contains(marker)) continue;
-      edits[match.start + 1] = '\u00a0';
-      for (var i = match.start + 2; i < marker; i++) {
-        edits[i] = '';
+      if (match.start == 0 ||
+          RegExp(r'[\s\u2060]').hasMatch(plain[match.start - 1]) ||
+          (gap.isEmpty && plain[marker] == '/')) {
+        continue;
       }
-      // Word joiner also protects the inline-style boundary.
-      edits[marker] = '\u2060${plain[marker]}';
+      final continuation = continuationOffsets.contains(marker);
+      if (gap.isNotEmpty) {
+        edits[match.start] = continuation ? ' ' : '\u00a0';
+        for (var i = match.start + 1; i < marker; i++) {
+          edits[i] = '';
+        }
+      }
+      if (!continuation) {
+        // Word joiner also protects the inline-style boundary.
+        edits[marker] = '\u2060${plain[marker]}';
+      } else if (gap.isEmpty) {
+        edits[marker] = ' †';
+      }
     }
-    for (final match in RegExp(r'†[ \t\u00a0]+(?=\S)').allMatches(plain)) {
+    for (final match in RegExp(r'†[ \t\r\n\u00a0]+(?=\S)').allMatches(plain)) {
       if (!continuationOffsets.contains(match.start)) continue;
       edits[match.start + 1] = '\u2060\u00a0\u2060';
       for (var i = match.start + 2; i < match.end; i++) {
@@ -730,36 +742,9 @@ String preparePsalmChoirHtml(
     final mutedClass = selectedChoir == choir ? ' psalm-choir-muted' : '';
 
     final fragment = parseFragment(content);
-    if (mode == PsalmodyMode.alternatingStanzas) {
-      // Preserve strophes, words and inline ancestors, but remove every source
-      // line break inside this strophe (including nested formatting).
-      for (final br in fragment.querySelectorAll('br')) {
-        br.replaceWith(dom.Text(' '));
-      }
-    }
-    if (mode == PsalmodyMode.leftBreakIndent) {
-      // Remove residual source breaks directly after a dagger, even if a
-      // legacy inline wrapper prevented the earlier normalization.
-      var previous = '';
-      void visit(dom.Node node) {
-        if (node is dom.Text) {
-          if (node.data.trim().isNotEmpty) previous = node.data.trimRight();
-          return;
-        }
-        if (node is dom.Element && node.localName == 'br') {
-          if (previous.endsWith('†')) {
-            node.replaceWith(dom.Text(' '));
-          } else {
-            previous = '';
-          }
-          return;
-        }
-        for (final child in node.nodes.toList()) {
-          visit(child);
-        }
-      }
-      visit(fragment);
-    }
+    // Let the renderer decide where cadence signs break the line, including
+    // when the legacy break and its sign sit under different inline elements.
+    _removePsalmLineBreaks(fragment, all: !breakAfterMarker);
     final pieces = fragment.nodes.expand(_choirPieces);
     final rendered = StringBuffer();
     final segments = <String>[];
@@ -801,8 +786,7 @@ String preparePsalmChoirHtml(
       }
       final lines = StringBuffer();
       for (var i = 0; i < segments.length; i++) {
-        // Ordinary cadence signs end a line. An echoed-opening dagger is
-        // exempt and remains at the start of the first psalm line.
+        // Ignore separator whitespace inherited from the source line.
         final segment = segments[i].replaceFirst(RegExp(r'^(\s|&nbsp;)+'), '');
         lines.write(
           '<span class="psalm-line${i == 0 ? '' : ' psalm-continuation'}">$segment</span>',
@@ -814,18 +798,39 @@ String preparePsalmChoirHtml(
   });
 }
 
+void _removePsalmLineBreaks(dom.Node root, {required bool all}) {
+  var afterCadence = false;
+  void visit(dom.Node node) {
+    if (node is dom.Text) {
+      final text = node.data.trimRight();
+      if (text.isNotEmpty) {
+        afterCadence = text.endsWith('†') || text.endsWith('*');
+      }
+    } else if (node is dom.Element && node.localName == 'br') {
+      if (all || afterCadence) node.replaceWith(dom.Text(' '));
+    } else {
+      for (final child in node.nodes.toList()) {
+        visit(child);
+      }
+    }
+  }
+
+  visit(root);
+}
+
 /// Lift cadence marks out of the choir link while preserving their inline
 /// ancestors. flutter_html applies a link's color after descendant classes.
 Iterable<({String html, bool isMarker})> _choirPieces(dom.Node node) sync* {
-  if (node is dom.Element &&
-      (node.classes.contains('psalm-marker') ||
-          node.classes.contains('liturgical-rubric-inline') ||
-          node.classes.contains('liturgical-rubric'))) {
-    yield (html: node.outerHtml, isMarker: true);
-    return;
-  }
   if (node is! dom.Element) {
     yield (html: htmlEscape.convert(node.text ?? ''), isMarker: false);
+    return;
+  }
+  final rubric =
+      node.classes.contains('liturgical-rubric-inline') ||
+      node.classes.contains('liturgical-rubric');
+  if (node.classes.contains('psalm-marker') ||
+      (rubric && node.querySelector('.psalm-marker') == null)) {
+    yield (html: node.outerHtml, isMarker: true);
     return;
   }
   if (node.nodes.isEmpty) {
@@ -843,7 +848,10 @@ Iterable<({String html, bool isMarker})> _choirPieces(dom.Node node) sync* {
   final closing = outer.substring(closeStart);
   for (final child in node.nodes) {
     for (final piece in _choirPieces(child)) {
-      yield (html: '$opening${piece.html}$closing', isMarker: piece.isMarker);
+      yield (
+        html: '$opening${piece.html}$closing',
+        isMarker: rubric || piece.isMarker,
+      );
     }
   }
 }

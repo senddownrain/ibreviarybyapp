@@ -24,7 +24,9 @@ void main() {
     'cadence segments preserve marks, emphasis, source breaks and non-psalm text',
     () {
       final formatted = formatPsalmHtml(
-        '<p><em>Пачатак<br>слова † працяг *</em> канец</p>',
+        '<p><em>Пачатак<br><span class="liturgical-rubric-inline">'
+        'слова †<br class="legacy"> працяг *<br class="legacy"> канец'
+        '</span></em></p>',
       );
       final output = preparePsalmChoirHtml(
         '$formatted<p class="ora-ant">Ант. *</p>',
@@ -33,16 +35,20 @@ void main() {
       );
       final root = parseFragment(output);
       final lines = root.querySelectorAll('.psalm-line');
-      expect(lines, hasLength(3));
-      expect(lines[0].text.trim(), 'Пачатакслова †');
-      expect(lines[1].text.trim(), 'працяг *');
-      expect(lines[1].querySelector('em'), isNotNull);
-      expect(lines[0].querySelector('br'), isNotNull);
+      expect(lines, hasLength(2));
+      expect(
+        lines[0].text.trim().replaceAll(RegExp(r'\s+'), ' '),
+        'Пачатакслова † працяг *',
+      );
+      expect(lines[1].text.trim(), 'канец');
+      expect(lines[0].querySelector('em'), isNotNull);
+      expect(lines[0].querySelectorAll('br'), hasLength(1));
+      expect(root.querySelector('br.legacy'), isNull);
       expect(
         root.querySelector('.ora-ant')!.outerHtml,
         '<p class="ora-ant">Ант. *</p>',
       );
-      expect(root.querySelectorAll('.psalm-continuation'), hasLength(2));
+      expect(root.querySelectorAll('.psalm-continuation'), hasLength(1));
       expect(root.querySelector('p')!.attributes['data-psalm-choir'], '1');
     },
   );
@@ -270,15 +276,16 @@ void main() {
                         .trim() ==
                     text,
           );
-          expect(line('Божа, †'), findsOneWidget);
-          expect(line('працяг *'), findsOneWidget);
+          final opening = line('Божа, † працяг *');
+          final answer = line('канец.');
+          expect(opening, findsOneWidget);
+          expect(answer, findsOneWidget);
           expect(
-            tester.getTopLeft(line('працяг *')).dy,
-            greaterThan(tester.getTopLeft(line('Божа, †')).dy),
+            tester.getTopLeft(answer).dy,
+            greaterThan(tester.getTopLeft(opening).dy),
           );
           expect(
-            tester.getTopLeft(line('працяг *')).dx -
-                tester.getTopLeft(line('Божа, †')).dx,
+            tester.getTopLeft(answer).dx - tester.getTopLeft(opening).dx,
             closeTo(size * .75, .01),
           );
           expect(tester.takeException(), isNull);
