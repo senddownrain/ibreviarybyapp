@@ -396,8 +396,9 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
     for (var i = 0; i < paragraphs.length && i < 5; i++) {
       final paragraph = paragraphs[i];
       final plain = _textWithBreaks(paragraph);
-      if (plain.length > 420 || paragraph.classes.contains('responsory-turn'))
+      if (plain.length > 420 || paragraph.classes.contains('responsory-turn')) {
         break;
+      }
       final lines = plain.split('\n');
       final bibliographyLine = lines.indexWhere(bibliography.hasMatch);
       if (bibliographyLine >= 0) {

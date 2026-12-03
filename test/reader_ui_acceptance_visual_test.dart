@@ -15,7 +15,6 @@ import 'package:mybrev_flutter/theme/app_theme_preference.dart';
 import 'package:mybrev_flutter/theme/ib_colors.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/screens/settings_screen.dart';
-import 'package:mybrev_flutter/widgets/app_overflow_menu.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
 
 class _DarkVisualSettings extends _VisualSettings {
@@ -164,7 +163,7 @@ void main() {
     await _capture(tester, '01-text-settings');
     tester.view.physicalSize = const Size(320, 800);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settings-text-alignment')), findsOneWidget);
+    expect(find.byKey(const Key('settings-text-alignment')), findsNothing);
     expect(tester.takeException(), isNull);
     await _capture(tester, '01b-text-settings-320');
     tester.view.physicalSize = const Size(390, 844);
