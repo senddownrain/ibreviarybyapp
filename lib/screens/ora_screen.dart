@@ -56,16 +56,16 @@ import 'package:mybrev_flutter/analytics/local_analytics.dart'
 const _kPaterNoster = 'Ойча наш.';
 
 const _kStandardIntro =
-    '<p><span style="color:red">К.</span> Божа, прыйдзі мне на дапамогу.</p>'
-    '<p><span style="color:red">Н.</span> Пане, паспяшы да мяне на паратунак.</p>'
+    '<p><span class="office-speaker">К.</span> Божа, прыйдзі мне на дапамогу.</p>'
+    '<p><span class="office-speaker">Н.</span> Пане, паспяшы да мяне на паратунак.</p>'
     '<p>Хвала Айцу і Сыну, * і Духу Святому.<br>'
     'Як была спрадвеку, цяпер і заўсёды, *<br>'
     'і на векі вечныя. Амэн.<br>'
     'Аллелюя.</p>';
 
 const _kInvitIntro =
-    '<p><span style="color:red">К.</span> Пане, адкрый мае вусны.</p>'
-    '<p><span style="color:red">Н.</span> І вусны мае будуць абвяшчаць Тваю хвалу.</p>';
+    '<p><span class="office-speaker">К.</span> Пане, адкрый мае вусны.</p>'
+    '<p><span class="office-speaker">Н.</span> І вусны мае будуць абвяшчаць Тваю хвалу.</p>';
 
 const _kInvitRubric =
     '<p class="liturgical-rubric"><span style="color:red"><em>Заклік з’яўляецца пачаткам штодзённай '
@@ -1863,6 +1863,10 @@ class _LabeledSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = textStyle.fontSize ?? 16;
+    double gap(double value) => LiturgicalSpacing.forBody(
+      value,
+      MediaQuery.textScalerOf(context).scale(base),
+    );
     final header = alternativeKind == 'office-reading'
         ? extractOfficeReadingReference(content)
         : (reference: null, bodyHtml: content);
@@ -1875,7 +1879,7 @@ class _LabeledSection extends StatelessWidget {
             padding: EdgeInsets.only(
               top: startsSection
                   ? (alternativeKind == 'office-reading'
-                        ? LiturgicalSpacing.psalmBlockToNext
+                        ? gap(LiturgicalSpacing.psalmBlockToNext)
                         : LiturgicalSpacing.sectionBefore)
                   : 0,
             ),
@@ -1883,6 +1887,7 @@ class _LabeledSection extends StatelessWidget {
               title: label,
               reference: header.reference,
               bodySize: base,
+              spaceAfter: gap(LiturgicalSpacing.sectionTitleToBody),
             ),
           )
         else
@@ -1890,8 +1895,9 @@ class _LabeledSection extends StatelessWidget {
             key: Key('liturgical-$alternativeKind-title'),
             title: label,
             bodySize: base,
+            spaceAfter: gap(LiturgicalSpacing.sectionTitleToBody),
             spaceBefore: startsSection && alternativeKind == 'office-reading'
-                ? LiturgicalSpacing.psalmBlockToNext
+                ? gap(LiturgicalSpacing.psalmBlockToNext)
                 : 0,
             startsSection: startsSection && alternativeKind != 'office-reading',
           ),
@@ -2336,7 +2342,7 @@ class _HtmlOrText extends ConsumerWidget {
         alternativeKind == 'office-reading' ||
         alternativeKind == 'responsory' ||
         alternativeKind == 'versicle') {
-      return _renderOfficeHtml(semanticBody, styles, textAlignment);
+      return _renderOfficeHtml(context, semanticBody, styles, textAlignment);
     }
     final formatted = formatLiturgicalHtml(semanticBody);
     // Only the final prayer is prose here; hymns, antiphons, intercessions,
@@ -2355,6 +2361,7 @@ class _HtmlOrText extends ConsumerWidget {
   }
 
   Widget _renderOfficeHtml(
+    BuildContext context,
     String html,
     Map<String, Style> styles,
     TextAlign textAlignment,
@@ -2483,6 +2490,10 @@ class _HtmlOrText extends ConsumerWidget {
       return htmlBlock(formatted);
     }
     final bodySize = styles['body']?.fontSize?.value ?? 16;
+    double gap(double value) => LiturgicalSpacing.forBody(
+      value,
+      MediaQuery.textScalerOf(context).scale(bodySize),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: parts.map((part) {
@@ -2493,12 +2504,12 @@ class _HtmlOrText extends ConsumerWidget {
               : htmlBlock(part.html);
         }
         final spaceBefore = part.afterReading
-            ? LiturgicalSpacing.sectionBefore -
+            ? gap(LiturgicalSpacing.sectionBefore) -
                   (followsReading ? LiturgicalSpacing.officeItemAfter : 0)
             : 0.0;
         final spaceAfter = title.toUpperCase().endsWith('РЭСПАНСОРЫЙ')
-            ? LiturgicalSpacing.responsoryTitleToTurn
-            : LiturgicalSpacing.sectionTitleToBody;
+            ? gap(LiturgicalSpacing.responsoryTitleToTurn)
+            : gap(LiturgicalSpacing.sectionTitleToBody);
         return part.reference == null
             ? LiturgicalSectionHeading(
                 title: title,

@@ -364,7 +364,7 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
       }
       final node = dom.Element.tag('p')..classes.add('responsory-turn');
       final marker = dom.Element.tag('span')
-        ..classes.add('liturgical-rubric-inline')
+        ..classes.addAll(['liturgical-rubric-inline', 'office-speaker'])
         ..text = matches[i][1]!;
       node.nodes.add(marker);
       node.nodes.addAll(_copyTextRange(paragraph, matches[i].end, end));

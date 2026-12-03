@@ -110,6 +110,7 @@ Map<String, Style> liturgicalDocumentStyles({
       textAlign: TextAlign.left,
     ),
     '.liturgical-rubric': readerRubricHtmlStyle(reader: reader, body: body),
+    '.office-speaker': Style(color: reader.rubric, fontWeight: FontWeight.w700),
     '.liturgical-rubric-inline': Style(color: reader.rubric),
     '.liturgical-reading-reference': Style(
       textAlign: TextAlign.right,
