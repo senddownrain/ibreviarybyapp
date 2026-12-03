@@ -287,6 +287,8 @@ corpus предлагает доступный вариант; error — пон�
 
 ## 9. Карта специализированных specs
 
+[Типографика читалок V2](READER_TYPOGRAPHY_V2.md) фиксирует действующие правила и предложения для согласования.
+
 - [Liturgical content visual spec](../LITURGY_CONTENT_VISUAL_SPEC.md) — точные
   semantic IDs, locators, role mapping и source-dependent интервалы.
 - [Reader foundation](../reader-foundation.md), [App shell](../app-shell-migration.md),

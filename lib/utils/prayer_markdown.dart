@@ -16,7 +16,11 @@ const prayerSpeakers = {
 /// CommonMark prayer reader, MyBrev interpretation contract 1.1. All legacy
 /// projection is in memory. Quotes admit only bare abbreviated labels; Mass
 /// opts out of the generic compatibility rules entirely.
-String prayerMarkdownToHtml(String source, {bool recognizeSpeakers = true}) {
+String prayerMarkdownToHtml(
+  String source, {
+  bool recognizeSpeakers = true,
+  String documentTitle = '',
+}) {
   if (source.trim().isEmpty) return '';
   final document = md.Document(
     extensionSet: md.ExtensionSet.none,
@@ -48,7 +52,73 @@ String prayerMarkdownToHtml(String source, {bool recognizeSpeakers = true}) {
     document,
   ).parseLines();
   _parseInlines(nodes, document, recognizeSpeakers: recognizeSpeakers);
+  _omitRepeatedHeading(nodes, documentTitle);
   return sanitizePrayerHtml(md.renderToHtml(nodes));
+}
+
+/// Only a real leading heading can duplicate the document title. The first
+/// line of a paragraph can be an incipit, even if it matches the title exactly.
+void _omitRepeatedHeading(List<md.Node> nodes, String title) {
+  if (title.trim().isEmpty || nodes.length < 2) return;
+  final heading = nodes.first;
+  if (heading is! md.Element || !RegExp(r'^h[1-6]$').hasMatch(heading.tag)) {
+    return;
+  }
+
+  bool isTextOrEmphasis(md.Node node) =>
+      node is md.Text ||
+      node is md.Element &&
+          (node.tag == 'em' || node.tag == 'strong') &&
+          node.children!.every(isTextOrEmphasis);
+
+  String comparable(String value) =>
+      value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+  if (heading.children!.every(isTextOrEmphasis) &&
+      comparable(heading.textContent) == comparable(title) &&
+      nodes.skip(1).any((node) => node.textContent.trim().isNotEmpty)) {
+    nodes.removeAt(0);
+  }
+}
+
+final _lineIndent = RegExp(r'^(?:[ \t\u00a0]|&nbsp;|&#160;|&#x[aA]0;)+');
+
+/// Keep authored whitespace in paragraph lines through flutter_html's
+/// whitespace processing. Lists, code and other block syntax have already
+/// been parsed, so their structural indentation remains with CommonMark.
+void _preserveLineIndent(List<md.Node> nodes) {
+  var atStart = true;
+  void visit(List<md.Node> children) {
+    for (var index = 0; index < children.length; index++) {
+      final node = children[index];
+      if (node is md.Element && node.tag == 'br') {
+        atStart = true;
+      } else if (node is md.Element &&
+          {'em', 'strong', 'a'}.contains(node.tag)) {
+        visit(node.children!);
+      } else if (node is md.Text && atStart && node.text.isNotEmpty) {
+        final indent = _lineIndent.firstMatch(node.text);
+        if (indent != null) {
+          final spaces = indent[0]!
+              .replaceAll(RegExp(r'&nbsp;|&#160;|&#x[aA]0;'), ' ')
+              .replaceAll(' ', ' ')
+              .replaceAll('	', '    ');
+          final rest = node.text.substring(indent.end);
+          children.replaceRange(index, index + 1, [
+            md.Element.text('span', spaces)
+              ..attributes['class'] = 'prayer-line-indent',
+            if (rest.isNotEmpty) md.Text(rest),
+          ]);
+          if (rest.isNotEmpty) index++;
+        }
+        atStart = false;
+      } else if (node.textContent.isNotEmpty || node is md.Element) {
+        atStart = false;
+      }
+    }
+  }
+
+  visit(nodes);
 }
 
 void _parseInlines(
@@ -72,6 +142,9 @@ void _parseInlines(
       final inlines = document.parseInline(source);
       if (recognizeSpeakers && paragraph && !excluded) {
         _markSpeakers(inlines, source.split('\n'), labels: labels);
+      }
+      if (recognizeSpeakers && paragraph && !excluded) {
+        _preserveLineIndent(inlines);
       }
       nodes.replaceRange(i, i + 1, inlines);
       i += inlines.length - 1;

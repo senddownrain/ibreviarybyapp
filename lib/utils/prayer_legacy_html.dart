@@ -6,6 +6,12 @@ import 'package:mybrev_flutter/utils/prayer_html.dart';
 /// retained; presentation CSS is not a rubric signal. Nothing is persisted.
 String prayerLegacyHtmlToMarkdown(String source) {
   final fragment = parseFragment(sanitizePrayerHtml(source));
+  // In HTML only ASCII whitespace collapses. NBSPs can carry an authored
+  // indentation after a paragraph or line break.
+  final htmlWhitespace = RegExp(r'[ \t\r\n\f]+');
+  final edgeWhitespace = RegExp(r'^[ \t\r\n\f]+|[ \t\r\n\f]+$');
+  String trimHtmlWhitespace(String value) =>
+      value.replaceAll(edgeWhitespace, '');
   String escape(String text) => text
       .replaceAll('\\', '\\\\')
       .replaceAllMapped(RegExp(r'[\*_\[\]<>`#]'), (m) => '\\${m[0]}')
@@ -21,7 +27,7 @@ String prayerLegacyHtmlToMarkdown(String source) {
     if (node is dom.Text) {
       return pre
           ? node.data
-          : escape(node.data.replaceAll(RegExp(r'\s+'), ' '));
+          : escape(node.data.replaceAll(htmlWhitespace, ' '));
     }
     if (node is! dom.Element) {
       return node.nodes.map((n) => render(n, pre: pre)).join();
@@ -29,10 +35,10 @@ String prayerLegacyHtmlToMarkdown(String source) {
     final tag = node.localName!;
     final content = node.nodes.map((n) => render(n, pre: pre)).join();
     String emphasis(String delimiter) {
-      final trimmed = content.trim();
+      final trimmed = trimHtmlWhitespace(content);
       if (trimmed.isEmpty) return content;
-      final left = RegExp(r'^\s*').firstMatch(content)![0]!;
-      final right = RegExp(r'\s*$').firstMatch(content)![0]!;
+      final left = RegExp(r'^[ \t\r\n\f]*').firstMatch(content)![0]!;
+      final right = RegExp(r'[ \t\r\n\f]*$').firstMatch(content)![0]!;
       return '$left$delimiter$trimmed$delimiter$right';
     }
 
@@ -124,13 +130,10 @@ String prayerLegacyHtmlToMarkdown(String source) {
       'dd',
       'center',
     }.contains(tag)) {
-      return '\n\n${content.trim()}\n\n';
+      return '\n\n${trimHtmlWhitespace(content)}\n\n';
     }
     return content;
   }
 
-  return render(fragment)
-      .replaceAll(RegExp(r'[ \t]+$', multiLine: true), '')
-      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-      .trim();
+  return trimHtmlWhitespace(render(fragment));
 }

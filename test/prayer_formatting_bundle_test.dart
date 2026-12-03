@@ -27,6 +27,21 @@ void main() {
           if (!policy.prayerRestricted(entry.value))
             Prayer.fromMap(entry.value, entry.key),
       ];
+      final sacrament = public.firstWhere(
+        (prayer) => prayer.id == 'vOPJ0pF4oUt52DTr6JL6',
+      );
+      final sacramentHtml = parseFragment(
+        prayerMarkdownToHtml(
+          sacrament.displayText,
+          documentTitle: sacrament.displayTitle,
+        ),
+      );
+      final strophes = sacramentHtml.querySelectorAll('p');
+      expect(strophes.first.text, startsWith('Гэты велічны Сакрамэнт'));
+      expect(strophes.first.querySelectorAll('br'), hasLength(5));
+      expect(strophes[1].text, startsWith('Богу вечнаму ў Тройцы'));
+      expect(strophes[1].querySelectorAll('br'), hasLength(5));
+
       final litany = public.firstWhere(
         (prayer) => prayer.id == 'YYn88Cm7zbOelAtb03aQ',
       );

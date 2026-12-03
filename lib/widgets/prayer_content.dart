@@ -36,6 +36,7 @@ class PrayerContent extends StatelessWidget {
           markdown: prayer.isMarkdown
               ? prayer.displayText
               : prayerLegacyHtmlToMarkdown(prayer.displayText),
+          documentTitle: prayer.displayTitle,
           textStyle: textStyle,
           onLinkTap: onLinkTap,
         ),
@@ -57,10 +58,12 @@ class PrayerDocumentBody extends ConsumerWidget {
     super.key,
     required this.markdown,
     required this.textStyle,
+    this.documentTitle = '',
     this.onLinkTap,
   });
 
   final String markdown;
+  final String documentTitle;
   final TextStyle textStyle;
   final OnTap? onLinkTap;
 
@@ -71,7 +74,7 @@ class PrayerDocumentBody extends ConsumerWidget {
     );
     // Running-text paragraphs inherit the reader's adaptive alignment.
     return HyphenatedHtml(
-      data: prayerMarkdownToHtml(markdown),
+      data: prayerMarkdownToHtml(markdown, documentTitle: documentTitle),
       style: prayerDocumentStyles(context, textStyle, textAlignment: alignment),
       selected: alignment,
       onLinkTap: onLinkTap,
@@ -133,6 +136,7 @@ Map<String, Style> prayerDocumentStyles(
       padding: HtmlPaddings.only(left: 12),
       border: Border(left: BorderSide(color: reader.border, width: 2)),
     ),
+    '.prayer-line-indent': Style(whiteSpace: WhiteSpace.pre),
     '.prayer-speaker': Style(
       color: reader.rubric,
       fontWeight: FontWeight.w700,

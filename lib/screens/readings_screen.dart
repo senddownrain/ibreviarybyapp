@@ -2157,53 +2157,80 @@ class _ReadingTextState extends ConsumerState<_ReadingText> {
     }
     final reader = ReaderTheme.of(context);
     final namespace = widget.highlightNamespace;
-    final plainText =
-        (widget.isPsalm ? formatReadingPsalmText(widget.text) : widget.text)
-            .replaceAll(RegExp(r'\r?\n[ \t]*\r?\n+'), '\n');
-    final sentences = namespace == null
-        ? <_SentencePart>[_SentencePart(plainText, 0)]
-        : _splitReadingSentences(plainText);
-    final span = TextSpan(
-      style: widget.textStyle.copyWith(height: ReaderTheme.bodyHeight),
-      children: [
-        for (final sentence in sentences)
-          TextSpan(
-            style: _sentenceStyle(context, '$namespace:${sentence.index}'),
-            children: [
-              for (final piece in sentence.text.split(
-                RegExp(r'(?=[*†])|(?<=[*†])'),
-              ))
-                TextSpan(
-                  text: piece,
-                  recognizer:
-                      namespace == null || widget.onSentenceTap == null
-                      ? null
-                      : _recognizerFor('$namespace:${sentence.index}'),
-                  style: piece == '*' || piece == '†'
-                      ? widget.textStyle.copyWith(
-                          height: ReaderTheme.bodyHeight,
-                          color: reader.rubric,
-                          fontWeight: FontWeight.w600,
-                        )
-                      : null,
-                ),
-            ],
-          ),
-      ],
-    );
-    // Rubric marks (`*`, `†`) and psalmody keep the existing renderer.
-    if (widget.isProse && !widget.isPsalm && !plainText.contains(RegExp(r'[*†]'))) {
-      return HyphenatedProse(
-        span: span,
-        selected: selected,
-        style: widget.textStyle.copyWith(height: ReaderTheme.bodyHeight),
+    final text = widget.text.replaceAll(RegExp(r'\r\n?'), '\n');
+    final body = widget.textStyle.copyWith(height: ReaderTheme.bodyHeight);
+    final paragraphBreak = RegExp(r'\n(?:[ \t\u00a0]*\n)+');
+
+    Widget renderParagraph(List<TextSpan> runs, {required bool hyphenate}) {
+      final span = TextSpan(style: body, children: runs);
+      return hyphenate
+          ? HyphenatedProse(span: span, selected: selected, style: body)
+          : Text.rich(span, textAlign: TextAlign.left);
+    }
+
+    TextSpan styledRun(String value, int sentenceIndex) {
+      final sentenceId = '$namespace:$sentenceIndex';
+      return TextSpan(
+        style: _sentenceStyle(context, sentenceId),
+        children: [
+          for (final piece in value.split(RegExp(r'(?=[*†])|(?<=[*†])')))
+            TextSpan(
+              text: piece,
+              recognizer: namespace == null || widget.onSentenceTap == null
+                  ? null
+                  : _recognizerFor(sentenceId),
+              style: piece == '*' || piece == '†'
+                  ? body.copyWith(
+                      color: reader.rubric,
+                      fontWeight: FontWeight.w600,
+                    )
+                  : null,
+            ),
+        ],
       );
     }
-    // Prose that stays with the stock renderer (rubric marks) is not
-    // justified, so it never gets huge word gaps; psalmody is unchanged.
-    return Text.rich(
-      span,
-      textAlign: widget.isProse && !widget.isPsalm ? TextAlign.left : alignment,
+
+    final paragraphs = <List<TextSpan>>[[]];
+    if (widget.isPsalm) {
+      // The cadence formatter can consume whitespace beside markers. Apply it
+      // within each source strophe so it cannot consume a stanza boundary.
+      for (final (index, strophe) in text.split(paragraphBreak).indexed) {
+        if (index > 0) paragraphs.add([]);
+        paragraphs.last.add(styledRun(formatReadingPsalmText(strophe), 0));
+      }
+    } else {
+      final sentences = namespace == null
+          ? [_SentencePart(text, 0)]
+          : _splitReadingSentences(text);
+      // Split for layout after indexing sentences. A highlight ID stays the
+      // same even when its text crosses an authored paragraph break.
+      for (final sentence in sentences) {
+        for (final (index, part)
+            in sentence.text.split(paragraphBreak).indexed) {
+          if (index > 0) paragraphs.add([]);
+          if (part.isNotEmpty) {
+            paragraphs.last.add(styledRun(part, sentence.index));
+          }
+        }
+      }
+    }
+    paragraphs.removeWhere((paragraph) => paragraph.isEmpty);
+    final hyphenate =
+        widget.isProse && !widget.isPsalm && !text.contains(RegExp(r'[*†]'));
+    if (paragraphs.length == 1) {
+      return renderParagraph(paragraphs.single, hyphenate: hyphenate);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, paragraph) in paragraphs.indexed)
+          Padding(
+            padding: EdgeInsets.only(
+              top: index == 0 ? 0 : LiturgicalSpacing.paragraphAfter,
+            ),
+            child: renderParagraph(paragraph, hyphenate: hyphenate),
+          ),
+      ],
     );
   }
 

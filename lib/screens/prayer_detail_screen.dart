@@ -32,104 +32,6 @@ import 'package:mybrev_flutter/utils/system_insets.dart';
 import 'package:mybrev_flutter/analytics/local_analytics.dart'
     show analyticsFeature;
 
-String _stripHtmlText(String html) => html
-    .replaceAll(RegExp(r'<[^>]*>'), '')
-    .replaceAll('&nbsp;', ' ')
-    .replaceAll('&amp;', '&')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll(RegExp(r'\s+'), ' ')
-    .trim();
-
-String _normalizeCmp(String s) {
-  final t = s
-      .toLowerCase()
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&quot;', '"')
-      .replaceAll(RegExp(r'''[«»"'.,:;!?()\-\n\r]'''), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
-  return t;
-}
-
-String _firstVisibleLine(String text) {
-  final withBreaks = text
-      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'</p\s*>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'</div\s*>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'</h[1-6]\s*>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'<[^>]*>'), '')
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&quot;', '"');
-  for (final line in withBreaks.split(RegExp(r'[\n\r]+'))) {
-    final trimmed = line.trim();
-    if (trimmed.isNotEmpty) return trimmed;
-  }
-  return '';
-}
-
-String _removeLeadingDuplicateTitle(String text, String title) {
-  if (title.trim().isEmpty) return text;
-  var source = text;
-
-  // HTML case: some prayers start with a dedicated heading block
-  // (<p>/<div>/<center>/<h*>...), which should be removed if it duplicates
-  // the page title.
-  if (source.contains('<') && source.contains('>')) {
-    for (var i = 0; i < 2; i++) {
-      final m = RegExp(
-        r'^\s*<(p|div|center|h[1-6])[^>]*>([\s\S]*?)</\1>\s*',
-        caseSensitive: false,
-      ).firstMatch(source);
-      if (m == null) break;
-      final blockInner = m.group(2) ?? '';
-      final blockText = _stripHtmlText(blockInner);
-      if (_normalizeCmp(blockText) == _normalizeCmp(title)) {
-        source = source.substring(m.end).trimLeft();
-        continue;
-      }
-      break;
-    }
-  }
-
-  final first = _firstVisibleLine(source);
-  if (first.isEmpty) return text;
-  if (_normalizeCmp(first) != _normalizeCmp(title)) return text;
-
-  if (source.contains('<') && source.contains('>')) {
-    final cleaned = source
-        .replaceFirst(
-          RegExp(
-            r'^\s*(?:<(?:p|div|h[1-6])[^>]*>\s*)?[^<\n]+(?:\s*</(?:p|div|h[1-6])>)?\s*(?:<br\s*/?>)?',
-            caseSensitive: false,
-          ),
-          '',
-        )
-        .trimLeft();
-    return cleaned.isEmpty ? text : cleaned;
-  }
-
-  final lines = source.split(RegExp(r'[\n\r]+'));
-  var removed = false;
-  final kept = <String>[];
-  for (final line in lines) {
-    if (!removed && line.trim().isNotEmpty) {
-      removed = true;
-      continue;
-    }
-    kept.add(line);
-  }
-  final out = kept.join('\n').trimLeft();
-  return out.isEmpty ? text : out;
-}
-
 class PrayerDetailScreen extends ConsumerStatefulWidget {
   final String prayerId;
 
@@ -395,12 +297,9 @@ class _PrayerDetailScreenState extends ConsumerState<PrayerDetailScreen> {
     DevotionalOfficeDocument? office,
   }) {
     final isMass = massVariant != null;
-    final raw = _removeLeadingDuplicateTitle(
-      prayer.displayText,
-      prayer.displayTitle,
-    ).trim();
+    final raw = prayer.displayText;
 
-    if (raw.isEmpty) {
+    if (raw.trim().isEmpty) {
       final cs = Theme.of(context).colorScheme;
       return Padding(
         padding: const EdgeInsets.only(top: 48),
@@ -451,7 +350,7 @@ class _PrayerDetailScreenState extends ConsumerState<PrayerDetailScreen> {
         );
       }
       return PrayerContent(
-        prayer: prayer.copyWith(body: raw),
+        prayer: prayer,
         textStyle: textStyle,
         onLinkTap: _onLinkTap,
       );

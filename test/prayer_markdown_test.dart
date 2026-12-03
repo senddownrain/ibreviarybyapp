@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybrev_flutter/utils/prayer_markdown.dart';
+import 'package:mybrev_flutter/utils/prayer_legacy_html.dart';
 import 'package:mybrev_flutter/utils/prayer_link.dart';
 import 'package:mybrev_flutter/models/prayer.dart';
 import 'package:html/parser.dart' show parseFragment;
@@ -19,6 +20,64 @@ void main() {
     );
     expect(const Prayer(id: 'one', title: '', body: source).isMarkdown, isTrue);
   });
+
+  test('only an explicit leading heading can duplicate the document title', () {
+    const title = 'Гэты велічны Сакрамэнт';
+    const poem = '$title\r\nУшануйма шчыра ўсе.\r\n\r\nБогу вечнаму ў Тройцы';
+    final strophes = parseFragment(
+      prayerMarkdownToHtml(poem, documentTitle: title),
+    ).querySelectorAll('p');
+    expect(strophes, hasLength(2));
+    expect(strophes.first.text, startsWith(title));
+
+    final headed = parseFragment(
+      prayerMarkdownToHtml('## **$title**\n\n$poem', documentTitle: title),
+    );
+    expect(headed.querySelector('h2'), isNull);
+    expect(
+      headed.querySelectorAll('p').map((p) => p.text),
+      strophes.map((p) => p.text),
+    );
+    expect(
+      prayerMarkdownToHtml('## $title', documentTitle: title),
+      contains('<h2>$title</h2>'),
+    );
+    expect(
+      prayerMarkdownToHtml(
+        '## [$title](/prayer/id)\n\n$poem',
+        documentTitle: title,
+      ),
+      contains('<a href="/prayer/id">'),
+    );
+  });
+
+  test(
+    'strophes keep authored indentation within Markdown and legacy HTML',
+    () {
+      const markdown =
+          'Кірые, элейсон,\n     _Хрыстэ, элейсон._\n\n'
+          'Ойча з неба, Божа,\n\u00a0\u00a0_— змілуйся над намі._';
+      final fragment = parseFragment(prayerMarkdownToHtml(markdown));
+      expect(fragment.querySelectorAll('p'), hasLength(2));
+      expect(
+        fragment
+            .querySelectorAll('.prayer-line-indent')
+            .map((node) => node.text),
+        ['     ', '  '],
+      );
+      expect(fragment.querySelectorAll('em'), hasLength(2));
+      expect(fragment.querySelectorAll('br'), hasLength(2));
+
+      final legacy = prayerLegacyHtmlToMarkdown(
+        '<p>Кірые, элейсон,<br>&nbsp;&nbsp;<em>Хрыстэ, элейсон.</em></p>'
+        '<p>Ойча з неба, Божа,</p>',
+      );
+      final legacyFragment = parseFragment(prayerMarkdownToHtml(legacy));
+      expect(legacyFragment.querySelectorAll('p'), hasLength(2));
+      expect(legacyFragment.querySelector('.prayer-line-indent')?.text, '  ');
+      expect(prayerMarkdownToHtml('    прыклад кода'), contains('<pre>'));
+    },
+  );
 
   test('only relative prayer reader links resolve internally', () {
     expect(
