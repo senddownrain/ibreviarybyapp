@@ -696,19 +696,15 @@ void main() {
         expect(find.byType(PsalmChoirHtml), findsAtLeastNWidgets(3));
       }
       if (hour == 'lectionis' || hour == 'morning') {
-        // The divider owns the first transition; the second reading owns its
-        // gap because no divider separates the two readings.
+        // The divider owns the first transition; the second reading owns
+        // the scaled 32 dp gap from the preceding responsory.
         expect(
-          headings
-              .singleWhere((heading) => heading.title == 'Першае чытанне')
-              .startsSection,
-          isFalse,
+          headings.singleWhere((h) => h.title == 'Першае чытанне').spaceBefore,
+          0,
         );
         expect(
-          headings
-              .singleWhere((heading) => heading.title == 'Другое чытанне')
-              .startsSection,
-          isTrue,
+          headings.singleWhere((h) => h.title == 'Другое чытанне').spaceBefore,
+          LiturgicalSpacing.forBody(LiturgicalSpacing.psalmBlockToNext, size),
         );
       }
       if (const {'laudes', 'vespers', 'morning'}.contains(hour)) {
