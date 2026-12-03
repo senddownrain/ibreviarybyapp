@@ -6,6 +6,22 @@ import 'package:mybrev_flutter/models/prayer.dart';
 import 'package:html/parser.dart' show parseFragment;
 
 void main() {
+  test('joined legacy prayer turns render once on separate lines', () {
+    final root = parseFragment(
+      prayerMarkdownToHtml(
+        '*С. Кланяемся Табе, Пане Езу Хрыстэ!**Усе: Бо праз Крыж і Муку сваю свет адкупіў Ты!*'
+        '\n\n**Стацыя I. Езус асуджаны на смерць**',
+      ),
+    );
+    expect(root.querySelectorAll('.prayer-speaker').map((e) => e.text), [
+      'С.',
+      'Усе:',
+    ]);
+    expect(root.querySelectorAll('em'), hasLength(2));
+    expect(root.querySelector('p br'), isNotNull);
+    expect(root.querySelector('h2')!.text, 'Стацыя I. Езус асуджаны на смерць');
+  });
+
   test('name slots are distinct from speaker marks and initials', () {
     final doc = parseFragment(
       prayerMarkdownToHtml(

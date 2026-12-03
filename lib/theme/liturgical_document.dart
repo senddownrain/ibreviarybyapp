@@ -91,7 +91,23 @@ Map<String, Style> liturgicalDocumentStyles({
       fontSize: FontSize(metadataSize),
       lineHeight: LineHeight(ReaderTheme.metadataHeight),
       color: reader.rubric,
-      fontStyle: FontStyle.normal,
+      fontStyle: FontStyle.italic,
+      margin: Margins.only(top: 8, bottom: 14),
+      textAlign: TextAlign.left,
+    ),
+    '.office-reading-source': Style(
+      fontSize: FontSize(size),
+      fontWeight: FontWeight.w700,
+      color: reader.ink,
+      margin: Margins.only(bottom: 5),
+      textAlign: TextAlign.left,
+    ),
+    '.office-reading-bibliography': Style(
+      fontSize: FontSize(size * .84),
+      lineHeight: LineHeight(ReaderTheme.metadataHeight),
+      color: reader.muted,
+      margin: Margins.zero,
+      textAlign: TextAlign.left,
     ),
     '.liturgical-rubric': readerRubricHtmlStyle(reader: reader, body: body),
     '.liturgical-rubric-inline': Style(color: reader.rubric),
@@ -300,9 +316,11 @@ class LiturgicalHeadingReferenceRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     titleWidget,
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: referenceWidget,
+                    const SizedBox(height: 4),
+                    Text(
+                      ref,
+                      style: referenceStyle,
+                      textAlign: TextAlign.start,
                     ),
                   ],
                 );

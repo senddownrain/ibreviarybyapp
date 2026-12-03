@@ -66,6 +66,12 @@ String prayerMarkdownToHtml(
   return fragment.outerHtml;
 }
 
+final _joinedPrayerTurns = RegExp(
+  r'^\*([КСНДЛЦУVR]\.:?)[ \t]+([^*]+[,.!?])\*\*(Усе:)[ \t]+([^*]+[.!?])\*$',
+  multiLine: true,
+);
+final _stationHeading = RegExp(r'^Стацыя\s+[IVXLCDMІ0-9]+[.:]\s+\S');
+
 final _invitation = RegExp(r'^\s*(Мол[іi]мся|Памол[іi]мся)([.:]?)(?=\s|$)');
 final _prayerHeading = RegExp(r'^\s*(Малітва[.:]?)\s*$');
 
@@ -177,10 +183,14 @@ void _markPrayerTextRoles(dom.Element paragraph, {required bool verse}) {
   for (final child in paragraph.nodes.toList()) {
     visit(child);
   }
+  final station =
+      paragraph.children.length == 1 &&
+      paragraph.children.single.localName == 'strong' &&
+      _stationHeading.hasMatch(paragraph.text.trim());
   final standaloneHeading =
       lineCount == 1 && !hasSpeaker && _prayerHeading.hasMatch(line.toString());
   finishLine();
-  if (standaloneHeading) {
+  if (standaloneHeading || station) {
     final heading = dom.Element.tag('h2')
       ..nodes.addAll(paragraph.nodes.toList());
     paragraph.replaceWith(heading);
@@ -268,6 +278,10 @@ void _parseInlines(
       var source = node.textContent;
       Map<int, String>? labels;
       if (recognizeSpeakers && paragraph && !excluded && !quoted) {
+        source = source.replaceAllMapped(
+          _joinedPrayerTurns,
+          (match) => '${match[1]} _${match[2]}_\n${match[3]} _${match[4]}_',
+        );
         final projection = projectPrayerParagraph(source, document);
         source = projection.source;
         labels = projection.labels;

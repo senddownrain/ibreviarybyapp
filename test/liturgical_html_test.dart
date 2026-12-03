@@ -3,6 +3,36 @@ import 'package:html/parser.dart' show parseFragment;
 import 'package:mybrev_flutter/utils/liturgical_html.dart';
 
 void main() {
+  test('Psalm 30 keeps a relative clause in its half-verse', () {
+    final html = formatPsalmHtml(
+      '<p>Пане, Ты вывеў з адхлані душу маю, *<br>'
+      'Ты ўратаваў жыццё маё сярод тых, <br><em>хто сыходзіць у магілу.</em></p>',
+    );
+    final root = parseFragment(html);
+    expect(root.querySelectorAll('.psalm-strophe'), hasLength(1));
+    expect(root.querySelectorAll('br'), isEmpty);
+    expect(root.text, contains('тых, хто сыходзіць у магілу.'));
+  });
+
+  test(
+    'Xavier bibliography retains its author initial without a speaker role',
+    () {
+      final root = parseFragment(
+        normalizeOfficeHtml(
+          '<p>«Ліст да св. Ігнацыя Лаёлы»<br>св. Францішка Ксавэрыя<br>'
+          '(E vita Francisci Xaverii, auctore Н. Tursellini, Romae, 1956)</p>'
+          '<p><em>Гора мне, калі я не абвяшчаю Евангелля</em></p>'
+          '<p>Рэспансорый</p><p>Н. Амэн.</p>',
+          officeReading: true,
+        ),
+      );
+      final bibliography = root.querySelector('.office-reading-bibliography')!;
+      expect(bibliography.text, contains('Н. Tursellini'));
+      expect(bibliography.querySelector('.liturgical-rubric-inline'), isNull);
+      expect(root.querySelectorAll('.responsory-turn'), hasLength(1));
+    },
+  );
+
   test('render-only cadence binding crosses styled inline boundaries', () {
     final html = keepCadenceWithWord(
       '<p><a href="psalm-choir:1">слова </a>'

@@ -384,31 +384,12 @@ class _TextSection extends ConsumerWidget {
           label: '${readerFontScalePercent(settings.fontSize)}%',
           onChanged: notifier.setFontSize,
         ),
-        SettingsReaderRow(
-          label: 'Выраўноўванне тэксту',
-          controlWidth: 112,
-          inlineWidth: 260,
-          control: ReaderIconSegments<TextAlign>(
-            key: const Key('settings-text-alignment'),
-            value: settings.textAlignment,
-            choices: const [TextAlign.left, TextAlign.justify],
-            label: (choice) =>
-                choice == TextAlign.left ? 'Па левым краі' : 'Па шырыні',
-            onChanged: notifier.setTextAlignment,
-            content: (context, choice) => Icon(
-              choice == TextAlign.left
-                  ? Icons.format_align_left
-                  : Icons.format_align_justify,
-              size: 24,
-            ),
-          ),
-        ),
         const SizedBox(height: 8),
         SettingsReaderPreview(
           child: Text(
             'Божа, прыйдзі мне на дапамогу. Пане, паспяшы да мяне на паратунак.',
             key: const Key('settings-text-preview'),
-            textAlign: settings.textAlignment,
+            textAlign: TextAlign.left,
             style: ReaderTheme.of(
               context,
             ).body(settings.fontSize, family: settings.fontFamily),

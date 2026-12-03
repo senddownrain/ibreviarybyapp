@@ -848,6 +848,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     _addIntro(items);
     _addHymn(items, day, 'officeOfReadingsHymn');
     _addPsalmBlock(items, day, 'officeOfReadingsAnt', 'officeOfReadingsPs', 3);
+    _addDividerBeforeField(items, day, 'officeOfReadingsVers');
     _addField(items, day, 'officeOfReadingsVers', '');
     _addOfficeReadings(items, day);
     if (shouldShowTeDeum(day)) {
@@ -1171,6 +1172,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     // repeating their hour headings or introductory dialogue.
     _addHymn(items, day, 'laudesHymn');
     _addPsalmBlock(items, day, 'officeOfReadingsAnt', 'officeOfReadingsPs', 3);
+    _addDividerBeforeField(items, day, 'officeOfReadingsVers');
     _addField(items, day, 'officeOfReadingsVers', '');
     _addOfficeReadings(items, day);
     if (shouldShowTeDeum(day)) {
@@ -1318,6 +1320,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
   }
 
   String _alternativeKind(String fieldName) {
+    if (fieldName == 'officeOfReadingsVers') return 'versicle';
     if (fieldName.endsWith('Inter')) return 'intercession';
     if (fieldName.endsWith('Pr')) return 'prayer';
     if (fieldName == 'officeOfReadingsR1' ||
@@ -1762,8 +1765,10 @@ class _OraItem {
 
       case _OraItemType.html:
         return Padding(
-          padding: const EdgeInsets.only(
-            bottom: LiturgicalSpacing.officeItemAfter,
+          padding: EdgeInsets.only(
+            bottom: alternativeKind == 'versicle'
+                ? 0
+                : LiturgicalSpacing.officeItemAfter,
           ),
           child: _HtmlOrText(
             content: content,
@@ -1868,7 +1873,11 @@ class _LabeledSection extends StatelessWidget {
           Padding(
             key: Key('liturgical-$alternativeKind-title'),
             padding: EdgeInsets.only(
-              top: startsSection ? LiturgicalSpacing.sectionBefore : 0,
+              top: startsSection
+                  ? (alternativeKind == 'office-reading'
+                        ? LiturgicalSpacing.psalmBlockToNext
+                        : LiturgicalSpacing.sectionBefore)
+                  : 0,
             ),
             child: LiturgicalHeadingReferenceRow(
               title: label,
@@ -1881,7 +1890,10 @@ class _LabeledSection extends StatelessWidget {
             key: Key('liturgical-$alternativeKind-title'),
             title: label,
             bodySize: base,
-            startsSection: startsSection,
+            spaceBefore: startsSection && alternativeKind == 'office-reading'
+                ? LiturgicalSpacing.psalmBlockToNext
+                : 0,
+            startsSection: startsSection && alternativeKind != 'office-reading',
           ),
         KeyedSubtree(
           key: Key('liturgical-$alternativeKind-body'),
@@ -1893,7 +1905,8 @@ class _LabeledSection extends StatelessWidget {
             choice: choice,
           ),
         ),
-        const SizedBox(height: LiturgicalSpacing.paragraphAfter),
+        if (alternativeKind != 'office-reading')
+          const SizedBox(height: LiturgicalSpacing.paragraphAfter),
       ],
     );
   }
@@ -2303,7 +2316,8 @@ class _HtmlOrText extends ConsumerWidget {
     final officeHtml =
         alternativeKind == 'reading' ||
             alternativeKind == 'office-reading' ||
-            alternativeKind == 'responsory'
+            alternativeKind == 'responsory' ||
+            alternativeKind == 'versicle'
         ? normalizeOfficeHtml(
             html,
             officeReading: alternativeKind == 'office-reading',
@@ -2320,7 +2334,8 @@ class _HtmlOrText extends ConsumerWidget {
         : officeHtml;
     if (alternativeKind == 'reading' ||
         alternativeKind == 'office-reading' ||
-        alternativeKind == 'responsory') {
+        alternativeKind == 'responsory' ||
+        alternativeKind == 'versicle') {
       return _renderOfficeHtml(semanticBody, styles, textAlignment);
     }
     final formatted = formatLiturgicalHtml(semanticBody);
@@ -2344,9 +2359,14 @@ class _HtmlOrText extends ConsumerWidget {
     Map<String, Style> styles,
     TextAlign textAlignment,
   ) {
-    final hyphenate = alternativeKind != 'responsory';
+    final hyphenate =
+        alternativeKind != 'responsory' && alternativeKind != 'versicle';
     Widget htmlBlock(String data) => hyphenate
-        ? HyphenatedHtml(data: data, style: styles, selected: textAlignment)
+        ? HyphenatedHtml(
+            data: normalizeSemanticBody(data),
+            style: styles,
+            selected: textAlignment,
+          )
         : Html(data: data, style: styles);
     final formatted = formatLiturgicalHtml(html);
     final root = parseFragment(formatted);
@@ -2474,7 +2494,6 @@ class _HtmlOrText extends ConsumerWidget {
         }
         final spaceBefore = part.afterReading
             ? LiturgicalSpacing.sectionBefore -
-                  LiturgicalSpacing.paragraphAfter -
                   (followsReading ? LiturgicalSpacing.officeItemAfter : 0)
             : 0.0;
         final spaceAfter = title.toUpperCase().endsWith('РЭСПАНСОРЫЙ')
