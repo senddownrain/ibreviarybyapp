@@ -34,6 +34,7 @@ void main() {
         prayerMarkdownToHtml(
           sacrament.displayText,
           documentTitle: sacrament.displayTitle,
+          verse: sacrament.tags.contains('Спевы'),
         ),
       );
       final strophes = sacramentHtml.querySelectorAll('p');
@@ -41,6 +42,12 @@ void main() {
       expect(strophes.first.querySelectorAll('br'), hasLength(5));
       expect(strophes[1].text, startsWith('Богу вечнаму ў Тройцы'));
       expect(strophes[1].querySelectorAll('br'), hasLength(5));
+
+      expect(sacramentHtml.querySelectorAll('.prayer-strophe'), hasLength(2));
+      expect(
+        sacramentHtml.querySelector('.prayer-invitation')!.text,
+        'Молімся:',
+      );
 
       final litany = public.firstWhere(
         (prayer) => prayer.id == 'YYn88Cm7zbOelAtb03aQ',

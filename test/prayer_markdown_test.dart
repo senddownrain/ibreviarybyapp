@@ -6,6 +6,65 @@ import 'package:mybrev_flutter/models/prayer.dart';
 import 'package:html/parser.dart' show parseFragment;
 
 void main() {
+  test('name slots are distinct from speaker marks and initials', () {
+    final doc = parseFragment(
+      prayerMarkdownToHtml(
+        'Цэлебрант: Просім Цябе за слугу Твайго N. _(імя)_.\n'
+        'Змілуйся над сваім слугою N., які маліўся.\n'
+        'Н. Амэн.\nN. Скарына. [N. (імя)](/prayer/id) `N. (імя)`',
+      ),
+    );
+    expect(doc.querySelectorAll('.prayer-name-slot').map((e) => e.text), [
+      'N.',
+      'N.',
+    ]);
+    expect(doc.querySelectorAll('.prayer-speaker').map((e) => e.text), [
+      'Цэлебрант:',
+      'Н.',
+    ]);
+    expect(doc.querySelector('em')!.text, '(імя)');
+  });
+
+  test('prayer invitations and section headings keep author formatting', () {
+    const source =
+        '**Малітва**\n\n'
+        'Гэты велічны Сакрамэнт\n   Ушануйма шчыра ўсе.\n\n'
+        'С. _Молiмся_: _Божа, пачуй нас._\n**Ц**. _Рэпліка._\n'
+        '_**Усе**: Каб сталіся мы годнымі абяцанняў Хрыстовых._\n'
+        '_**С.**: Маліся за нас, Беззаганная Панна._\n'
+        'Усе\nНяхай будзе.\n\n'
+        'Молімся за ўсіх.\n\n> Молімся:\n\nN. _(імя)_\n\nМолімся\n\nПамолімся.';
+    final document = parseFragment(prayerMarkdownToHtml(source, verse: true));
+    expect(document.querySelector('h2 strong')!.text, 'Малітва');
+    expect(document.querySelector('.prayer-strophe br'), isNotNull);
+    expect(document.querySelector('.prayer-line-indent')!.text, '   ');
+    expect(document.querySelectorAll('.prayer-invitation').map((e) => e.text), [
+      'Молiмся',
+      ':',
+      'Молімся',
+      'Памолімся.',
+    ]);
+    expect(document.querySelector('em .prayer-invitation')!.text, 'Молiмся');
+    expect(document.querySelector('blockquote .prayer-invitation'), isNull);
+    expect(document.querySelectorAll('.prayer-speaker').map((e) => e.text), [
+      'С.',
+      'Ц.',
+      'Усе:',
+      'С.:',
+      'Усе',
+    ]);
+    expect(
+      document.querySelectorAll('em').map((e) => e.text),
+      containsAll([
+        'Божа, пачуй нас.',
+        'Каб сталіся мы годнымі абяцанняў Хрыстовых.',
+        '(імя)',
+      ]),
+    );
+    expect(document.text, contains('Молімся за ўсіх.'));
+    expect(document.querySelector('.prayer-name-slot')!.text, 'N.');
+  });
+
   test('portable editor links preserve escaped labels and encoded IDs', () {
     const source =
         r'[Малітва \[вечар\] \*і\* \_ноч\_](/prayer/local_one_two%20be)';

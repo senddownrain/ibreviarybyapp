@@ -243,6 +243,9 @@ class _PrayerFormScreenState extends ConsumerState<PrayerFormScreen> {
                   children: [
                     TextFormField(
                       controller: _title,
+                      onChanged: (_) {
+                        if (_showPreview) setState(() {});
+                      },
                       decoration: const InputDecoration(
                         labelText: 'Назва *',
                         border: OutlineInputBorder(),
@@ -300,6 +303,8 @@ class _PrayerFormScreenState extends ConsumerState<PrayerFormScreen> {
                           ? _PrayerMarkdownPreview(
                               key: const Key('prayer-markdown-preview'),
                               source: _body.text,
+                              title: _title.text,
+                              tags: _parseTags(_tags.text),
                               legacyHtml: _hasLegacyHtml,
                             )
                           : TextFormField(
@@ -319,6 +324,9 @@ class _PrayerFormScreenState extends ConsumerState<PrayerFormScreen> {
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _tags,
+                      onChanged: (_) {
+                        if (_showPreview) setState(() {});
+                      },
                       decoration: InputDecoration(
                         labelText: 'Тэгі',
                         hintText: 'ранішняя, вечар, пакаяне',
@@ -445,10 +453,14 @@ class _PrayerMarkdownPreview extends ConsumerWidget {
     super.key,
     required this.source,
     required this.legacyHtml,
+    required this.title,
+    required this.tags,
   });
 
   final String source;
   final bool legacyHtml;
+  final String title;
+  final List<String> tags;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -479,7 +491,8 @@ class _PrayerMarkdownPreview extends ConsumerWidget {
       child: PrayerContent(
         prayer: Prayer(
           id: 'preview',
-          title: '',
+          title: title,
+          tags: tags,
           body: source,
           textFormat: legacyHtml ? 'html' : 'mybrev-markdown',
         ),

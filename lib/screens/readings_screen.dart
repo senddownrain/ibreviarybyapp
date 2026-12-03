@@ -1866,7 +1866,9 @@ class _SequenceSection extends StatelessWidget {
         _SectionLabel('Секвенцыя', textStyle: textStyle, reader: reader),
         for (final strophe in strophes)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(
+              bottom: LiturgicalSpacing.stropheAfter,
+            ),
             child: _ReadingText(text: strophe, textStyle: textStyle),
           ),
       ],
@@ -2029,7 +2031,10 @@ class _SectionLabel extends StatelessWidget {
         top: LiturgicalSpacing.sectionBefore,
         bottom: LiturgicalSpacing.sectionTitleToBody,
       ),
-      child: Text(_readingLabel(text).toUpperCase(), style: rubric.readingsSectionHeading(base)),
+      child: Text(
+        _readingLabel(text).toUpperCase(),
+        style: rubric.readingsSectionHeading(base),
+      ),
     );
   }
 }
@@ -2118,7 +2123,8 @@ class _ReadingTextState extends ConsumerState<_ReadingText> {
     return AdaptiveProseAlignment(
       selected: selected,
       style: widget.textStyle,
-      builder: (context, alignment) => _buildContent(context, alignment, selected),
+      builder: (context, alignment) =>
+          _buildContent(context, alignment, selected),
     );
   }
 
@@ -2127,19 +2133,36 @@ class _ReadingTextState extends ConsumerState<_ReadingText> {
     TextAlign alignment, [
     TextAlign selected = TextAlign.left,
   ]) {
+    final size = MediaQuery.textScalerOf(
+      context,
+    ).scale(widget.textStyle.fontSize ?? 16);
+    double gap(double base) => LiturgicalSpacing.forBody(base, size);
+
     if (RegExp(r'<[a-z][\s\S]*>', caseSensitive: false).hasMatch(widget.text)) {
       final reader = ReaderTheme.of(context);
       final htmlStyles = <String, Style>{
-          ...liturgicalDocumentStyles(reader: reader, body: widget.textStyle),
-          if (widget.isProse) ...{
-            'body': liturgicalDocumentStyles(reader: reader, body: widget.textStyle)['body']!
-              ..textAlign = alignment,
-            'p': Style(
-              textAlign: alignment,
-              margin: Margins.only(bottom: LiturgicalSpacing.paragraphAfter),
-            ),
-          },
-          '.psalm-strophe-even': Style(margin: Margins.only(bottom: 14)),
+        ...liturgicalDocumentStyles(
+          reader: reader,
+          body: widget.textStyle,
+          paragraphAfter: gap(
+            widget.isPsalm
+                ? LiturgicalSpacing.stropheAfter
+                : LiturgicalSpacing.paragraphAfter,
+          ),
+        ),
+        if (widget.isProse) ...{
+          'body': liturgicalDocumentStyles(
+            reader: reader,
+            body: widget.textStyle,
+          )['body']!..textAlign = alignment,
+          'p': Style(
+            textAlign: alignment,
+            margin: Margins.only(bottom: gap(LiturgicalSpacing.paragraphAfter)),
+          ),
+        },
+        '.psalm-strophe-even': Style(
+          margin: Margins.only(bottom: gap(LiturgicalSpacing.stropheAfter)),
+        ),
       };
       final formatted = widget.isPsalm
           ? formatReadingPsalmHtml(widget.text)
@@ -2226,7 +2249,11 @@ class _ReadingTextState extends ConsumerState<_ReadingText> {
         for (final (index, paragraph) in paragraphs.indexed)
           Padding(
             padding: EdgeInsets.only(
-              top: index == 0 ? 0 : LiturgicalSpacing.paragraphAfter,
+              top: index == 0
+                  ? 0
+                  : widget.isPsalm
+                  ? gap(LiturgicalSpacing.stropheAfter)
+                  : gap(LiturgicalSpacing.paragraphAfter),
             ),
             child: renderParagraph(paragraph, hyphenate: hyphenate),
           ),
@@ -2581,7 +2608,14 @@ class _PsalmSection extends StatelessWidget {
             ),
           for (var i = 0; i < psalm.verses.length; i++) ...[
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: EdgeInsets.symmetric(
+                vertical: LiturgicalSpacing.forBody(
+                  LiturgicalSpacing.stropheAfter / 2,
+                  MediaQuery.textScalerOf(
+                    context,
+                  ).scale(textStyle.fontSize ?? 16),
+                ),
+              ),
               child: _ReadingText(
                 text: psalm.verses[i],
                 textStyle: textStyle,

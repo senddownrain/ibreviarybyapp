@@ -864,7 +864,7 @@ void main() {
     }
 
     final laudes = await gaps('smoke', 'laudes');
-    expect(laudes[0], closeTo(LiturgicalSpacing.antiphonToMetadata, .5));
+    expect(laudes[0], closeTo(LiturgicalSpacing.antiphonToPsalm, .5));
     expect(laudes[1], closeTo(LiturgicalSpacing.psalmStropheAfter, .5));
     expect(laudes[2], closeTo(LiturgicalSpacing.psalmBlockToNext, .5));
     final sext = await gaps('smoke', 'terz');

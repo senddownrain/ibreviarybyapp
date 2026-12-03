@@ -158,13 +158,17 @@ Map<String, Style> liturgicalDocumentStyles({
 }
 
 class LiturgicalSectionDivider extends StatelessWidget {
-  const LiturgicalSectionDivider({super.key});
+  const LiturgicalSectionDivider({super.key, required this.bodySize});
+
+  final double bodySize;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(
-      top: LiturgicalSpacing.dividerBefore,
-      bottom: LiturgicalSpacing.dividerAfter,
+    padding: EdgeInsets.symmetric(
+      vertical: LiturgicalSpacing.forBody(
+        LiturgicalSpacing.dividerInset,
+        MediaQuery.textScalerOf(context).scale(bodySize),
+      ),
     ),
     child: Divider(
       height: 1,

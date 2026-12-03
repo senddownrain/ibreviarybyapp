@@ -121,7 +121,9 @@ void main() {
           expect(spoken.style!.color, html.style['body']!.color);
           final formula = spans.firstWhere((s) => s.text == 'Молімся.');
           expect(formula.style!.fontStyle, FontStyle.italic);
-          expect(formula.style!.color, html.style['body']!.color);
+          expect(formula.style!.color, html.style['.prayer-invitation']!.color);
+          expect(formula.style!.fontWeight, FontWeight.w700);
+          expect(formula.style!.fontSize, 28.8);
           final rubric = spans.firstWhere((s) => s.text == 'Усе ўстаюць.');
           expect(rubric.style!.fontStyle, FontStyle.italic);
           expect(rubric.style!.color, html.style['.prayer-rubric']!.color);

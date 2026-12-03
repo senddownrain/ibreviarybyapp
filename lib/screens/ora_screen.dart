@@ -1709,10 +1709,10 @@ class _OraItem {
 
     switch (type) {
       case _OraItemType.divider:
-        return const LiturgicalSectionDivider();
+        return LiturgicalSectionDivider(bodySize: textStyle.fontSize ?? 16);
       case _OraItemType.psalmGap:
         return SizedBox(
-          height: LiturgicalSpacing.psalmGap(
+          height: LiturgicalSpacing.forBody(
             gapHeight!,
             MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
           ),
@@ -1938,7 +1938,7 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
           for (var i = 0; i < models.length; i++) ...[
             if (i > 0)
               SizedBox(
-                height: LiturgicalSpacing.psalmGap(
+                height: LiturgicalSpacing.forBody(
                   LiturgicalSpacing.psalmBlockToNext,
                   MediaQuery.textScalerOf(
                     context,
@@ -1956,7 +1956,7 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
     final reader = ReaderTheme.of(context);
     final size = textStyle.fontSize ?? 16;
     final effectiveSize = MediaQuery.textScalerOf(context).scale(size);
-    double gap(double base) => LiturgicalSpacing.psalmGap(base, effectiveSize);
+    double gap(double base) => LiturgicalSpacing.forBody(base, effectiveSize);
     final stropheGap = gap(LiturgicalSpacing.psalmStropheAfter);
     final styles = {
       ...liturgicalDocumentStyles(
@@ -2018,13 +2018,7 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
               followingPsalmHtml: model.bodyHtml,
             ),
           ),
-          SizedBox(
-            height: gap(
-              metadata.isEmpty
-                  ? LiturgicalSpacing.antiphonToPsalm
-                  : LiturgicalSpacing.antiphonToMetadata,
-            ),
-          ),
+          SizedBox(height: gap(LiturgicalSpacing.antiphonToPsalm)),
         ],
         for (var i = 0; i < metadata.length; i++) ...[
           if (i > 0) SizedBox(height: gap(2)),
@@ -2225,8 +2219,11 @@ class _HtmlOrText extends ConsumerWidget {
         : alternativeKind == 'psalm-antiphon' ||
               alternativeKind == 'gospel-antiphon'
         ? 0.0
-        : LiturgicalSpacing.paragraphAfter;
-    final psalmStropheGap = LiturgicalSpacing.psalmGap(
+        : LiturgicalSpacing.forBody(
+            LiturgicalSpacing.paragraphAfter,
+            MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
+          );
+    final psalmStropheGap = LiturgicalSpacing.forBody(
       LiturgicalSpacing.psalmStropheAfter,
       MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
     );
