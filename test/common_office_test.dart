@@ -348,7 +348,8 @@ void main() {
         store.collection('liturgicalProperTexts').digest(),
         '4966274ba3da5aef',
       );
-      expect(HiveService.templatesBox.digest(), 'a1d498c34dd96ab8');
+      // MyBrev #350 published the reviewed closing-antiphon cleanup.
+      expect(HiveService.templatesBox.digest(), 'f137b0b741ce97f1');
       expect(
         HiveService.templates()['holy-women']!['_seasonalVariants'],
         isNotNull,
