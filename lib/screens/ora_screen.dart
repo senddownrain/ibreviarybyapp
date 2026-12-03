@@ -1867,52 +1867,59 @@ class _LabeledSection extends StatelessWidget {
       value,
       MediaQuery.textScalerOf(context).scale(base),
     );
-    final header = alternativeKind == 'office-reading'
-        ? extractOfficeReadingReference(content)
-        : (reference: null, bodyHtml: content);
+    if (alternativeKind == 'office-reading') {
+      return _HtmlOrText(
+        content: content,
+        textStyle: textStyle,
+        alternativeKind: alternativeKind,
+        pickerLabel: _OraItem._pickerLabel(alternativeKind),
+        choice: choice,
+        officeReadingHeader: (reference) {
+          const key = Key('liturgical-office-reading-title');
+          final before = startsSection
+              ? gap(LiturgicalSpacing.psalmBlockToNext)
+              : 0.0;
+          final after = gap(LiturgicalSpacing.sectionTitleToBody);
+          return reference == null
+              ? LiturgicalSectionHeading(
+                  key: key,
+                  title: label,
+                  bodySize: base,
+                  spaceBefore: before,
+                  spaceAfter: after,
+                )
+              : LiturgicalHeadingReferenceRow(
+                  key: key,
+                  title: label,
+                  reference: reference,
+                  bodySize: base,
+                  spaceBefore: before,
+                  spaceAfter: after,
+                );
+        },
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (header.reference != null)
-          Padding(
-            key: Key('liturgical-$alternativeKind-title'),
-            padding: EdgeInsets.only(
-              top: startsSection
-                  ? (alternativeKind == 'office-reading'
-                        ? gap(LiturgicalSpacing.psalmBlockToNext)
-                        : LiturgicalSpacing.sectionBefore)
-                  : 0,
-            ),
-            child: LiturgicalHeadingReferenceRow(
-              title: label,
-              reference: header.reference,
-              bodySize: base,
-              spaceAfter: gap(LiturgicalSpacing.sectionTitleToBody),
-            ),
-          )
-        else
-          LiturgicalSectionHeading(
-            key: Key('liturgical-$alternativeKind-title'),
-            title: label,
-            bodySize: base,
-            spaceAfter: gap(LiturgicalSpacing.sectionTitleToBody),
-            spaceBefore: startsSection && alternativeKind == 'office-reading'
-                ? gap(LiturgicalSpacing.psalmBlockToNext)
-                : 0,
-            startsSection: startsSection && alternativeKind != 'office-reading',
-          ),
+        LiturgicalSectionHeading(
+          key: Key('liturgical-$alternativeKind-title'),
+          title: label,
+          bodySize: base,
+          spaceAfter: gap(LiturgicalSpacing.sectionTitleToBody),
+          startsSection: startsSection,
+        ),
         KeyedSubtree(
           key: Key('liturgical-$alternativeKind-body'),
           child: _HtmlOrText(
-            content: header.bodyHtml,
+            content: content,
             textStyle: textStyle,
             alternativeKind: alternativeKind,
             pickerLabel: _OraItem._pickerLabel(alternativeKind),
             choice: choice,
           ),
         ),
-        if (alternativeKind != 'office-reading')
-          const SizedBox(height: LiturgicalSpacing.paragraphAfter),
+        const SizedBox(height: LiturgicalSpacing.paragraphAfter),
       ],
     );
   }
@@ -2149,6 +2156,7 @@ class _HtmlOrText extends ConsumerWidget {
   final String? followingPsalmHtml;
   final ReadingChoiceSlot? choice;
   final bool followsReading;
+  final Widget Function(String? reference)? officeReadingHeader;
 
   const _HtmlOrText({
     required this.content,
@@ -2163,6 +2171,7 @@ class _HtmlOrText extends ConsumerWidget {
     this.followingPsalmHtml,
     this.choice,
     this.followsReading = false,
+    this.officeReadingHeader,
   });
 
   @override
@@ -2175,7 +2184,9 @@ class _HtmlOrText extends ConsumerWidget {
       'office-reading',
       'prayer',
     }.contains(alternativeKind);
-    if ((content.contains('<') && content.contains('>')) ||
+    final heading = officeReadingHeader;
+    if (heading != null ||
+        (content.contains('<') && content.contains('>')) ||
         followingPsalmHtml != null) {
       return AlternativeText(
         text: content,
@@ -2184,6 +2195,13 @@ class _HtmlOrText extends ConsumerWidget {
         controller: alternativeController,
         showPicker: showPicker,
         choice: choice,
+        leadingBuilder: heading == null
+            ? null
+            : (_, html) =>
+                  heading(extractOfficeReadingReference(html).reference),
+        noteBuilder: heading == null
+            ? null
+            : (context, html) => _renderHtml(context, html, textAlignment),
         contentBuilder: (context, selectedHtml) {
           var displayedHtml = alternativeKind == 'intercession'
               ? formatIntercessions(omitTrailingPaterNoster(selectedHtml))
@@ -2195,6 +2213,16 @@ class _HtmlOrText extends ConsumerWidget {
             if (formatPsalmOpening(psalm, selectedHtml) != psalm) {
               displayedHtml = addOpeningAntiphonFlexa(displayedHtml);
             }
+          }
+          if (heading != null) {
+            return KeyedSubtree(
+              key: const Key('liturgical-office-reading-body'),
+              child: _renderHtml(
+                context,
+                extractOfficeReadingReference(displayedHtml).bodyHtml,
+                textAlignment,
+              ),
+            );
           }
           return _renderHtml(context, displayedHtml, textAlignment);
         },
@@ -2214,7 +2242,7 @@ class _HtmlOrText extends ConsumerWidget {
         ),
       );
     }
-    if (alternativeKind == 'responsory') {
+    if (alternativeKind == 'responsory' || alternativeKind == 'versicle') {
       return _renderHtml(context, content, textAlignment);
     }
     return _LiturgicalSelectableText(

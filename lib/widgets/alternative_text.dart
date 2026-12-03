@@ -14,6 +14,8 @@ class AlternativeText extends StatefulWidget {
     super.key,
     required this.text,
     required this.contentBuilder,
+    this.leadingBuilder,
+    this.noteBuilder,
     this.label = 'Выбар варыянта',
     this.kind = 'generic',
     this.controller,
@@ -30,6 +32,8 @@ class AlternativeText extends StatefulWidget {
   /// D-1 (`office-reading` only): remembers the picked reading for the session.
   final ReadingChoiceSlot? choice;
   final AlternativeContentBuilder contentBuilder;
+  final AlternativeContentBuilder? leadingBuilder;
+  final AlternativeContentBuilder? noteBuilder;
 
   @override
   State<AlternativeText> createState() => _AlternativeTextState();
@@ -115,10 +119,15 @@ class _AlternativeTextState extends State<AlternativeText> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.leadingBuilder case final leading?)
+          leading(context, active.html),
         for (var i = 0; i < _notes.length; i++)
           _ReadingReferenceNote(
             key: Key('reading-reference-note-$i'),
-            child: widget.contentBuilder(context, _notes[i].html),
+            child: (widget.noteBuilder ?? widget.contentBuilder)(
+              context,
+              _notes[i].html,
+            ),
           ),
         if (widget.showPicker && _options.length > 1) ...[
           _AlternativePicker(

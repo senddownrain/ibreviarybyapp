@@ -623,9 +623,9 @@ void main() {
           'terz': 2,
           'sext': 2,
           'non': 2,
-          'lectionis': 3,
+          'lectionis': 4,
           'completorium': 5,
-          'morning': 8,
+          'morning': 9,
         };
         expect(
           find.byType(LiturgicalSectionDivider),
