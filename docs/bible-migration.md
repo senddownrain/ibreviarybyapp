@@ -21,7 +21,9 @@
   результат открывает нужную главу/стих, Back возвращает прежний запрос и список.
 - Нажатие стиха сохраняет множественный selection. Contextual platform chrome
   предлагает четыре цвета, удаление подсветки и отмену; highlights остаются в
-  существующих Hive keys и читают legacy numeric values.
+  существующих Hive keys и читают legacy numeric values. С «Мая Біблія» (V1)
+  toolbar также даёт закладку, нататку, копирование и «Падзяліцца» — см.
+  [bible-personal.md](bible-personal.md).
 
 ## Reader integration и persistence
 

@@ -423,7 +423,9 @@ void main() {
         final reserveBottom = (reserve.padding as EdgeInsets).bottom;
 
         expect(safeGap, closeTo(16, 0.01));
-        expect(reserveBottom, lessThan(72));
+        // The toolbar has a reference, colors and actions («Мая Біблія»):
+        // the text keeps room for exactly that, not a fixed one-row height.
+        expect(reserveBottom, lessThan(palette.height + 24));
         expect(tail, closeTo(24, 0.01));
         debugPrint(
           'LAYOUT_LAB bible ${mode.label}: safeGap=$safeGap, '

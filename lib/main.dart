@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:mybrev_flutter/bible_personal/bible_personal_store.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -124,6 +125,14 @@ void main() async {
     await NovenaStore.open();
   } catch (_) {
     debugPrint('[Novena] storage unavailable');
+  }
+
+  // «Мая Біблія» (bookmarks, notes, reading history) stays on this device.
+  // Opening never clears or resets the box; a failure only disables saving.
+  try {
+    await HiveBiblePersonalBox.open();
+  } catch (_) {
+    debugPrint('[BiblePersonal] storage unavailable');
   }
 
   runApp(
