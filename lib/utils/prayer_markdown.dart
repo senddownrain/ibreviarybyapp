@@ -99,6 +99,40 @@ Iterable<RegExpMatch> _nameSlots(String line) =>
               !_initialFollower.hasMatch(after));
     });
 
+final _blessingCross = RegExp('✠');
+final _blessingWordBefore = RegExp(
+  r'(?:^|[\s\p{P}])благасла[ўв][а-яіўё]*[\s,;:]*$',
+  caseSensitive: false,
+  unicode: true,
+);
+final _fatherAndSonBefore = RegExp(
+  r'(?:айца\s+і\s+сына|айцец,?\s+і\s+сын)[\s,]*$',
+  caseSensitive: false,
+);
+final _spiritAfter = RegExp(
+  r'^\s+і (?:духа святога|дух святы)(?=[\s\p{P}]|$)',
+  caseSensitive: false,
+  unicode: true,
+);
+final _scapularBefore = RegExp(r'гэты шкаплер\s*$', caseSensitive: false);
+final _scapularAfter = RegExp(r'^\s+у гонар\s', caseSensitive: false);
+final _prayerBookBefore = RegExp(
+  r'гэтага малітоўніка\s*$',
+  caseSensitive: false,
+);
+final _prayerBookAfter = RegExp(r'^\s+будзе ўзносіць\s', caseSensitive: false);
+
+Iterable<RegExpMatch> _blessingCrosses(
+  String line,
+) => _blessingCross.allMatches(line).where((cross) {
+  final before = line.substring(0, cross.start);
+  final after = line.substring(cross.end);
+  return _blessingWordBefore.hasMatch(before) ||
+      (_fatherAndSonBefore.hasMatch(before) && _spiritAfter.hasMatch(after)) ||
+      (_scapularBefore.hasMatch(before) && _scapularAfter.hasMatch(after)) ||
+      (_prayerBookBefore.hasMatch(before) && _prayerBookAfter.hasMatch(after));
+});
+
 /// Read visible text across emphasis boundaries, then place each span inside
 /// the original run. Links, quotations and code keep their original meaning.
 void _markPrayerTextRoles(dom.Element paragraph, {required bool verse}) {
@@ -132,6 +166,10 @@ void _markPrayerTextRoles(dom.Element paragraph, {required bool verse}) {
     for (final m in _nameSlots(text)) {
       ranges.add((start: m.start, end: m.end, role: 'prayer-name-slot'));
     }
+    for (final m in _blessingCrosses(text)) {
+      ranges.add((start: m.start, end: m.end, role: 'prayer-blessing-cross'));
+    }
+    ranges.sort((left, right) => left.start.compareTo(right.start));
     for (final run in runs) {
       final value = run.node.data;
       final parent = run.node.parentNode!;

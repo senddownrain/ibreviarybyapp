@@ -385,7 +385,8 @@ const _proseTags = {'em', 'i', 'strong', 'b', 'span'};
 const _allowedPClasses = {'semantic-first', 'semantic-last'};
 
 /// Only properties [proseSpan] can reproduce (colour, weight, slant,
-/// decoration line, size). Anything else keeps the stock renderer.
+/// decoration line, size, fallback families). Anything else keeps the stock
+/// renderer.
 bool isReproducibleInlineStyle(Style? s) =>
     s == null ||
     (s.backgroundColor == null &&
@@ -516,6 +517,7 @@ TextStyle? _textOverride(Style? s) => s == null
         fontStyle: s.fontStyle,
         decoration: s.textDecoration,
         fontSize: s.fontSize?.value,
+        fontFamilyFallback: s.fontFamilyFallback,
       );
 
 /// The paragraph's base style: `body`, then whatever the `p` rule overrides.

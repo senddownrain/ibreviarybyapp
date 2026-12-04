@@ -22,6 +22,27 @@ void main() {
     expect(root.querySelector('h2')!.text, 'Стацыя I. Езус асуджаны на смерць');
   });
 
+  test('blessing crosses retain their glyph, emphasis and line', () {
+    const source =
+        'Ойча, спашлі сваё благаслаўленне, *✠* каб ён вызнаваў веру.\n\n'
+        'Благаславі ✠ гэтыя аплаткі.\n\n'
+        'У імя Айца і Сына, ✠ і Духа Святога.\n\n'
+        'Просім за слугу Твайго N. (імя). Благаславі ✠ яго.\n\n'
+        'Бог Айцец, і Сын, ✠ і Дух Святы.\n\n'
+        'Прымаюць гэты шкаплер ✠ у гонар Найсвяцейшай Марыі.\n\n'
+        'З дапамогаю гэтага малітоўніка ✠ будзе ўзносіць малітвы.\n\n'
+        '✠ Чытанне святога Евангелля. Сімвалы ✠ ✝ † +. '
+        '`Благаславі ✠ гэтыя` і [благаславі ✠](/prayers).';
+    final doc = parseFragment(prayerMarkdownToHtml(source));
+    final marks = doc.querySelectorAll('.prayer-blessing-cross');
+    expect(marks.map((mark) => mark.text), List.filled(7, '✠'));
+    expect(marks.first.parent!.localName, 'em');
+    expect(doc.querySelectorAll('br'), isEmpty);
+    expect(doc.querySelector('.prayer-name-slot')!.text, 'N.');
+    expect(doc.text, contains('Сімвалы ✠ ✝ † +.'));
+    expect(doc.querySelector('code')!.text, 'Благаславі ✠ гэтыя');
+  });
+
   test('name slots are distinct from speaker marks and initials', () {
     final doc = parseFragment(
       prayerMarkdownToHtml(
