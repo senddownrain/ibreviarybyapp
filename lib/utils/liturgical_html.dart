@@ -411,21 +411,23 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
             paragraph,
           );
         }
-        paragraph.nodes..clear();
+        paragraph.nodes.clear();
         paragraph
           ..classes.add('office-reading-bibliography')
           ..text = lines.skip(bibliographyLine).join(' ');
         continue;
       }
-      final emphasis = paragraph.querySelector('em, i');
       if (i > 0 &&
-          emphasis?.text.trim() == plain.trim() &&
-          plain.trim().isNotEmpty) {
-        paragraph.classes.add('office-reading-pericope-title');
+          _allVisibleTextStyled(paragraph.innerHtml, italicOnly: true)) {
+        paragraph.classes
+          ..remove('liturgical-subheading')
+          ..add('office-reading-pericope-title');
         final previous = paragraphs[i - 1];
         if (!previous.classes.contains('office-reading-bibliography') &&
             previous.text.trim().length < 160) {
-          previous.classes.add('office-reading-source');
+          previous.classes
+            ..remove('liturgical-subheading')
+            ..add('office-reading-source');
         }
         break;
       }
@@ -1013,7 +1015,9 @@ String _markLeadingMetadata(
         _hasClass(attributes, 'liturgical-reference') ||
         _hasClass(attributes, 'responsory-turn') ||
         _hasClass(attributes, 'liturgical-rubric') ||
-        _hasClass(attributes, 'office-reading-pericope-title')) {
+        _hasClass(attributes, 'office-reading-pericope-title') ||
+        _hasClass(attributes, 'office-reading-source') ||
+        _hasClass(attributes, 'office-reading-bibliography')) {
       return match.group(0)!;
     }
 

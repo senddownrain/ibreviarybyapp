@@ -355,6 +355,23 @@ void main() {
     expect(prayer, isNot(contains('liturgical-reading-reference')));
   });
 
+  test('office reading distinguishes a source from its two-line theme', () {
+    final result = normalizeOfficeHtml(
+      '<p>Кніга прарока Ісаі</p>'
+      '<p class="liturgical-subheading" style="text-align:center">'
+      '<em><span>Сіён – прытулак для маабітаў.</span></em>'
+      '<br><em><span>Навяртанне Эфраіма</span></em></p><p>Звычайны тэкст.</p>',
+      officeReading: true,
+    );
+    expect(
+      result,
+      contains('class="office-reading-source">Кніга прарока Ісаі'),
+    );
+    expect(result, contains('class="office-reading-pericope-title"'));
+    expect(result, contains('<br><em>'));
+    expect(result, isNot(contains('liturgical-subheading')));
+  });
+
   test('legacy presentation is normalized after centered role detection', () {
     final result = formatLiturgicalHtml(
       '<p style="text-align:center; margin-left:30px; font-size:10px">Назва</p>',

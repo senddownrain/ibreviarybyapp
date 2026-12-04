@@ -88,7 +88,7 @@ Map<String, Style> liturgicalDocumentStyles({
       textAlign: TextAlign.center,
     ),
     '.office-reading-pericope-title': Style(
-      fontSize: FontSize(metadataSize),
+      fontSize: FontSize(size * .94),
       lineHeight: LineHeight(ReaderTheme.metadataHeight),
       color: reader.rubric,
       fontStyle: FontStyle.italic,
