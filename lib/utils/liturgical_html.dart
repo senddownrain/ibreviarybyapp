@@ -329,7 +329,8 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
 
   // Responsory source often places several turns in one paragraph, including
   // inline spans. Rebuild only those paragraphs as turns; other text survives.
-  final speaker = RegExp(r'(?:^|(?<=\n))[ \t]*([КН]\.)(?=\s|$)', unicode: true);
+  final speaker = RegExp(r'(?:^|(?<=\n))[ \t]*([КН]\.)(?=\s|$)');
+  final compactSpeaker = RegExp(r'(?:^|(?<=[\s*†]))[ \t]*([КН]\.)(?=\s|$)');
   for (final paragraph in fragment.querySelectorAll('p, div').toList()) {
     if (paragraph.querySelector('p, div') != null) continue;
     if (paragraph.classes.contains('liturgical-heading') ||
@@ -337,7 +338,15 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
       continue;
     }
     final plain = _textWithBreaks(paragraph).replaceAll('\u00a0', ' ');
-    final matches = speaker.allMatches(plain).toList();
+    final lineStarts = speaker.allMatches(plain).toList();
+    // In a label-led paragraph, old imports can omit every break between
+    // turns. Only recover inline labels when both participants are present.
+    final compact = lineStarts.firstOrNull?.start == 0
+        ? compactSpeaker.allMatches(plain).toList()
+        : const <RegExpMatch>[];
+    final matches = compact.any((match) => match[1] != compact.first[1])
+        ? compact
+        : lineStarts;
     if (matches.isEmpty) {
       if (plain.trimLeft().startsWith('*') &&
           paragraph.previousElementSibling?.classes.contains(

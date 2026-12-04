@@ -495,7 +495,7 @@ void main() {
   });
 
   test(
-    'office reading thematic title is red-role and loses source emphasis',
+    'office reading thematic title uses its own role and preserves the source emphasis',
     () {
       final html = normalizeOfficeHtml(
         '<p>Пасланне св. апостала Паўла</p><p>Флп 4, 10–23</p>'
@@ -506,7 +506,7 @@ void main() {
       final root = parseFragment(html);
       final title = root.querySelector('.office-reading-pericope-title');
       expect(title?.text, 'Велікадушнасць філіпянаў адносна Паўла');
-      expect(title?.querySelector('em'), isNull);
+      expect(title?.querySelector('em')?.text, title?.text);
       final fixture =
           jsonDecode(
                 File(

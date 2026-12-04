@@ -1002,7 +1002,7 @@ void main() {
     );
 
     testWidgets(
-      'dialogues and unsupported running text are left-aligned; verses and centred titles are untouched',
+      'dialogues, verse lines and unsupported prose stay left-aligned while centred titles retain their own alignment',
       (t) async {
         final styles = <String, Style>{
           'body': Style(
@@ -1048,8 +1048,8 @@ void main() {
         expect(alignOf('спасылку'), TextAlign.left);
         expect(
           alignOf('Цябе прагне'),
-          TextAlign.justify,
-          reason: 'psalm verse unchanged',
+          TextAlign.left,
+          reason: 'verse lines must not inherit prose justification',
         );
         // formatting and the red speaker survive
         final aligned = alignUnsupportedProse(html);

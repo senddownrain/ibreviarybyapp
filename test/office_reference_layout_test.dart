@@ -9,7 +9,7 @@ void main() {
     for (final scale in [1.0, 2.0]) {
       for (final colors in [IbColors.light, IbColors.dark, IbColors.marian]) {
         testWidgets(
-          'reading reference wraps right, normal weight at $width/$scale/${colors.rubric}',
+          'reading reference wraps to the left when needed, normal weight at $width/$scale/${colors.rubric}',
           (tester) async {
             tester.view.physicalSize = Size(width, 900);
             tester.view.devicePixelRatio = 1;
@@ -43,13 +43,21 @@ void main() {
             final text = tester.widget<Text>(ref);
             expect(text.style!.fontWeight, FontWeight.normal);
             expect(text.style!.color, colors.rubric);
-            expect(text.textAlign, TextAlign.right);
-            expect(tester.getTopRight(ref).dx, closeTo(width - 20, 1));
+            final titleBox = tester.getRect(title);
+            final referenceBox = tester.getRect(ref);
+            if (referenceBox.top >= titleBox.bottom) {
+              expect(text.textAlign, TextAlign.start);
+              expect(referenceBox.left, closeTo(titleBox.left, 1));
+              expect(referenceBox.top - titleBox.bottom, closeTo(4, 1));
+            } else {
+              expect(text.textAlign, TextAlign.right);
+              expect(referenceBox.right, closeTo(width - 20, 1));
+            }
             if (width == 320 && scale == 2) {
-              expect(
-                tester.getTopLeft(ref).dy,
-                greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
-              );
+              expect(text.textAlign, TextAlign.start);
+            }
+            if (width == 1440 && scale == 1) {
+              expect(text.textAlign, TextAlign.right);
             }
             expect(tester.takeException(), isNull);
           },
