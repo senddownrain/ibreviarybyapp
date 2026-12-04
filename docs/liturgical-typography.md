@@ -1,5 +1,7 @@
 # Литургическая типографика: роли и правила
 
+Нормативные правила молитвенного содержимого — [Malitounik Unified Reader Standard V2.0](UNIFIED_READER_STANDARD.md).
+
 Источник значений — `lib/theme/reader.dart` (`ReaderTheme`,
 `LiturgicalSpacing`). Меняя вид роли, меняйте стиль роли, а не отдельный Час.
 «b» — выбранный размер основного текста (16 dp по умолчанию, 70–180 %).

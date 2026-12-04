@@ -121,7 +121,6 @@ void main() {
       'Тэкст',
       'Шрыфт',
       'Памер тэксту',
-      'Выраўноўванне тэксту',
       'Псальмодыя',
       'Каляровае вылучэнне чытанняў',
       'Літургічны каляндар',
@@ -174,20 +173,15 @@ void main() {
       of: psalmody,
       matching: find.byType(ReaderIconSegments<PsalmodyMode>),
     );
-    expect(tester.widget<ReaderIconSegments<TextAlign>>(alignment).choices, [
-      TextAlign.left,
-      TextAlign.justify,
-    ]);
+    expect(alignment, findsNothing);
     expect(
       tester.widget<ReaderIconSegments<PsalmodyMode>>(psalmodySegments).choices,
       PsalmodyMode.values,
     );
-    expect(tester.getSize(alignment).height, tester.getSize(psalmody).height);
     final textSection = keyed('settings-text-section');
     for (final member in [
       keyed('settings-reader-font'),
       keyed('settings-font-size'),
-      alignment,
       psalmody,
       keyed('settings-readings-highlight'),
       find.byType(SettingsReaderPreview),

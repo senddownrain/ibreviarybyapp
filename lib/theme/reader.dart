@@ -40,7 +40,7 @@ class ReaderTheme {
 
   static const double bodyHeight = 1.68;
   static const double hymnHeight = 1.72;
-  static const double responsoryHeight = 1.48;
+  static const double responsoryHeight = bodyHeight;
   static const double referenceHeight = 1.40;
   static const double rubricHeight = 1.48;
   static const double metadataHeight = 1.42;
@@ -143,6 +143,14 @@ class ReaderTheme {
         : GoogleFonts.cormorantGaramond(textStyle: base);
   }
 
+  /// Prayer document headings have six levels, below the screen title.
+  TextStyle prayerHeading(int level, double bodySize) =>
+      blockHeading(bodySize).copyWith(
+        fontSize:
+            bodySize *
+            const [1.59375, 1.41875, 1.2375, 1.1625, 1.0875, 1.0][level - 1],
+      );
+
   /// Compact uppercase heading in the Liturgy of the Hours (112% of the body).
   /// The shared document headings elsewhere retain their established scale.
   TextStyle hourSectionHeading(double bodySize) =>
@@ -200,6 +208,7 @@ abstract final class LiturgicalSpacing {
   static const sectionBefore = 24.0;
   static const sectionTitleToBody = 8.0;
   static const paragraphAfter = 8.0;
+  static const stropheAfter = 14.0;
   static const hymnStropheAfter = 15.0;
   static const responsoryTitleToTurn = 12.0;
   static const officeItemAfter = 4.0;
@@ -211,15 +220,13 @@ abstract final class LiturgicalSpacing {
   static const intercessionResponseAfter = 15.0;
   static const intercessionConclusionBefore = 22.0;
   // Psalm-only rhythm at a 16 dp body size. Metadata stays a compact group.
-  static const psalmStropheAfter = 10.0;
-  static const antiphonToMetadata = 14.0;
-  static const antiphonToPsalm = 18.0;
-  static const psalmBlockToNext = 24.0;
+  static const psalmStropheAfter = stropheAfter;
+  static const antiphonToPsalm = 20.0;
+  static const psalmBlockToNext = 32.0;
 
-  static double psalmGap(double base, double effectiveBodySize) =>
+  static double forBody(double base, double effectiveBodySize) =>
       base * (effectiveBodySize / 16).clamp(.85, 2.0).toDouble();
   static const metadataToBody = 7.0;
-  static const dividerBefore = 22.0;
-  static const dividerAfter = 21.0;
+  static const dividerInset = 22.0;
   static const plainTextAfter = 12.0;
 }

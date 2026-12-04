@@ -786,6 +786,14 @@ class _VerseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final chromeController = ReaderChromeModeScope.maybeControllerOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final size = textStyle.fontSize ?? 16;
+    final numberStyle = TextStyle(
+      color: cs.tertiary,
+      fontSize: size * .70,
+      fontWeight: FontWeight.w800,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: Material(
@@ -808,33 +816,29 @@ class _VerseRow extends StatelessWidget {
             onTap: onTap,
             onDoubleTap: chromeController?.toggleFullscreen,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-              child: RichText(
-                key: Key('bible-verse-body-$verseNum'),
-                textScaler: MediaQuery.textScalerOf(context),
-                text: TextSpan(
-                  style: textStyle.copyWith(
-                    color: ReaderTheme.of(context).ink,
-                    height: ReaderTheme.bodyHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  SizedBox(
+                    width: scaler.scale(size) * 1.5,
+                    child: Text('$verseNum', style: numberStyle),
                   ),
-                  children: [
-                    WidgetSpan(
-                      alignment: PlaceholderAlignment.top,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 6, top: 1),
-                        child: Text(
-                          '$verseNum',
-                          style: TextStyle(
-                            color: cs.tertiary,
-                            fontSize: (textStyle.fontSize ?? 16) * 0.64,
-                            fontWeight: FontWeight.w800,
-                          ),
+                  Expanded(
+                    child: RichText(
+                      key: Key('bible-verse-body-$verseNum'),
+                      textScaler: scaler,
+                      text: TextSpan(
+                        text: text,
+                        style: textStyle.copyWith(
+                          color: ReaderTheme.of(context).ink,
+                          height: ReaderTheme.bodyHeight,
                         ),
                       ),
                     ),
-                    TextSpan(text: text),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

@@ -263,7 +263,6 @@ class SettingsNotifier extends Notifier<SettingsState> {
         _box.get('fontFamily', defaultValue: ReaderFontFamily.literata)
             as String,
       ),
-      textAlignment: normalizeTextAlignment(_box.get('textAlignment')),
       keepScreenOn: _box.get('keepScreenOn', defaultValue: true) as bool,
       readingsHighlightEnabled:
           _box.get('readingsHighlightEnabled', defaultValue: false) as bool,
@@ -319,7 +318,6 @@ class SettingsNotifier extends Notifier<SettingsState> {
   Future<void> _save() async {
     await _box.put('fontSize', state.fontSize);
     await _box.put('fontFamily', state.fontFamily);
-    await _box.put('textAlignment', state.textAlignment.name);
     await _box.put(
       'userCategories',
       jsonEncode(state.userCategories.map((c) => c.toMap()).toList()),
@@ -381,13 +379,6 @@ class SettingsNotifier extends Notifier<SettingsState> {
     if (state.fontFamily != next) analyticsFeature('font_family_change');
     state = state.copyWith(fontFamily: next);
     _save();
-  }
-
-  void setTextAlignment(TextAlign alignment) {
-    if (alignment != TextAlign.left && alignment != TextAlign.justify) return;
-    if (state.textAlignment == alignment) return;
-    state = state.copyWith(textAlignment: alignment);
-    _box.put('textAlignment', alignment.name);
   }
 
   Future<void> setReadingsHighlightEnabled(bool value) async {

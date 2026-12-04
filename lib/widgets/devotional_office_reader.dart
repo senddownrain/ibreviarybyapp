@@ -242,12 +242,20 @@ class _DevotionalOfficeReaderState
           style: {
             ...styles,
             '.psalm-strophe': Style(
-              margin: Margins.only(bottom: LiturgicalSpacing.paragraphAfter),
+              margin: Margins.only(
+                bottom: LiturgicalSpacing.forBody(
+                  LiturgicalSpacing.stropheAfter,
+                  MediaQuery.textScalerOf(context).scale(size),
+                ),
+              ),
             ),
             '.psalm-strophe-even': Style(
               margin: Margins.only(
                 left: 16,
-                bottom: LiturgicalSpacing.paragraphAfter,
+                bottom: LiturgicalSpacing.forBody(
+                  LiturgicalSpacing.stropheAfter,
+                  MediaQuery.textScalerOf(context).scale(size),
+                ),
               ),
             ),
           },
@@ -279,7 +287,7 @@ class _DevotionalOfficeReaderState
           },
         );
       case 'separator':
-        return const LiturgicalSectionDivider();
+        return LiturgicalSectionDivider(bodySize: size);
       default:
         // Reuse the ordinary safe reader for prose, verse and explicit rubrics.
         // Only office-specific speaker forms need the semantic projection.

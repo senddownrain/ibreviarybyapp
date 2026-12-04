@@ -1,7 +1,7 @@
 // Real offline bundle + production router and screens (Mass readings, Liturgy
 // of Hours). No Firebase initialization, no network, no data writes.
 // flutter run -d chrome -t tool/hyphenation_screens_smoke.dart --web-port 5243
-// Query: ?path=/readings/2026-11-12&theme=dark&scale=large&align=left
+// Query: ?path=/readings/2026-11-12&theme=dark&scale=large
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,9 +36,6 @@ Future<void> main() async {
   );
   settings.setFontSize(
     params['scale'] == 'large' ? kMaxReaderFontSize : kDefaultReaderFontSize,
-  );
-  settings.setTextAlignment(
-    params['align'] == 'left' ? TextAlign.left : TextAlign.justify,
   );
   router.go(params['path'] ?? '/readings/2026-11-12?diocese=pinsk');
   runApp(

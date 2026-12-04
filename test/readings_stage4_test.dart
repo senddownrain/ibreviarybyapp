@@ -412,7 +412,7 @@ void main() {
     expect(find.text('Альтэрнатыўны рэфрэн.'), findsOneWidget);
   });
 
-  testWidgets('a reading sentence opens an accessible color palette', (
+  testWidgets('authored paragraphs retain their gap and sentence highlights', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 800);
@@ -423,7 +423,7 @@ void main() {
     const reading = ParsedReading(
       id: 'sentence-highlight-fixture',
       title: 'Вылучэнне сказаў',
-      reading: ParsedSection(text: 'Першы сказ. Другі сказ.'),
+      reading: ParsedSection(text: 'Першы сказ.\r\n \r\nДругі сказ.'),
     );
     Widget app() => ProviderScope(
       overrides: [
@@ -436,18 +436,14 @@ void main() {
 
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    Finder selectableFinder() => find.byWidgetPredicate(
+    Finder paragraphFinder(String text) => find.byWidgetPredicate(
       (widget) =>
-          widget is Text &&
-          (widget.textSpan?.toPlainText() ?? widget.data ?? '').contains(
-            'Першы сказ. Другі сказ.',
-          ),
+          widget is RichText && widget.text.toPlainText().trim() == text,
     );
-    final paragraphFinder = find.descendant(
-      of: selectableFinder(),
-      matching: find.byType(RichText),
-    );
-    final paragraph = tester.renderObject<RenderParagraph>(paragraphFinder);
+    final first = paragraphFinder('Першы сказ.');
+    final second = paragraphFinder('Другі сказ.');
+    expect(tester.getTopLeft(second).dy - tester.getBottomLeft(first).dy, 8);
+    final paragraph = tester.renderObject<RenderParagraph>(second);
     final firstGlyph = paragraph.getBoxesForSelection(
       const TextSelection(baseOffset: 0, extentOffset: 5),
     );

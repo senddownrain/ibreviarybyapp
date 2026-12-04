@@ -36,6 +36,8 @@ class PrayerContent extends StatelessWidget {
           markdown: prayer.isMarkdown
               ? prayer.displayText
               : prayerLegacyHtmlToMarkdown(prayer.displayText),
+          documentTitle: prayer.displayTitle,
+          verse: prayer.tags.contains('Спевы'),
           textStyle: textStyle,
           onLinkTap: onLinkTap,
         ),
@@ -57,10 +59,14 @@ class PrayerDocumentBody extends ConsumerWidget {
     super.key,
     required this.markdown,
     required this.textStyle,
+    this.documentTitle = '',
+    this.verse = false,
     this.onLinkTap,
   });
 
   final String markdown;
+  final String documentTitle;
+  final bool verse;
   final TextStyle textStyle;
   final OnTap? onLinkTap;
 
@@ -71,7 +77,11 @@ class PrayerDocumentBody extends ConsumerWidget {
     );
     // Running-text paragraphs inherit the reader's adaptive alignment.
     return HyphenatedHtml(
-      data: prayerMarkdownToHtml(markdown),
+      data: prayerMarkdownToHtml(
+        markdown,
+        documentTitle: documentTitle,
+        verse: verse,
+      ),
       style: prayerDocumentStyles(context, textStyle, textAlignment: alignment),
       selected: alignment,
       onLinkTap: onLinkTap,
@@ -86,8 +96,25 @@ Map<String, Style> prayerDocumentStyles(
 }) {
   final reader = ReaderTheme.of(context);
   final size = body.fontSize ?? 16;
-  final heading = reader.blockHeading(size);
-  final major = reader.majorHeading(size);
+  final effectiveSize = MediaQuery.textScalerOf(context).scale(size);
+  double gap(double base) => LiturgicalSpacing.forBody(base, effectiveSize);
+
+  Style headingStyle(int level) {
+    final heading = reader.prayerHeading(level, size);
+    return Style(
+      fontFamily: heading.fontFamily,
+      fontSize: FontSize(heading.fontSize!),
+      fontWeight: heading.fontWeight,
+      color: heading.color,
+      lineHeight: LineHeight(heading.height!),
+      textAlign: TextAlign.left,
+      margin: Margins.only(
+        top: LiturgicalSpacing.sectionBefore,
+        bottom: LiturgicalSpacing.sectionTitleToBody,
+      ),
+    );
+  }
+
   return {
     'body': Style(
       fontSize: FontSize(size),
@@ -101,7 +128,7 @@ Map<String, Style> prayerDocumentStyles(
       padding: HtmlPaddings.zero,
     ),
     'p': Style(
-      margin: Margins.only(bottom: LiturgicalSpacing.paragraphAfter),
+      margin: Margins.only(bottom: gap(LiturgicalSpacing.paragraphAfter)),
       textAlign: textAlignment,
     ),
     'a': Style(
@@ -116,23 +143,33 @@ Map<String, Style> prayerDocumentStyles(
       margin: Margins.symmetric(vertical: 10),
       padding: HtmlPaddings.only(left: 24),
     ),
-    for (var level = 1; level <= 6; level++)
-      'h$level': Style(
-        fontFamily: level <= 2 ? major.fontFamily : heading.fontFamily,
-        fontSize: FontSize(level <= 2 ? major.fontSize! : heading.fontSize!),
-        fontWeight: FontWeight.w700,
-        color: reader.rubric,
-        lineHeight: LineHeight(heading.height!),
-        margin: Margins.only(
-          top: LiturgicalSpacing.sectionBefore,
-          bottom: LiturgicalSpacing.sectionTitleToBody,
-        ),
-      ),
+    for (var level = 1; level <= 6; level++) 'h$level': headingStyle(level),
+    'p .prayer-section-heading': headingStyle(2)..margin = Margins.zero,
+    '.prayer-name-slot': Style(
+      color: reader.rubric,
+      fontWeight: FontWeight.w400,
+      fontStyle: FontStyle.normal,
+    ),
+    '.prayer-invitation': Style(
+      color: reader.rubric,
+      fontWeight: FontWeight.w700,
+    ),
+    '.prayer-strophe': Style(
+      textAlign: TextAlign.left,
+      margin: Margins.only(bottom: gap(LiturgicalSpacing.stropheAfter)),
+    ),
+    'hr': Style(
+      margin: Margins.symmetric(vertical: gap(LiturgicalSpacing.dividerInset)),
+    ),
     'blockquote': Style(
-      margin: Margins.only(left: 12, bottom: LiturgicalSpacing.paragraphAfter),
+      margin: Margins.only(
+        left: 12,
+        bottom: gap(LiturgicalSpacing.paragraphAfter),
+      ),
       padding: HtmlPaddings.only(left: 12),
       border: Border(left: BorderSide(color: reader.border, width: 2)),
     ),
+    '.prayer-line-indent': Style(whiteSpace: WhiteSpace.pre),
     '.prayer-speaker': Style(
       color: reader.rubric,
       fontWeight: FontWeight.w700,
@@ -147,7 +184,7 @@ Map<String, Style> prayerDocumentStyles(
     '.prayer-rubric p': readerRubricHtmlStyle(
       reader: reader,
       body: body,
-      margin: Margins.only(bottom: LiturgicalSpacing.paragraphAfter),
+      margin: Margins.only(bottom: gap(LiturgicalSpacing.paragraphAfter)),
       textAlign: TextAlign.left,
     ),
     '.prayer-rubric em': Style(color: reader.rubric),

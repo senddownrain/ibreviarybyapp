@@ -170,7 +170,14 @@ class SongText extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var i = 0; i < lines.length; i++)
-              if (side)
+              if (lines[i].text.trim().isEmpty && chords[i].isEmpty)
+                SizedBox(
+                  height: LiturgicalSpacing.forBody(
+                    LiturgicalSpacing.stropheAfter,
+                    textScaler.scale(fontSize),
+                  ),
+                )
+              else if (side)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,

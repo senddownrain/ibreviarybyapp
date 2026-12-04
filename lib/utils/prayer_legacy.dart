@@ -28,10 +28,15 @@ const prayerRoles = {
   'R.': 'response',
   'У.': 'all',
   'Усе:': 'all',
+  'Усе.': 'all',
+  'Усе': 'all',
   'Цэлебрант:': 'celebrant',
 };
 final _prefix = RegExp(
-  r'^( {0,3})([КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)(?=[ \t]+\S)',
+  r'^( {0,3})([КСНДЛЦУVR]\.:?|Усе[.:]|Цэлебрант:)(?=[ \t]+\S)',
+);
+final _invitationPrefix = RegExp(
+  r'^([*_]*)(?:Мол[іi]мся|Памол[іi]мся)(?:[.:]|[*_]+[.:]?|$)',
 );
 final _initial = RegExp(r'^\p{Lu}\.', unicode: true);
 final _name = RegExp(r'^\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)*$', unicode: true);
@@ -45,14 +50,15 @@ String? prayerPrefix(String line, {bool pairedInvocation = false}) {
   if (match == null) return null;
   final label = match[2]!;
   final rest = line.substring(match.end).trim();
-  if (label.contains('.') &&
+  if (!_invitationPrefix.hasMatch(rest) &&
+      label.contains('.') &&
       (_initial.hasMatch(rest) ||
           (!pairedInvocation && _name.hasMatch(rest)))) {
     return null;
   }
   if (RegExp(r'^[КСНДЛЦУ]').hasMatch(label) &&
       _attribution.hasMatch(rest) &&
-      !RegExp(r'^(?:Молімся|Памолімся):').hasMatch(rest)) {
+      !_invitationPrefix.hasMatch(rest)) {
     return null;
   }
   return label;
@@ -92,13 +98,18 @@ _Candidate? _legacyLine(
     unicode: true,
   );
   if (named.hasMatch(line) &&
-      !RegExp(r'^[*_]*[КСНДЛЦ]\.[ \t]+(?:Молімся|Памолімся):').hasMatch(line)) {
+      !_invitationPrefix.hasMatch(
+        line.substring(line.indexOf('.') + 1).trimLeft(),
+      )) {
     return null;
   }
   final label = RegExp(
-    r'^( {0,3})([*_]{0,6})([КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)([*_]{0,6})(:)?(?=[ \t]+|$)',
+    r'^( {0,3})([*_]{0,6})([КСНДЛЦУVR]\.:?|Усе[.:]?|Цэлебрант:|[КСНДЛЦУVR](?=[*_]+[.]))([*_]{0,6})([.:])?(?=[ \t]+|$)',
   ).firstMatch(line);
-  if (label != null && !(label[3]!.endsWith(':') && label[5] != null)) {
+  if (label != null &&
+      !(label[5] != null &&
+          (label[3]!.endsWith(':') ||
+              label[5] == '.' && label[3]!.endsWith('.')))) {
     final visible = '${label[3]}${label[5] ?? ''}';
     final raw = label[0]!.substring(label[1]!.length);
     final parsed = document.parseInline(raw);
@@ -116,12 +127,30 @@ _Candidate? _legacyLine(
       );
     }
   }
+  // Some novena documents put an emphasized label inside an italic
+  // utterance. Keep the outer emphasis on the utterance.
+  final nested = RegExp(
+    r'^( {0,3})(\*|_)(\*\*|__)([КСНДЛЦУVR]\.:?|Усе[.:]?|Цэлебрант:)\3([.:]?)([ \t]+)(.+)\2[ \t]*$',
+  ).firstMatch(line);
+  if (nested != null) {
+    final visible = '${nested[4]}${nested[5]}';
+    final words = nested[7]!;
+    if (prayerPrefix('$visible $words') != null &&
+        prayerInlineText(
+          document.parseInline(line),
+        ).trimLeft().startsWith('$visible ')) {
+      return _Candidate(
+        visible,
+        '${nested[1]}$visible${nested[6]}${nested[2]}$words${nested[2]}',
+      );
+    }
+  }
   final whole = RegExp(
-    r'^( {0,3})(\*\*|__|\*|_)([КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)([ \t]+)(.+)\2[ \t]*$',
+    r'^( {0,3})(\*\*|__|\*|_)([КСНДЛЦУVR]\.:?|Усе[.:]|Цэлебрант:)([ \t]+)(.+)\2[ \t]*$',
   ).firstMatch(line);
   if (whole == null && paragraph.contains('\n')) {
     final partial = RegExp(
-      r'^( {0,3})(\*\*|__|\*|_)([КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)([ \t]+)(\S.*)$',
+      r'^( {0,3})(\*\*|__|\*|_)([КСНДЛЦУVR]\.:?|Усе[.:]|Цэлебрант:)([ \t]+)(\S.*)$',
     ).firstMatch(line);
     final parsed =
         partial == null || !paragraph.trimLeft().startsWith(line.trimLeft())
@@ -197,8 +226,10 @@ _Candidate? _legacyLine(
   for (var i = 0; i < candidates.length; i++) {
     final speaker = candidates[i];
     if (speaker == null) continue;
-    if (speaker.standalone) {
-      final body = i + 1 < lines.length ? lines[i + 1] : '';
+    if (speaker.standalone || speaker.label == 'Усе.') {
+      final body = speaker.standalone && i + 1 < lines.length
+          ? lines[i + 1]
+          : '';
       final neighbour = candidates.asMap().entries.any(
         (entry) =>
             entry.key != i &&
@@ -211,8 +242,12 @@ _Candidate? _legacyLine(
           !RegExp(r'^\s*(?:[>#`~]|:::|[-+*]\s|\d+[.)]\s)').hasMatch(body) &&
           _legacyLine(body, '', document) == null;
       if (!neighbour ||
-          !ordinary ||
-          prayerPrefix('${speaker.label} $body') == null) {
+          (speaker.standalone &&
+              (!ordinary ||
+                  prayerPrefix(
+                        '${speaker.label == 'Усе' ? 'Усе:' : speaker.label} $body',
+                      ) ==
+                      null))) {
         continue;
       }
     }

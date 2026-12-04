@@ -88,12 +88,29 @@ Map<String, Style> liturgicalDocumentStyles({
       textAlign: TextAlign.center,
     ),
     '.office-reading-pericope-title': Style(
-      fontSize: FontSize(metadataSize),
+      fontSize: FontSize(size * .94),
       lineHeight: LineHeight(ReaderTheme.metadataHeight),
       color: reader.rubric,
-      fontStyle: FontStyle.normal,
+      fontStyle: FontStyle.italic,
+      margin: Margins.only(top: 8, bottom: 14),
+      textAlign: TextAlign.left,
+    ),
+    '.office-reading-source': Style(
+      fontSize: FontSize(size),
+      fontWeight: FontWeight.w700,
+      color: reader.ink,
+      margin: Margins.only(bottom: 5),
+      textAlign: TextAlign.left,
+    ),
+    '.office-reading-bibliography': Style(
+      fontSize: FontSize(size * .84),
+      lineHeight: LineHeight(ReaderTheme.metadataHeight),
+      color: reader.muted,
+      margin: Margins.zero,
+      textAlign: TextAlign.left,
     ),
     '.liturgical-rubric': readerRubricHtmlStyle(reader: reader, body: body),
+    '.office-speaker': Style(color: reader.rubric, fontWeight: FontWeight.w700),
     '.liturgical-rubric-inline': Style(color: reader.rubric),
     '.liturgical-reading-reference': Style(
       textAlign: TextAlign.right,
@@ -158,13 +175,17 @@ Map<String, Style> liturgicalDocumentStyles({
 }
 
 class LiturgicalSectionDivider extends StatelessWidget {
-  const LiturgicalSectionDivider({super.key});
+  const LiturgicalSectionDivider({super.key, required this.bodySize});
+
+  final double bodySize;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(
-      top: LiturgicalSpacing.dividerBefore,
-      bottom: LiturgicalSpacing.dividerAfter,
+    padding: EdgeInsets.symmetric(
+      vertical: LiturgicalSpacing.forBody(
+        LiturgicalSpacing.dividerInset,
+        MediaQuery.textScalerOf(context).scale(bodySize),
+      ),
     ),
     child: Divider(
       height: 1,
@@ -296,9 +317,11 @@ class LiturgicalHeadingReferenceRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     titleWidget,
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: referenceWidget,
+                    const SizedBox(height: 4),
+                    Text(
+                      ref,
+                      style: referenceStyle,
+                      textAlign: TextAlign.start,
                     ),
                   ],
                 );

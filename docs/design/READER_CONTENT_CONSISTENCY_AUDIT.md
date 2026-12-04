@@ -1,5 +1,7 @@
 # Reader content consistency audit — Phase 4B
 
+Нормативные правила молитвенного содержимого — [Malitounik Unified Reader Standard V2.0](../UNIFIED_READER_STANDARD.md).
+
 Baseline: merged `main @ 7795d9f` (Phase 3B). This audit maps visible meaning to existing `ReaderTheme`, `LiturgicalSpacing`, `liturgicalDocumentStyles`, and domain renderers. `B` is the selected Aa body size; system `TextScaler` is applied by Flutter.
 
 ## Canonical semantic reader roles

@@ -1,5 +1,7 @@
 # Flutter reader: паритет MyBrev 1.1
 
+Нормативные правила молитвенного содержимого — [Malitounik Unified Reader Standard V2.0](UNIFIED_READER_STANDARD.md).
+
 Проверено 2026-10-14, ветка `codex/prayer-formatting`, [PR #13](https://github.com/senddownrain/ibreviarybyapp/pull/13).
 
 Источник правил зафиксирован пользователем: веб-коммит `0fcce378d6dd4b6f3d67a35fb45e44f49c5da4af` из [MyBrev PR #124](https://github.com/senddownrain/mybrev/pull/124). Прочитаны [стандарт](https://github.com/senddownrain/mybrev/blob/0fcce378d6dd4b6f3d67a35fb45e44f49c5da4af/docs/prayer-formatting-standard.md), [этап 2](https://github.com/senddownrain/mybrev/blob/0fcce378d6dd4b6f3d67a35fb45e44f49c5da4af/docs/prayer-normalization-stage2.md), `prayerMarkdown.js`, `prayerLegacyFormatting.js`, CSS reader/preview и сопоставимые веб-тесты. Указанный коммит остаётся head открытого веб-PR; пользователь явно разрешил перенос его правил отображения. Это версия интерпретации 1.1, формат хранения остаётся v1.

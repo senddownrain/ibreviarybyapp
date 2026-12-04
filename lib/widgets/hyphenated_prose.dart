@@ -132,22 +132,19 @@ class HyphenatedHtml extends StatelessWidget {
         valueListenable: BelarusianHyphenation.notifier,
         builder: (context, hyphenator, _) => hyphenator == null
             // Patterns not loaded (yet): the stock renderer, never justified.
-            ? _stock(
-                data.replaceAll(_inlineJustify, 'text-align:left'),
-                TextAlign.left,
-              )
+            ? _stock(data)
             : _blocks(context),
       );
 
   Widget _blocks(BuildContext context) {
     // A paragraph style we cannot reproduce keeps the whole document stock.
     if (!isReproducibleParagraphStyle(style['p'])) {
-      return _stock(alignUnsupportedProse(data), selected);
+      return _stock(alignUnsupportedProse(data));
     }
     final blocks = splitProseBlocks(data, style);
     // Nothing to hyphenate → one `Html`, as before.
     if (!blocks.any((b) => b.prose != null)) {
-      return _stock(alignUnsupportedProse(data), selected);
+      return _stock(alignUnsupportedProse(data));
     }
     final base = proseBaseStyle(style);
     final children = <Widget>[];
@@ -172,7 +169,7 @@ class HyphenatedHtml extends StatelessWidget {
           ),
         );
       } else {
-        children.add(_stock(b.html!, selected));
+        children.add(_stock(b.html!));
       }
     }
     return Column(
@@ -182,30 +179,21 @@ class HyphenatedHtml extends StatelessWidget {
     );
   }
 
-  Widget _stock(String html, TextAlign selected) => LayoutBuilder(
-    builder: (context, c) {
-      // Stock blocks keep the shipped adaptive alignment (#149).
-      final body = style['body']?.generateTextStyle() ?? const TextStyle();
-      final shown = effectiveProseAlignment(
-        selected: selected,
-        maxWidth: c.maxWidth,
-        style: body,
-        textScaler: MediaQuery.textScalerOf(context),
-      );
-      final styles = {...style};
-      // Only replace an alignment the caller already set: otherwise inline
-      // `text-align` (centred rubric titles) must keep winning.
-      if (styles['body']?.textAlign != null) {
-        styles['body']!.textAlign = shown;
-      }
-      if (styles['p']?.textAlign != null) {
-        styles['p']!.textAlign = shown;
-      }
-      // Running text we cannot hyphenate is never justified (no huge gaps).
-      styles['.$proseLeftClass'] = Style(textAlign: TextAlign.left);
-      return Html(data: html, style: styles, onLinkTap: onLinkTap);
-    },
-  );
+  Widget _stock(String html) {
+    // Only confirmed prose is justified by HyphenatedProse. The
+    // fallback retains authored centering and avoids expanded word gaps.
+    final styles = {
+      ...style,
+      'body': (style['body'] ?? Style()).copyWith(textAlign: TextAlign.left),
+      'p': (style['p'] ?? Style()).copyWith(textAlign: TextAlign.left),
+      '.$proseLeftClass': Style(textAlign: TextAlign.left),
+    };
+    return Html(
+      data: html.replaceAll(_inlineJustify, 'text-align:left'),
+      style: styles,
+      onLinkTap: onLinkTap,
+    );
+  }
 }
 
 final _inlineJustify = RegExp(

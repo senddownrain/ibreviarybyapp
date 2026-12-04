@@ -15,21 +15,18 @@ import 'package:mybrev_flutter/theme/app_theme_preference.dart';
 import 'package:mybrev_flutter/theme/ib_colors.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/screens/settings_screen.dart';
-import 'package:mybrev_flutter/widgets/app_overflow_menu.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
 
 class _DarkVisualSettings extends _VisualSettings {
   @override
-  SettingsState build() => const SettingsState(
-    themePreference: AppThemePreference.dark,
-  );
+  SettingsState build() =>
+      const SettingsState(themePreference: AppThemePreference.dark);
 }
 
 class _VisualSettings extends SettingsNotifier {
   @override
-  SettingsState build() => const SettingsState(
-    themePreference: AppThemePreference.marian,
-  );
+  SettingsState build() =>
+      const SettingsState(themePreference: AppThemePreference.marian);
 
   @override
   void setFontSize(double size) {
@@ -50,9 +47,11 @@ Future<void> _capture(WidgetTester tester, String name) async {
   await tester.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    final directory = Directory('build/ui_acceptance')..createSync(recursive: true);
-    File('${directory.path}/$name.png')
-        .writeAsBytesSync(bytes!.buffer.asUint8List());
+    final directory = Directory('build/ui_acceptance')
+      ..createSync(recursive: true);
+    File(
+      '${directory.path}/$name.png',
+    ).writeAsBytesSync(bytes!.buffer.asUint8List());
     image.dispose();
   });
 }
@@ -88,10 +87,9 @@ void main() {
       if (path.isEmpty) {
         throw StateError('No installed Cyrillic sans font for visual QA');
       }
-      await (FontLoader('Roboto')
-            ..addFont(Future.value(
-              File(path).readAsBytesSync().buffer.asByteData(),
-            )))
+      await (FontLoader('Roboto')..addFont(
+            Future.value(File(path).readAsBytesSync().buffer.asByteData()),
+          ))
           .load();
     }
     for (final (family, asset) in [
@@ -125,9 +123,7 @@ void main() {
       RepaintBoundary(
         key: const Key('reader-acceptance-capture'),
         child: ProviderScope(
-          overrides: [
-            settingsProvider.overrideWith(_DarkVisualSettings.new),
-          ],
+          overrides: [settingsProvider.overrideWith(_DarkVisualSettings.new)],
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: (() {
@@ -150,15 +146,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings-reader-font')), findsOneWidget);
     expect(find.byKey(const Key('settings-text-preview')), findsOneWidget);
-    expect(find.byTooltip('Па левым краі'), findsOneWidget);
-    expect(find.byTooltip('Па шырыні'), findsOneWidget);
+    expect(find.byTooltip('Па левым краі'), findsNothing);
+    expect(find.byTooltip('Па шырыні'), findsNothing);
     expect(find.text('Прыклад'), findsNothing);
     // Top-level sections share the same production chrome typography.
     final sectionSize = tester.widget<Text>(find.text('Тэкст')).style?.fontSize;
-    expect(
-      tester.widget<Text>(find.text('Псальмодыя')).style?.fontSize,
-      tester.widget<Text>(find.text('Выраўноўванне тэксту')).style?.fontSize,
-    );
     expect(
       tester.widget<Text>(find.text('Стартовы раздзел')).style?.fontSize,
       sectionSize,
@@ -171,7 +163,7 @@ void main() {
     await _capture(tester, '01-text-settings');
     tester.view.physicalSize = const Size(320, 800);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settings-text-alignment')), findsOneWidget);
+    expect(find.byKey(const Key('settings-text-alignment')), findsNothing);
     expect(tester.takeException(), isNull);
     await _capture(tester, '01b-text-settings-320');
     tester.view.physicalSize = const Size(390, 844);
@@ -198,7 +190,10 @@ void main() {
 
     tester.view.physicalSize = const Size(320, 800);
     await tester.pumpAndSettle();
-    await Scrollable.ensureVisible(tester.element(psalmSelector), alignment: 0.12);
+    await Scrollable.ensureVisible(
+      tester.element(psalmSelector),
+      alignment: 0.12,
+    );
     await tester.pumpAndSettle();
     expect(
       (tester.getCenter(psalmTitle).dy - tester.getCenter(psalmSelector).dy)
@@ -227,11 +222,11 @@ void main() {
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
               theme: ThemeData(
-              useMaterial3: true,
-              colorScheme: AppPalette.marianScheme,
-              extensions: const [IbColors.marian],
-              fontFamily: 'VisualPreview',
-            ),
+                useMaterial3: true,
+                colorScheme: AppPalette.marianScheme,
+                extensions: const [IbColors.marian],
+                fontFamily: 'VisualPreview',
+              ),
               home: reader,
             ),
           ),

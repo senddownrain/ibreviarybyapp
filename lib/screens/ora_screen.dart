@@ -56,16 +56,16 @@ import 'package:mybrev_flutter/analytics/local_analytics.dart'
 const _kPaterNoster = 'Ойча наш.';
 
 const _kStandardIntro =
-    '<p><span style="color:red">К.</span> Божа, прыйдзі мне на дапамогу.</p>'
-    '<p><span style="color:red">Н.</span> Пане, паспяшы да мяне на паратунак.</p>'
+    '<p><span class="office-speaker">К.</span> Божа, прыйдзі мне на дапамогу.</p>'
+    '<p><span class="office-speaker">Н.</span> Пане, паспяшы да мяне на паратунак.</p>'
     '<p>Хвала Айцу і Сыну, * і Духу Святому.<br>'
     'Як была спрадвеку, цяпер і заўсёды, *<br>'
     'і на векі вечныя. Амэн.<br>'
     'Аллелюя.</p>';
 
 const _kInvitIntro =
-    '<p><span style="color:red">К.</span> Пане, адкрый мае вусны.</p>'
-    '<p><span style="color:red">Н.</span> І вусны мае будуць абвяшчаць Тваю хвалу.</p>';
+    '<p><span class="office-speaker">К.</span> Пане, адкрый мае вусны.</p>'
+    '<p><span class="office-speaker">Н.</span> І вусны мае будуць абвяшчаць Тваю хвалу.</p>';
 
 const _kInvitRubric =
     '<p class="liturgical-rubric"><span style="color:red"><em>Заклік з’яўляецца пачаткам штодзённай '
@@ -848,6 +848,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     _addIntro(items);
     _addHymn(items, day, 'officeOfReadingsHymn');
     _addPsalmBlock(items, day, 'officeOfReadingsAnt', 'officeOfReadingsPs', 3);
+    _addDividerBeforeField(items, day, 'officeOfReadingsVers');
     _addField(items, day, 'officeOfReadingsVers', '');
     _addOfficeReadings(items, day);
     if (shouldShowTeDeum(day)) {
@@ -1171,6 +1172,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     // repeating their hour headings or introductory dialogue.
     _addHymn(items, day, 'laudesHymn');
     _addPsalmBlock(items, day, 'officeOfReadingsAnt', 'officeOfReadingsPs', 3);
+    _addDividerBeforeField(items, day, 'officeOfReadingsVers');
     _addField(items, day, 'officeOfReadingsVers', '');
     _addOfficeReadings(items, day);
     if (shouldShowTeDeum(day)) {
@@ -1318,6 +1320,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
   }
 
   String _alternativeKind(String fieldName) {
+    if (fieldName == 'officeOfReadingsVers') return 'versicle';
     if (fieldName.endsWith('Inter')) return 'intercession';
     if (fieldName.endsWith('Pr')) return 'prayer';
     if (fieldName == 'officeOfReadingsR1' ||
@@ -1709,10 +1712,10 @@ class _OraItem {
 
     switch (type) {
       case _OraItemType.divider:
-        return const LiturgicalSectionDivider();
+        return LiturgicalSectionDivider(bodySize: textStyle.fontSize ?? 16);
       case _OraItemType.psalmGap:
         return SizedBox(
-          height: LiturgicalSpacing.psalmGap(
+          height: LiturgicalSpacing.forBody(
             gapHeight!,
             MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
           ),
@@ -1762,8 +1765,10 @@ class _OraItem {
 
       case _OraItemType.html:
         return Padding(
-          padding: const EdgeInsets.only(
-            bottom: LiturgicalSpacing.officeItemAfter,
+          padding: EdgeInsets.only(
+            bottom: alternativeKind == 'versicle'
+                ? 0
+                : LiturgicalSpacing.officeItemAfter,
           ),
           child: _HtmlOrText(
             content: content,
@@ -1858,35 +1863,56 @@ class _LabeledSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = textStyle.fontSize ?? 16;
-    final header = alternativeKind == 'office-reading'
-        ? extractOfficeReadingReference(content)
-        : (reference: null, bodyHtml: content);
+    double gap(double value) => LiturgicalSpacing.forBody(
+      value,
+      MediaQuery.textScalerOf(context).scale(base),
+    );
+    if (alternativeKind == 'office-reading') {
+      return _HtmlOrText(
+        content: content,
+        textStyle: textStyle,
+        alternativeKind: alternativeKind,
+        pickerLabel: _OraItem._pickerLabel(alternativeKind),
+        choice: choice,
+        officeReadingHeader: (reference) {
+          const key = Key('liturgical-office-reading-title');
+          final before = startsSection
+              ? gap(LiturgicalSpacing.psalmBlockToNext)
+              : 0.0;
+          final after = gap(LiturgicalSpacing.sectionTitleToBody);
+          return reference == null
+              ? LiturgicalSectionHeading(
+                  key: key,
+                  title: label,
+                  bodySize: base,
+                  spaceBefore: before,
+                  spaceAfter: after,
+                )
+              : LiturgicalHeadingReferenceRow(
+                  key: key,
+                  title: label,
+                  reference: reference,
+                  bodySize: base,
+                  spaceBefore: before,
+                  spaceAfter: after,
+                );
+        },
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (header.reference != null)
-          Padding(
-            key: Key('liturgical-$alternativeKind-title'),
-            padding: EdgeInsets.only(
-              top: startsSection ? LiturgicalSpacing.sectionBefore : 0,
-            ),
-            child: LiturgicalHeadingReferenceRow(
-              title: label,
-              reference: header.reference,
-              bodySize: base,
-            ),
-          )
-        else
-          LiturgicalSectionHeading(
-            key: Key('liturgical-$alternativeKind-title'),
-            title: label,
-            bodySize: base,
-            startsSection: startsSection,
-          ),
+        LiturgicalSectionHeading(
+          key: Key('liturgical-$alternativeKind-title'),
+          title: label,
+          bodySize: base,
+          spaceAfter: gap(LiturgicalSpacing.sectionTitleToBody),
+          startsSection: startsSection,
+        ),
         KeyedSubtree(
           key: Key('liturgical-$alternativeKind-body'),
           child: _HtmlOrText(
-            content: header.bodyHtml,
+            content: content,
             textStyle: textStyle,
             alternativeKind: alternativeKind,
             pickerLabel: _OraItem._pickerLabel(alternativeKind),
@@ -1938,7 +1964,7 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
           for (var i = 0; i < models.length; i++) ...[
             if (i > 0)
               SizedBox(
-                height: LiturgicalSpacing.psalmGap(
+                height: LiturgicalSpacing.forBody(
                   LiturgicalSpacing.psalmBlockToNext,
                   MediaQuery.textScalerOf(
                     context,
@@ -1956,7 +1982,7 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
     final reader = ReaderTheme.of(context);
     final size = textStyle.fontSize ?? 16;
     final effectiveSize = MediaQuery.textScalerOf(context).scale(size);
-    double gap(double base) => LiturgicalSpacing.psalmGap(base, effectiveSize);
+    double gap(double base) => LiturgicalSpacing.forBody(base, effectiveSize);
     final stropheGap = gap(LiturgicalSpacing.psalmStropheAfter);
     final styles = {
       ...liturgicalDocumentStyles(
@@ -2018,13 +2044,7 @@ class _LiturgicalPsalmBlock extends StatelessWidget {
               followingPsalmHtml: model.bodyHtml,
             ),
           ),
-          SizedBox(
-            height: gap(
-              metadata.isEmpty
-                  ? LiturgicalSpacing.antiphonToPsalm
-                  : LiturgicalSpacing.antiphonToMetadata,
-            ),
-          ),
+          SizedBox(height: gap(LiturgicalSpacing.antiphonToPsalm)),
         ],
         for (var i = 0; i < metadata.length; i++) ...[
           if (i > 0) SizedBox(height: gap(2)),
@@ -2136,6 +2156,7 @@ class _HtmlOrText extends ConsumerWidget {
   final String? followingPsalmHtml;
   final ReadingChoiceSlot? choice;
   final bool followsReading;
+  final Widget Function(String? reference)? officeReadingHeader;
 
   const _HtmlOrText({
     required this.content,
@@ -2150,6 +2171,7 @@ class _HtmlOrText extends ConsumerWidget {
     this.followingPsalmHtml,
     this.choice,
     this.followsReading = false,
+    this.officeReadingHeader,
   });
 
   @override
@@ -2162,7 +2184,9 @@ class _HtmlOrText extends ConsumerWidget {
       'office-reading',
       'prayer',
     }.contains(alternativeKind);
-    if ((content.contains('<') && content.contains('>')) ||
+    final heading = officeReadingHeader;
+    if (heading != null ||
+        (content.contains('<') && content.contains('>')) ||
         followingPsalmHtml != null) {
       return AlternativeText(
         text: content,
@@ -2171,6 +2195,13 @@ class _HtmlOrText extends ConsumerWidget {
         controller: alternativeController,
         showPicker: showPicker,
         choice: choice,
+        leadingBuilder: heading == null
+            ? null
+            : (_, html) =>
+                  heading(extractOfficeReadingReference(html).reference),
+        noteBuilder: heading == null
+            ? null
+            : (context, html) => _renderHtml(context, html, textAlignment),
         contentBuilder: (context, selectedHtml) {
           var displayedHtml = alternativeKind == 'intercession'
               ? formatIntercessions(omitTrailingPaterNoster(selectedHtml))
@@ -2182,6 +2213,16 @@ class _HtmlOrText extends ConsumerWidget {
             if (formatPsalmOpening(psalm, selectedHtml) != psalm) {
               displayedHtml = addOpeningAntiphonFlexa(displayedHtml);
             }
+          }
+          if (heading != null) {
+            return KeyedSubtree(
+              key: const Key('liturgical-office-reading-body'),
+              child: _renderHtml(
+                context,
+                extractOfficeReadingReference(displayedHtml).bodyHtml,
+                textAlignment,
+              ),
+            );
           }
           return _renderHtml(context, displayedHtml, textAlignment);
         },
@@ -2201,7 +2242,7 @@ class _HtmlOrText extends ConsumerWidget {
         ),
       );
     }
-    if (alternativeKind == 'responsory') {
+    if (alternativeKind == 'responsory' || alternativeKind == 'versicle') {
       return _renderHtml(context, content, textAlignment);
     }
     return _LiturgicalSelectableText(
@@ -2225,8 +2266,11 @@ class _HtmlOrText extends ConsumerWidget {
         : alternativeKind == 'psalm-antiphon' ||
               alternativeKind == 'gospel-antiphon'
         ? 0.0
-        : LiturgicalSpacing.paragraphAfter;
-    final psalmStropheGap = LiturgicalSpacing.psalmGap(
+        : LiturgicalSpacing.forBody(
+            LiturgicalSpacing.paragraphAfter,
+            MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
+          );
+    final psalmStropheGap = LiturgicalSpacing.forBody(
       LiturgicalSpacing.psalmStropheAfter,
       MediaQuery.textScalerOf(context).scale(textStyle.fontSize ?? 16),
     );
@@ -2306,7 +2350,8 @@ class _HtmlOrText extends ConsumerWidget {
     final officeHtml =
         alternativeKind == 'reading' ||
             alternativeKind == 'office-reading' ||
-            alternativeKind == 'responsory'
+            alternativeKind == 'responsory' ||
+            alternativeKind == 'versicle'
         ? normalizeOfficeHtml(
             html,
             officeReading: alternativeKind == 'office-reading',
@@ -2323,8 +2368,9 @@ class _HtmlOrText extends ConsumerWidget {
         : officeHtml;
     if (alternativeKind == 'reading' ||
         alternativeKind == 'office-reading' ||
-        alternativeKind == 'responsory') {
-      return _renderOfficeHtml(semanticBody, styles, textAlignment);
+        alternativeKind == 'responsory' ||
+        alternativeKind == 'versicle') {
+      return _renderOfficeHtml(context, semanticBody, styles, textAlignment);
     }
     final formatted = formatLiturgicalHtml(semanticBody);
     // Only the final prayer is prose here; hymns, antiphons, intercessions,
@@ -2343,13 +2389,19 @@ class _HtmlOrText extends ConsumerWidget {
   }
 
   Widget _renderOfficeHtml(
+    BuildContext context,
     String html,
     Map<String, Style> styles,
     TextAlign textAlignment,
   ) {
-    final hyphenate = alternativeKind != 'responsory';
+    final hyphenate =
+        alternativeKind != 'responsory' && alternativeKind != 'versicle';
     Widget htmlBlock(String data) => hyphenate
-        ? HyphenatedHtml(data: data, style: styles, selected: textAlignment)
+        ? HyphenatedHtml(
+            data: normalizeSemanticBody(data),
+            style: styles,
+            selected: textAlignment,
+          )
         : Html(data: data, style: styles);
     final formatted = formatLiturgicalHtml(html);
     final root = parseFragment(formatted);
@@ -2466,6 +2518,10 @@ class _HtmlOrText extends ConsumerWidget {
       return htmlBlock(formatted);
     }
     final bodySize = styles['body']?.fontSize?.value ?? 16;
+    double gap(double value) => LiturgicalSpacing.forBody(
+      value,
+      MediaQuery.textScalerOf(context).scale(bodySize),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: parts.map((part) {
@@ -2476,13 +2532,12 @@ class _HtmlOrText extends ConsumerWidget {
               : htmlBlock(part.html);
         }
         final spaceBefore = part.afterReading
-            ? LiturgicalSpacing.sectionBefore -
-                  LiturgicalSpacing.paragraphAfter -
+            ? gap(LiturgicalSpacing.sectionBefore) -
                   (followsReading ? LiturgicalSpacing.officeItemAfter : 0)
             : 0.0;
         final spaceAfter = title.toUpperCase().endsWith('РЭСПАНСОРЫЙ')
-            ? LiturgicalSpacing.responsoryTitleToTurn
-            : LiturgicalSpacing.sectionTitleToBody;
+            ? gap(LiturgicalSpacing.responsoryTitleToTurn)
+            : gap(LiturgicalSpacing.sectionTitleToBody);
         return part.reference == null
             ? LiturgicalSectionHeading(
                 title: title,

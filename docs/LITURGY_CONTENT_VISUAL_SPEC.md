@@ -1,5 +1,7 @@
 # Liturgy content visual specification
 
+Нормативные правила молитвенного содержимого — [Malitounik Unified Reader Standard V2.0](UNIFIED_READER_STANDARD.md).
+
 > **Hierarchy / consolidation, 2 октября 2026.** Принципы задаёт
 > [DESIGN_CONCEPT](design/DESIGN_CONCEPT.md), общие визуальные роли —
 > [DESIGN_SYSTEM](design/DESIGN_SYSTEM.md). Этот документ владеет semantic IDs,

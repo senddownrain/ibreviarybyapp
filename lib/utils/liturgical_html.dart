@@ -329,7 +329,8 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
 
   // Responsory source often places several turns in one paragraph, including
   // inline spans. Rebuild only those paragraphs as turns; other text survives.
-  final speaker = RegExp(r'(?<![\p{L}\p{N}])[КН]\.\s*', unicode: true);
+  final speaker = RegExp(r'(?:^|(?<=\n))[ \t]*([КН]\.)(?=\s|$)');
+  final compactSpeaker = RegExp(r'(?:^|(?<=[\s*†]))[ \t]*([КН]\.)(?=\s|$)');
   for (final paragraph in fragment.querySelectorAll('p, div').toList()) {
     if (paragraph.querySelector('p, div') != null) continue;
     if (paragraph.classes.contains('liturgical-heading') ||
@@ -337,7 +338,15 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
       continue;
     }
     final plain = _textWithBreaks(paragraph).replaceAll('\u00a0', ' ');
-    final matches = speaker.allMatches(plain).toList();
+    final lineStarts = speaker.allMatches(plain).toList();
+    // In a label-led paragraph, old imports can omit every break between
+    // turns. Only recover inline labels when both participants are present.
+    final compact = lineStarts.firstOrNull?.start == 0
+        ? compactSpeaker.allMatches(plain).toList()
+        : const <RegExpMatch>[];
+    final matches = compact.any((match) => match[1] != compact.first[1])
+        ? compact
+        : lineStarts;
     if (matches.isEmpty) {
       if (plain.trimLeft().startsWith('*') &&
           paragraph.previousElementSibling?.classes.contains(
@@ -364,10 +373,10 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
       }
       final node = dom.Element.tag('p')..classes.add('responsory-turn');
       final marker = dom.Element.tag('span')
-        ..classes.add('liturgical-rubric-inline')
-        ..text = plain.substring(matches[i].start, matches[i].start + 2);
+        ..classes.addAll(['liturgical-rubric-inline', 'office-speaker'])
+        ..text = matches[i][1]!;
       node.nodes.add(marker);
-      node.nodes.addAll(_copyTextRange(paragraph, matches[i].start + 2, end));
+      node.nodes.addAll(_copyTextRange(paragraph, matches[i].end, end));
       paragraph.parentNode!.insertBefore(node, paragraph);
     }
     paragraph.remove();
@@ -389,17 +398,45 @@ String normalizeOfficeHtml(String source, {bool officeReading = false}) {
 
   if (officeReading) {
     final paragraphs = fragment.querySelectorAll('p');
-    for (var i = 1; i < paragraphs.length && i < 5; i++) {
+    final bibliography = RegExp(
+      r'^\s*\([^)]*(?:auctore|[12]\d{3}|\b(?:PL|PG|CCL|CCSL|SC)\s*\d)',
+      caseSensitive: false,
+    );
+    for (var i = 0; i < paragraphs.length && i < 5; i++) {
       final paragraph = paragraphs[i];
-      final previous = paragraphs[i - 1].text.trim();
-      final emphasis = paragraph.querySelector('em, i');
-      if (RegExp(r'\d+\s*,\s*\d').hasMatch(previous) &&
-          emphasis != null &&
-          emphasis.text.trim() == paragraph.text.trim() &&
-          paragraph.text.trim().isNotEmpty) {
-        paragraph.classes.add('office-reading-pericope-title');
-        for (final emphasis in paragraph.querySelectorAll('em, i')) {
-          emphasis.replaceWith(dom.Text(emphasis.text));
+      final plain = _textWithBreaks(paragraph);
+      if (plain.length > 420 || paragraph.classes.contains('responsory-turn')) {
+        break;
+      }
+      final lines = plain.split('\n');
+      final bibliographyLine = lines.indexWhere(bibliography.hasMatch);
+      if (bibliographyLine >= 0) {
+        final split = lines.take(bibliographyLine).join('\n').length;
+        if (split > 0) {
+          paragraph.parentNode!.insertBefore(
+            dom.Element.tag('p')
+              ..classes.add('office-reading-source')
+              ..nodes.addAll(_copyTextRange(paragraph, 0, split)),
+            paragraph,
+          );
+        }
+        paragraph.nodes.clear();
+        paragraph
+          ..classes.add('office-reading-bibliography')
+          ..text = lines.skip(bibliographyLine).join(' ');
+        continue;
+      }
+      if (i > 0 &&
+          _allVisibleTextStyled(paragraph.innerHtml, italicOnly: true)) {
+        paragraph.classes
+          ..remove('liturgical-subheading')
+          ..add('office-reading-pericope-title');
+        final previous = paragraphs[i - 1];
+        if (!previous.classes.contains('office-reading-bibliography') &&
+            previous.text.trim().length < 160) {
+          previous.classes
+            ..remove('liturgical-subheading')
+            ..add('office-reading-source');
         }
         break;
       }
@@ -572,6 +609,20 @@ List<dom.Node> _copyTextRange(dom.Node root, int start, int end) {
   return copyChildren(root);
 }
 
+// A printed wrap can split a relative clause in the second half-verse.
+bool _isRelativePsalmTail(String previous, String next) {
+  final before = (parseFragment(previous).text ?? '').trimRight();
+  final after = (parseFragment(next).text ?? '').trimLeft();
+  return RegExp(
+        r'(?:^|\s)(?:тых|таго|той|тыя),$',
+        caseSensitive: false,
+      ).hasMatch(before) &&
+      RegExp(
+        r'^(?:хто|што|які|якая|якія|каго|каму)\s',
+        unicode: true,
+      ).hasMatch(after);
+}
+
 String formatPsalmHtml(String html) {
   var value = removeBreakAfterCadenceMarker(html);
 
@@ -600,6 +651,9 @@ String formatPsalmHtml(String html) {
           _cadencePattern.hasMatch(nextLine)) {
         if (current.trim().isNotEmpty) strophes.add(current);
         current = '';
+      } else if (_asteriskPattern.hasMatch(current) &&
+          _isRelativePsalmTail(current, nextLine)) {
+        current = '${current.trimRight()} ';
       } else {
         current += br.group(0)!;
       }
@@ -970,7 +1024,9 @@ String _markLeadingMetadata(
         _hasClass(attributes, 'liturgical-reference') ||
         _hasClass(attributes, 'responsory-turn') ||
         _hasClass(attributes, 'liturgical-rubric') ||
-        _hasClass(attributes, 'office-reading-pericope-title')) {
+        _hasClass(attributes, 'office-reading-pericope-title') ||
+        _hasClass(attributes, 'office-reading-source') ||
+        _hasClass(attributes, 'office-reading-bibliography')) {
       return match.group(0)!;
     }
 

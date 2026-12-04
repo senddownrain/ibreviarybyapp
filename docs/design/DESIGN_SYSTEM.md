@@ -1,5 +1,7 @@
 # iBreviaryBy — Design System
 
+Нормативные правила молитвенного содержимого — [Malitounik Unified Reader Standard V2.0](../UNIFIED_READER_STANDARD.md).
+
 Статус: **каноническая целевая спецификация**, 2 октября 2026.
 Основа: [Quiet Book](DESIGN_CONCEPT.md). Реализация мигрирует поэтапно;
 состояние main и рабочей ветки зафиксировано в [review](../DESIGN_CONCEPT_VNEXT.md).
@@ -58,10 +60,8 @@ eyebrows; короткие language codes, аббревиатуры и опра�
 
 ### Aa, TextScaler и миграция
 
-`reader.bodyDefault ≈ 17`, `scaleMin = .85`, `scaleMax = 1.80`, `scaleStep = .05`.
-Для нового baseline это 14.45…30.6 до system scale. Верх 180% — целевой
-контракт, подтверждаемый layout/accessibility tests; 160% не становится
-запасным потолком при тесной панели. Сначала адаптировать layout.
+`reader.bodyDefault = 16`, `scaleMin = .70`, `scaleMax = 1.80`.
+Диапазон основного молитвенного текста 11,2…28,8 до system scale. Размер интерфейсного текста следует своим ролям.
 
 `B = bodyDefault × Aa`; затем применяется системный `TextScaler`, включая
 его нелинейное поведение. Aa меняет reader-роли от B; page titles и UI
@@ -84,8 +84,7 @@ runtime fetching после покрытия всех запрашиваемых
 
 Колонка — ориентир ≤36 em с верхней границей около 660; это baseline для
 проверки против текущих 700, а не причина сжимать крупный текст. Ширина не
-превышает доступную область минус поля. Выравнивание тела влево, без justify;
-source-обоснованное центрирование metadata/verse structures допускается.
+превышает доступную область минус поля. Выравнивание молитвенной прозы адаптивное по общему регламенту. Авторские центровки метаданных сохраняются.
 
 Точный mapping псалмов, антифонов, рефренов, рубрик, cadence markers и
 интервалов живёт в [LITURGY_CONTENT_VISUAL_SPEC](../LITURGY_CONTENT_VISUAL_SPEC.md).
@@ -287,6 +286,8 @@ corpus предлагает доступный вариант; error — пон�
 
 ## 9. Карта специализированных specs
 
+[Типографика читалок V2](READER_TYPOGRAPHY_V2.md) фиксирует действующие правила и предложения для согласования.
+
 - [Liturgical content visual spec](../LITURGY_CONTENT_VISUAL_SPEC.md) — точные
   semantic IDs, locators, role mapping и source-dependent интервалы.
 - [Reader foundation](../reader-foundation.md), [App shell](../app-shell-migration.md),
@@ -302,3 +303,5 @@ corpus предлагает доступный вариант; error — пон�
 Иерархия — в Concept. Не дублировать эти каталоги в новых MD. Старые DL 1.1,
 platform-design, library-design и reader-typography-vnext сохраняют историю;
 их противоречащие визуальные рекомендации не применяются к новым задачам.
+
+[Диагностика интерфейса и доступности перед RC1](UI_TYPOGRAPHY_ACCESSIBILITY.md).
