@@ -61,11 +61,13 @@ void main() {
         };
       }
 
+      // V2 intentionally recovers the joined dialogue in two saved cases.
+      final expected =
+          (fixture['v2ExpectedHtml'] ?? fixture['expectedHtml']) as String;
       expect(
         summarize(html),
-        summarize(fixture['expectedHtml'] as String),
-        reason:
-            'Source: $source\nFlutter: $html\nWeb: ${fixture['expectedHtml']}',
+        summarize(expected),
+        reason: 'Source: $source\nFlutter: $html\nWeb: $expected',
       );
     });
   }
