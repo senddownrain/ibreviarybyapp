@@ -150,6 +150,10 @@ Map<String, Style> prayerDocumentStyles(
       fontWeight: FontWeight.w400,
       fontStyle: FontStyle.normal,
     ),
+    '.prayer-blessing-cross': Style(
+      color: reader.rubric,
+      fontFamilyFallback: const ['Liturgical Symbols'],
+    ),
     '.prayer-invitation': Style(
       color: reader.rubric,
       fontWeight: FontWeight.w700,

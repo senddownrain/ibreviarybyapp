@@ -59,6 +59,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    # Offline fallback for U+2720 when the chosen reading face has no glyph.
+    - family: Liturgical Symbols
+      fonts:
+        - asset: assets/fonts/blessing-cross/LiturgicalSymbols-Regular.ttf
   assets:
     - assets/logo.png
     # The approved app icon without its background (from brand_splash_icon).
@@ -78,3 +83,4 @@ flutter:
     # Book faces used by ReaderTheme, bundled so the first launch without a
     # network has the right typography (google_fonts reads these first).
     - assets/google_fonts/
+    - assets/fonts/blessing-cross/OFL.txt

@@ -99,6 +99,27 @@ Iterable<RegExpMatch> _nameSlots(String line) =>
               !_initialFollower.hasMatch(after));
     });
 
+final _blessingCross = RegExp('✠');
+final _blessingWordBefore = RegExp(
+  r'(?:^|[\s\p{P}])благасла[ўв][а-яіўё]*[\s,;:]*$',
+  caseSensitive: false,
+  unicode: true,
+);
+final _fatherAndSonBefore = RegExp(r'айца і сына[\s,]*$', caseSensitive: false);
+final _spiritAfter = RegExp(
+  r'^\s+і духа святога(?=[\s\p{P}]|$)',
+  caseSensitive: false,
+  unicode: true,
+);
+
+Iterable<RegExpMatch> _blessingCrosses(String line) =>
+    _blessingCross.allMatches(line).where((cross) {
+      final before = line.substring(0, cross.start);
+      return _blessingWordBefore.hasMatch(before) ||
+          (_fatherAndSonBefore.hasMatch(before) &&
+              _spiritAfter.hasMatch(line.substring(cross.end)));
+    });
+
 /// Read visible text across emphasis boundaries, then place each span inside
 /// the original run. Links, quotations and code keep their original meaning.
 void _markPrayerTextRoles(dom.Element paragraph, {required bool verse}) {
@@ -132,6 +153,10 @@ void _markPrayerTextRoles(dom.Element paragraph, {required bool verse}) {
     for (final m in _nameSlots(text)) {
       ranges.add((start: m.start, end: m.end, role: 'prayer-name-slot'));
     }
+    for (final m in _blessingCrosses(text)) {
+      ranges.add((start: m.start, end: m.end, role: 'prayer-blessing-cross'));
+    }
+    ranges.sort((left, right) => left.start.compareTo(right.start));
     for (final run in runs) {
       final value = run.node.data;
       final parent = run.node.parentNode!;
