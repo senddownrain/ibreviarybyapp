@@ -105,20 +105,33 @@ final _blessingWordBefore = RegExp(
   caseSensitive: false,
   unicode: true,
 );
-final _fatherAndSonBefore = RegExp(r'айца і сына[\s,]*$', caseSensitive: false);
+final _fatherAndSonBefore = RegExp(
+  r'(?:айца\s+і\s+сына|айцец,?\s+і\s+сын)[\s,]*$',
+  caseSensitive: false,
+);
 final _spiritAfter = RegExp(
-  r'^\s+і духа святога(?=[\s\p{P}]|$)',
+  r'^\s+і (?:духа святога|дух святы)(?=[\s\p{P}]|$)',
   caseSensitive: false,
   unicode: true,
 );
+final _scapularBefore = RegExp(r'гэты шкаплер\s*$', caseSensitive: false);
+final _scapularAfter = RegExp(r'^\s+у гонар\s', caseSensitive: false);
+final _prayerBookBefore = RegExp(
+  r'гэтага малітоўніка\s*$',
+  caseSensitive: false,
+);
+final _prayerBookAfter = RegExp(r'^\s+будзе ўзносіць\s', caseSensitive: false);
 
-Iterable<RegExpMatch> _blessingCrosses(String line) =>
-    _blessingCross.allMatches(line).where((cross) {
-      final before = line.substring(0, cross.start);
-      return _blessingWordBefore.hasMatch(before) ||
-          (_fatherAndSonBefore.hasMatch(before) &&
-              _spiritAfter.hasMatch(line.substring(cross.end)));
-    });
+Iterable<RegExpMatch> _blessingCrosses(
+  String line,
+) => _blessingCross.allMatches(line).where((cross) {
+  final before = line.substring(0, cross.start);
+  final after = line.substring(cross.end);
+  return _blessingWordBefore.hasMatch(before) ||
+      (_fatherAndSonBefore.hasMatch(before) && _spiritAfter.hasMatch(after)) ||
+      (_scapularBefore.hasMatch(before) && _scapularAfter.hasMatch(after)) ||
+      (_prayerBookBefore.hasMatch(before) && _prayerBookAfter.hasMatch(after));
+});
 
 /// Read visible text across emphasis boundaries, then place each span inside
 /// the original run. Links, quotations and code keep their original meaning.

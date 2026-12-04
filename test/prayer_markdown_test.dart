@@ -28,11 +28,14 @@ void main() {
         'Благаславі ✠ гэтыя аплаткі.\n\n'
         'У імя Айца і Сына, ✠ і Духа Святога.\n\n'
         'Просім за слугу Твайго N. (імя). Благаславі ✠ яго.\n\n'
+        'Бог Айцец, і Сын, ✠ і Дух Святы.\n\n'
+        'Прымаюць гэты шкаплер ✠ у гонар Найсвяцейшай Марыі.\n\n'
+        'З дапамогаю гэтага малітоўніка ✠ будзе ўзносіць малітвы.\n\n'
         '✠ Чытанне святога Евангелля. Сімвалы ✠ ✝ † +. '
         '`Благаславі ✠ гэтыя` і [благаславі ✠](/prayers).';
     final doc = parseFragment(prayerMarkdownToHtml(source));
     final marks = doc.querySelectorAll('.prayer-blessing-cross');
-    expect(marks.map((mark) => mark.text), ['✠', '✠', '✠', '✠']);
+    expect(marks.map((mark) => mark.text), List.filled(7, '✠'));
     expect(marks.first.parent!.localName, 'em');
     expect(doc.querySelectorAll('br'), isEmpty);
     expect(doc.querySelector('.prayer-name-slot')!.text, 'N.');
