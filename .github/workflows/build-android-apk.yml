@@ -7,13 +7,15 @@ permissions:
   contents: read
 
 env:
-  # Google Play build 26, confirmed in Actions run 44581798577.
-  RELEASE_SHA: 54b4fec00a0987ca3c5b36129808f4be22785799
+  # V2 candidate. The earlier merged RC1 used Google Play build 37 (run 47286245635).
+  RELEASE_SHA: ef58e13fdf15561236f7f996237e4d928b47dd51
+  RC1_SHA: 1d764d47c8545535caf02eee1aa7fac2804f6a84
+  RC1_VERSION_CODE: '37'
   PACKAGE_ID: by.mybrev.playtest2026
   VERSION_NAME: '1.0.0'
-  VERSION_CODE: '26'
+  VERSION_CODE: '38'
   APK_PATH: build/app/outputs/flutter-apk/app-release.apk
-  ARTIFACT_APK: Malitounik-v1.0.0-26.apk
+  ARTIFACT_APK: Malitounik-v1.0.0-38.apk
 
 jobs:
   android:
@@ -28,12 +30,16 @@ jobs:
           fi
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.RELEASE_SHA }}
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify source commit
         run: |
-          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
-          echo "Building $RELEASE_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$RC1_SHA" "$RELEASE_SHA"
+          git merge-base --is-ancestor "$RELEASE_SHA" "$GITHUB_SHA"
+          git diff --exit-code "$RELEASE_SHA" -- assets lib android pubspec.yaml pubspec.lock
+          echo "Building $GITHUB_SHA"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -49,7 +55,7 @@ jobs:
           if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
             sdkmanager --install 'build-tools;36.0.0'
           fi
-      - name: Build and verify the signed release APK
+      - name: Build and verify the signed release and RC1 APKs
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -90,7 +96,6 @@ jobs:
 
           # Flutter regenerates the plugin registrant for release when pub is enabled.
           flutter build apk --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
-          unset ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
           test -s "$APK_PATH"
 
           build_tools="$ANDROID_HOME/build-tools/36.0.0"
@@ -107,21 +112,36 @@ jobs:
             echo "::error::APK package or version does not match the expected release."
             exit 1
           fi
+          for asset in manifest.json prayers.json.gz prayerCategories.json.gz; do
+            unzip -p "$APK_PATH" "assets/flutter_assets/assets/content/$asset" | cmp - "assets/content/$asset"
+          done
           cp "$APK_PATH" "$ARTIFACT_APK"
+          rc1_tree="$RUNNER_TEMP/reader-rc1"
+          git worktree add --detach "$rc1_tree" "$RC1_SHA"
+          (
+            cd "$rc1_tree"
+            flutter pub get --enforce-lockfile
+            flutter build apk --release --build-name="$VERSION_NAME" --build-number="$RC1_VERSION_CODE"
+          )
+          rc1_apk="$RUNNER_TEMP/reader-rc1.apk"
+          cp "$rc1_tree/$APK_PATH" "$rc1_apk"
+          "$build_tools/apksigner" verify "$rc1_apk"
+          git worktree remove --force "$rc1_tree"
+          unset ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
           printf 'Source commit `%s`\n\nPackage `%s`\n\nVersion `%s (%s)`\n\nAPK `%s`\n\nUpload certificate SHA-256 `%s`\n' \
-            "$RELEASE_SHA" "$PACKAGE_ID" "$VERSION_NAME" "$VERSION_CODE" "$ARTIFACT_APK" "$expected_digest" >> "$GITHUB_STEP_SUMMARY"
+            "$GITHUB_SHA" "$PACKAGE_ID" "$VERSION_NAME" "$VERSION_CODE" "$ARTIFACT_APK" "$expected_digest" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload only the verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: Malitounik-Android-v26-APK
-          path: Malitounik-v1.0.0-26.apk
+          name: Malitounik-Android-v38-APK
+          path: Malitounik-v1.0.0-38.apk
           if-no-files-found: error
       - name: Enable KVM for the Android installation check
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Install and launch the APK on Android
+      - name: Upgrade RC1 and launch the release APK offline on Android
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -129,10 +149,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install "$ARTIFACT_APK"
-            adb shell am start -W -n "$PACKAGE_ID/com.example.mybrev_flutter.MainActivity" > "$RUNNER_TEMP/apk-launch.txt"
-            cat "$RUNNER_TEMP/apk-launch.txt"
-            grep -q '^Status: ok' "$RUNNER_TEMP/apk-launch.txt"
-            sleep 3
-            adb shell pidof "$PACKAGE_ID"
-            echo 'Installed and launched on an Android API 35 emulator.' >> "$GITHUB_STEP_SUMMARY"
+            bash tool/release/smoke_reader_v2_android.sh
