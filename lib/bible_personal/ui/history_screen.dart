@@ -51,7 +51,11 @@ class BibleHistoryScreen extends ConsumerWidget {
               key: const Key('history-clear'),
               value: _HistoryAction.clear,
               enabled: state.history.isNotEmpty,
-              child: const Text('Ачысціць гісторыю'),
+              // Match the checkmark slot of CheckedPopupMenuItem above.
+              child: const Padding(
+                padding: EdgeInsetsDirectional.only(start: 40),
+                child: Text('Ачысціць гісторыю'),
+              ),
             ),
           ],
         ),
