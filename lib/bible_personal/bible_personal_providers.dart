@@ -143,9 +143,10 @@ class _HighlightChange {
 
 /// All verse highlights, shared by the reader and «Вылучаныя вершы».
 ///
-/// Changes are shown at once and written one after another. The state is
-/// what is stored plus the changes still waiting, so a failed write takes
-/// back only its own verses and never a later change or another chapter.
+/// Changes are shown at once and written in the order they were made. The
+/// state is what is stored plus the changes still waiting, so a failed write
+/// takes back only its own verses and never a later change or another
+/// chapter.
 /// A change time is written only after its color was stored.
 class BibleHighlightsController
     extends Notifier<Map<String, Map<int, String>>> {
@@ -154,7 +155,6 @@ class BibleHighlightsController
 
   Map<String, Map<int, String>> _stored = const {};
   final List<_HighlightChange> _waiting = [];
-  Future<void> _tail = Future.value();
 
   @override
   Map<String, Map<int, String>> build() {
@@ -204,29 +204,44 @@ class BibleHighlightsController
   Future<void> _enqueue(_HighlightChange change) {
     _waiting.add(change);
     state = _view();
-    final result = _tail.then((_) => _commit(change));
-    _tail = result.then<void>((_) {}, onError: (_) {});
-    return result;
+    return _commit(change);
   }
 
+  /// Starts the write at once: Hive shows a put immediately and writes puts
+  /// to disk in the order they were made, so changes keep their order
+  /// without waiting for the previous disk write.
   Future<void> _commit(_HighlightChange change) async {
     final key = change.chapterKey;
     try {
-      final verses = _merge(_stored[key], change.colors);
-      await _store.writeChapter(key, verses);
-      _stored = {
-        for (final entry in _stored.entries)
-          if (entry.key != key) entry.key: entry.value,
-        if (verses.isNotEmpty) key: Map.unmodifiable(verses),
-      };
-    } finally {
-      // Stored or failed, the change is no longer waiting.
+      await _store.writeChapter(key, _view()[key] ?? const {});
+      _setStored(key, _merge(_stored[key], change.colors));
+    } catch (_) {
       _waiting.remove(change);
+      // Later writes may already carry this change: write the chapter again
+      // from what is stored and what is still waiting.
+      final repaired = _view()[key] ?? const {};
+      try {
+        await _store.writeChapter(key, repaired);
+      } catch (_) {
+        _stored = _store.readAll();
+      }
       state = _view();
+      rethrow;
     }
+    _waiting.remove(change);
+    state = _view();
+    // The color is stored; only now its change time.
     await ref
         .read(biblePersonalProvider.notifier)
         .setHighlightTimes(key, change.times);
+  }
+
+  void _setStored(String key, Map<int, String> verses) {
+    _stored = {
+      for (final entry in _stored.entries)
+        if (entry.key != key) entry.key: entry.value,
+      if (verses.isNotEmpty) key: Map.unmodifiable(verses),
+    };
   }
 
   Map<String, Map<int, String>> _view() {
