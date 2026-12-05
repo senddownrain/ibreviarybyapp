@@ -241,8 +241,10 @@ class _Harness {
         log('BP_BLOCKED::select::missing verse $verse');
         return;
       }
-      await tester.ensureVisible(row);
-      await tester.pump();
+      // Centre the verse: at the top edge it sits under the floating
+      // header buttons and the tap would open search instead.
+      await Scrollable.ensureVisible(tester.element(row), alignment: 0.45);
+      await settle();
       await tester.tap(row, warnIfMissed: false);
       await settle(const Duration(milliseconds: 500));
     }
@@ -488,11 +490,6 @@ class _Harness {
     await go(_reader('jn', 15));
     await select([12, 13]);
     await shot('$pass-03-selection');
-    if (pass == 'large') {
-      // Every toolbar action reachable: the lower part of the toolbar.
-      await scrollReader(200);
-      await shot('$pass-03b-selection-scrolled');
-    }
     await cancelSelection();
     await push(kBiblePersonalLocation);
     await shot('$pass-04-personal-home');

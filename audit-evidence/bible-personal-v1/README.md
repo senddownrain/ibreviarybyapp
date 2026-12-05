@@ -89,17 +89,26 @@ scripts/bible_personal_capture.sh ios <se-udid> narrow audit-evidence/bible-pers
 | 200 % (`accessibility-large`, ≈ 1,95×) | iPhone 16 | `large-01…09` (в `large-03` видны все действия toolbar), плюс `large-04b` (главная после прокрутки) |
 | Узкий экран 375 pt | iPhone SE (3rd gen.), 750×1334 px | `narrow-01…09`, плюс `narrow-04b` |
 
+## Android — `android/` и `android-extra/`
+
+Android emulator `cd_s1_api34` (Android 14, arm64, 1080×2400 px, 420 dpi →
+411×914 dp), 2026-12-05. Тот же harness и тот же fixture, что на iOS; кадры
+снимаются `adb exec-out screencap` без обработки.
+
+- `android/01…30` + `12b`, `22b` — тот же основной набор, что `ios/` (имена
+  совпадают).
+- `android-extra/dark-01…09` — тёмная тема.
+- `android-extra/large-01…09` + `large-04b` — `font_scale 2.0` (200 %).
+- `android-extra/narrow-01…09` + `narrow-04b` — `wm density 540` → 320 dp.
+
+Настройки эмулятора после съёмки возвращены (`font_scale 1.0`, `wm density
+reset`).
+
 ## Не снято / ограничения
 
-- **Android emulator:** на момент съёмки на Mac не было установленного
-  system image; загрузка Android 34 (arm64) шла параллельно. Android-комплект
-  снимается тем же harness: `scripts/bible_personal_capture.sh android
-  <serial> main audit-evidence/bible-personal-v1/android` (200 %:
-  `adb shell settings put system font_scale 2.0`). Пока его нет, Android
-  проверен widget/layout тестами (320/360/390 dp, 200 %, тёмная тема,
-  Android layout lab).
 - **320 dp** на iOS недоступен (самый узкий simulator — 375 pt); 320 dp
-  покрыт widget-тестами и Android layout lab.
+  снят на Android (`android-extra/narrow-*`, density 540 → 320 dp) и покрыт
+  widget-тестами.
 - Landscape и планшет не снимались.
 - Известное общее поведение приложения (не этой фичи): при 200 % заголовки
   `AdaptiveAppBar` обрезаются в одну строку, нижний dock переносит
