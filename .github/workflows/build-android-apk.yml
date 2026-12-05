@@ -8,7 +8,7 @@ permissions:
 
 env:
   # V2 candidate. The earlier merged RC1 used Google Play build 37 (run 47286245635).
-  RELEASE_SHA: 3409e353d66e25511ba9001270e0e5369fdc7472
+  RELEASE_SHA: de9a42d9e1cde6a14af437cb08cbd90a365bb947
   RC1_SHA: 1d764d47c8545535caf02eee1aa7fac2804f6a84
   RC1_VERSION_CODE: '37'
   PACKAGE_ID: by.mybrev.playtest2026
