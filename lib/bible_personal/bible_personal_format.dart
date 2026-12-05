@@ -51,18 +51,41 @@ String bibleVersionShort(String versionId) =>
 BibleBookInfo? anchorBook(BibleAnchor anchor) =>
     BibleRepository.getBook(anchor.versionId, anchor.bookId);
 
-/// The book is known and the chapter exists in the loaded corpus.
+/// The saved place exists in the loaded corpus: the translation, the book,
+/// a chapter with text and every saved verse. A whole chapter needs only the
+/// chapter. Nothing is moved to a neighbouring verse.
 bool anchorAvailable(BibleAnchor anchor) {
   final book = anchorBook(anchor);
-  return book != null &&
-      anchor.chapter >= 1 &&
-      anchor.chapter <= book.chapterCount;
+  if (book == null ||
+      anchor.chapter < 1 ||
+      anchor.chapter > book.chapterCount) {
+    return false;
+  }
+  final verses = BibleRepository.getChapter(
+    anchor.versionId,
+    anchor.bookId,
+    anchor.chapter,
+  );
+  if (verses.isEmpty) return false;
+  if (anchor.isChapter) return true;
+  final present = {for (final verse in verses) verse.verse};
+  return anchor.verses.every(present.contains);
+}
+
+/// One psalm is cited in the singular: «Псальм 23», not the book title
+/// «Псальмаў 23». Other books keep the corpus name.
+const _psalmSingular = {'bel': 'Псальм', 'ru': 'Псалом'};
+
+String _referenceBookName(BibleAnchor anchor) {
+  final name = anchorBook(anchor)?.name ?? 'Кніга «${anchor.bookId}»';
+  if (anchor.bookId != 'ps') return name;
+  return _psalmSingular[anchor.versionId] ?? name;
 }
 
 /// «Евангелле паводле Яна 15, 9–12» or «… 15» for a whole chapter. A book the
 /// corpus no longer has keeps its stored id, so the save stays readable.
 String anchorReference(BibleAnchor anchor) {
-  final name = anchorBook(anchor)?.name ?? 'Кніга «${anchor.bookId}»';
+  final name = _referenceBookName(anchor);
   return anchor.isChapter
       ? '$name ${anchor.chapter}'
       : '$name ${placeReference(anchor.chapter, anchor.verseLabel)}';
@@ -155,6 +178,7 @@ bool matchesSearch(String query, Iterable<String?> fields) {
 /// Search fields of a reference: full book name, both «15, 9» and «15:9».
 List<String> anchorSearchFields(BibleAnchor anchor) => [
   anchorReference(anchor),
+  ?anchorBook(anchor)?.name,
   if (!anchor.isChapter) '${anchor.chapter}:${anchor.verses.join(' ')}',
   bibleVersionShort(anchor.versionId),
 ];

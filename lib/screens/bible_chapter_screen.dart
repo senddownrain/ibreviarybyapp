@@ -1053,7 +1053,7 @@ class _VerseRow extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: selected
-              ? BorderSide(color: cs.primary, width: 2)
+              ? BorderSide(color: cs.primary, width: 1.25)
               : BorderSide.none,
         ),
         child: Semantics(

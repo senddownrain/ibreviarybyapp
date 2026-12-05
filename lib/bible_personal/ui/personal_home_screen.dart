@@ -5,6 +5,7 @@ import 'package:mybrev_flutter/bible_personal/bible_personal_format.dart';
 import 'package:mybrev_flutter/bible_personal/bible_personal_providers.dart';
 import 'package:mybrev_flutter/bible_personal/ui/bible_personal_routes.dart';
 import 'package:mybrev_flutter/bible_personal/ui/bookmarks_screen.dart';
+import 'package:mybrev_flutter/bible_personal/bible_anchor.dart';
 import 'package:mybrev_flutter/bible_personal/ui/notes_screen.dart';
 import 'package:mybrev_flutter/bible_personal/ui/personal_widgets.dart';
 import 'package:mybrev_flutter/navigation/bible_navigation.dart';
@@ -43,9 +44,12 @@ class BiblePersonalHomeScreen extends ConsumerWidget {
     final last = lastReadingLocation(versionId);
     final empty =
         state.bookmarks.isEmpty && state.notes.isEmpty && highlightCount == 0;
-    final mixed = mixedTranslations(
-      state.bookmarks.take(3).map((item) => item.anchor),
-    );
+    // A translation label wherever a save is not in the reader's translation
+    // or the rows mix translations.
+    bool labelled(Iterable<BibleAnchor> anchors) =>
+        mixedTranslations(anchors) ||
+        anchors.any((anchor) => anchor.versionId != versionId);
+    final mixed = labelled(state.bookmarks.take(3).map((item) => item.anchor));
 
     return PersonalPage(
       title: 'Мая Біблія',
@@ -128,7 +132,7 @@ class BiblePersonalHomeScreen extends ConsumerWidget {
             children: [
               NoteTile(
                 note: state.notes.first,
-                showTranslation: false,
+                showTranslation: labelled([state.notes.first.anchor]),
                 compact: true,
               ),
             ],

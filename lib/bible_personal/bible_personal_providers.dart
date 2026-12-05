@@ -98,14 +98,17 @@ class BiblePersonalController extends Notifier<BiblePersonalState> {
   Future<void> setHistoryEnabled(bool enabled) =>
       _apply(_store.setHistoryEnabled(enabled));
 
-  Future<void> markHighlights(
+  /// Change times of verse highlights. They live in this box while the colors
+  /// live in `settings`, so the two are not written atomically: a failure
+  /// here leaves the colors as stored and the state shows the times that
+  /// were really written (a verse may then simply have no time).
+  Future<void> setHighlightTimes(
     String chapterKey,
-    Iterable<int> verses, {
-    bool removed = false,
-  }) async {
-    if (!state.available) return;
+    Map<int, DateTime?> times,
+  ) async {
+    if (!state.available || times.isEmpty) return;
     try {
-      await _apply(_store.markHighlights(chapterKey, verses, removed: removed));
+      await _apply(_store.setHighlightTimes(chapterKey, times));
     } catch (_) {}
   }
 }
@@ -120,68 +123,139 @@ final bibleHighlightBoxProvider = Provider<Box?>(
   (ref) => Hive.isBoxOpen('settings') ? Hive.box('settings') : null,
 );
 
+/// Colors and change times of some verses of one chapter before a change,
+/// for undo. A null color or time means the verse had none.
+class BibleHighlightSnapshot {
+  const BibleHighlightSnapshot(this.chapterKey, this.colors, this.times);
+
+  final String chapterKey;
+  final Map<int, String?> colors;
+  final Map<int, DateTime?> times;
+}
+
+class _HighlightChange {
+  _HighlightChange(this.chapterKey, this.colors, this.times);
+
+  final String chapterKey;
+  final Map<int, String?> colors;
+  final Map<int, DateTime?> times;
+}
+
 /// All verse highlights, shared by the reader and «Вылучаныя вершы».
+///
+/// Changes are shown at once and written one after another. The state is
+/// what is stored plus the changes still waiting, so a failed write takes
+/// back only its own verses and never a later change or another chapter.
+/// A change time is written only after its color was stored.
 class BibleHighlightsController
     extends Notifier<Map<String, Map<int, String>>> {
   BibleHighlightStore get _store =>
       BibleHighlightStore(ref.read(bibleHighlightBoxProvider));
 
+  Map<String, Map<int, String>> _stored = const {};
+  final List<_HighlightChange> _waiting = [];
+  Future<void> _tail = Future.value();
+
   @override
-  Map<String, Map<int, String>> build() =>
-      BibleHighlightStore(ref.watch(bibleHighlightBoxProvider)).readAll();
+  Map<String, Map<int, String>> build() {
+    _stored = BibleHighlightStore(
+      ref.watch(bibleHighlightBoxProvider),
+    ).readAll();
+    _waiting.clear();
+    return _stored;
+  }
 
   Map<int, String> chapter(String chapterKey) => state[chapterKey] ?? const {};
 
-  /// Gives [verses] of one chapter [color]; null removes their color.
-  Future<void> apply(
+  /// Gives [verses] of one chapter [color]; null removes their color. Returns
+  /// what the verses had before, for [restore].
+  Future<BibleHighlightSnapshot> apply(
     String chapterKey,
     Iterable<int> verses,
     String? color,
   ) async {
-    final list = verses.toList();
-    final current = {...chapter(chapterKey)};
-    for (final verse in list) {
-      if (color == null) {
-        current.remove(verse);
-      } else {
-        current[verse] = color;
-      }
-    }
-    // The change time is kept beside the color; neither waits for the other.
-    final mark = ref
-        .read(biblePersonalProvider.notifier)
-        .markHighlights(chapterKey, list, removed: color == null);
-    await Future.wait([_write(chapterKey, current), mark]);
+    final list = verses.toSet().toList()..sort();
+    final colors = chapter(chapterKey);
+    final times =
+        ref.read(biblePersonalProvider).highlightTimes[chapterKey] ?? const {};
+    final before = BibleHighlightSnapshot(
+      chapterKey,
+      {for (final verse in list) verse: colors[verse]},
+      {for (final verse in list) verse: times[verse]},
+    );
+    final now = color == null
+        ? null
+        : ref.read(biblePersonalClockProvider)().toUtc();
+    await _enqueue(
+      _HighlightChange(
+        chapterKey,
+        {for (final verse in list) verse: color},
+        {for (final verse in list) verse: now},
+      ),
+    );
+    return before;
   }
 
-  /// Puts back an earlier state of some verses (undo).
-  Future<void> restore(String chapterKey, Map<int, String?> previous) async {
-    final current = {...chapter(chapterKey)};
-    previous.forEach((verse, color) {
-      if (color == null) {
-        current.remove(verse);
+  /// Puts back the colors and change times of [snapshot] (undo).
+  Future<void> restore(BibleHighlightSnapshot snapshot) => _enqueue(
+    _HighlightChange(snapshot.chapterKey, snapshot.colors, snapshot.times),
+  );
+
+  Future<void> _enqueue(_HighlightChange change) {
+    _waiting.add(change);
+    state = _view();
+    final result = _tail.then((_) => _commit(change));
+    _tail = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
+  Future<void> _commit(_HighlightChange change) async {
+    final key = change.chapterKey;
+    try {
+      final verses = _merge(_stored[key], change.colors);
+      await _store.writeChapter(key, verses);
+      _stored = {
+        for (final entry in _stored.entries)
+          if (entry.key != key) entry.key: entry.value,
+        if (verses.isNotEmpty) key: Map.unmodifiable(verses),
+      };
+    } finally {
+      // Stored or failed, the change is no longer waiting.
+      _waiting.remove(change);
+      state = _view();
+    }
+    await ref
+        .read(biblePersonalProvider.notifier)
+        .setHighlightTimes(key, change.times);
+  }
+
+  Map<String, Map<int, String>> _view() {
+    if (_waiting.isEmpty) return _stored;
+    final view = {..._stored};
+    for (final change in _waiting) {
+      final verses = _merge(view[change.chapterKey], change.colors);
+      if (verses.isEmpty) {
+        view.remove(change.chapterKey);
       } else {
-        current[verse] = color;
+        view[change.chapterKey] = Map.unmodifiable(verses);
+      }
+    }
+    return view;
+  }
+
+  static Map<int, String> _merge(
+    Map<int, String>? base,
+    Map<int, String?> colors,
+  ) {
+    final verses = {...?base};
+    colors.forEach((verse, color) {
+      if (color == null) {
+        verses.remove(verse);
+      } else {
+        verses[verse] = color;
       }
     });
-    await _write(chapterKey, current);
-  }
-
-  /// Shown at once (as the reader always did); a failed write puts the
-  /// previous state back and reports the error.
-  Future<void> _write(String chapterKey, Map<int, String> verses) async {
-    final previous = state;
-    state = {
-      for (final entry in state.entries)
-        if (entry.key != chapterKey) entry.key: entry.value,
-      if (verses.isNotEmpty) chapterKey: Map.unmodifiable(verses),
-    };
-    try {
-      await _store.writeChapter(chapterKey, verses);
-    } catch (_) {
-      state = previous;
-      rethrow;
-    }
+    return verses;
   }
 
   /// Total highlighted verses (not grouped rows).

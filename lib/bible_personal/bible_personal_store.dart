@@ -449,17 +449,28 @@ class BiblePersonalStore {
     String chapterKey,
     Iterable<int> verses, {
     bool removed = false,
-  }) => _serial((box) async {
+  }) {
+    final time = removed ? null : _clock().toUtc();
+    return setHighlightTimes(chapterKey, {
+      for (final verse in verses) verse: time,
+    });
+  }
+
+  /// Sets the change time of each verse in [times]; null removes it (a verse
+  /// without a color, or an old highlight that never had a time).
+  Future<void> setHighlightTimes(
+    String chapterKey,
+    Map<int, DateTime?> times,
+  ) => _serial((box) async {
     final key = '$_highlightTime$chapterKey';
     final data = <String, Object?>{...?_decode(key)?.cast<String, Object?>()};
-    final time = _clock().toUtc().toIso8601String();
-    for (final verse in verses) {
-      if (removed) {
+    times.forEach((verse, time) {
+      if (time == null) {
         data.remove('$verse');
       } else {
-        data['$verse'] = time;
+        data['$verse'] = time.toUtc().toIso8601String();
       }
-    }
+    });
     if (data.isEmpty) {
       if (box.read(key) != null) await box.remove(key);
     } else {

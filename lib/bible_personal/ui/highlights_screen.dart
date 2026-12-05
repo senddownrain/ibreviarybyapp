@@ -326,28 +326,29 @@ class _HighlightMenu extends ConsumerWidget {
     ],
   );
 
-  /// Applies to exactly the verses of this row; undo restores their colors.
+  /// Applies to exactly the verses of this row; undo restores their colors
+  /// and change times.
   Future<void> _apply(
     BuildContext context,
     WidgetRef ref,
     String? color,
   ) async {
     final controller = ref.read(bibleHighlightsProvider.notifier);
-    final chapterKey = group.anchor.chapterKey;
-    final previous = {
-      for (final verse in group.anchor.verses)
-        verse: controller.chapter(chapterKey)[verse],
-    };
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final done = await runPersonalChange(context, () async {
-      await controller.apply(chapterKey, group.anchor.verses, color);
-      return true;
-    });
-    if (done != true) return;
+    final before = await runPersonalChange(
+      context,
+      () =>
+          controller.apply(group.anchor.chapterKey, group.anchor.verses, color),
+    );
+    if (before == null) return;
     showPersonalMessageOn(
       messenger,
       color == null ? 'Вылучэнне прыбрана' : 'Колер зменены',
-      onUndo: () => controller.restore(chapterKey, previous),
+      onUndo: () => controller
+          .restore(before)
+          .catchError(
+            (Object _) => showPersonalMessageOn(messenger, kPersonalSaveError),
+          ),
     );
   }
 }
