@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:mybrev_flutter/content/content_bundle.dart';
+import 'package:mybrev_flutter/services/storage_recovery.dart';
 
 /// The app's canonical content: the bundle shipped inside the package plus
 /// a small Hive layer of documents updated after that bundle.
@@ -30,8 +31,10 @@ class ContentStore {
     for (final name in kContentCollections) name: ContentCollection._(name),
   };
   final Map<String, Future<void>> _loading = {};
+  final Map<String, _LoadGuard> _guards = {};
   AssetBundle? _bundle;
   bool _bundleEnabled = true;
+  void Function(Object error)? _onVolatile;
 
   /// Bundle manifest (`assets/content/manifest.json`), once read.
   Map<String, dynamic>? bundleManifest;
@@ -52,14 +55,23 @@ class ContentStore {
       (bundleManifest?['contentVersion'] as num?)?.toInt() ?? 0;
 
   /// Opens the overlay boxes. [bundle] false: collections start empty and
-  /// ready (tests seed them through the overlay API).
-  Future<void> open({AssetBundle? bundle, bool loadBundle = true}) async {
+  /// ready (tests seed them through the overlay API). An overlay box that
+  /// cannot be opened is left on disk untouched and replaced by an empty
+  /// in-memory one for this session (the bundled text is shown);
+  /// [onVolatile] reports it.
+  Future<void> open({
+    AssetBundle? bundle,
+    bool loadBundle = true,
+    void Function(Object error)? onVolatile,
+  }) async {
     _bundle = bundle;
     bundleManifest = null;
     _bundleEnabled = loadBundle;
+    _onVolatile = onVolatile;
     _loading.clear();
+    _guards.clear();
     for (final item in _collections.values) {
-      await item._open();
+      await item._open(_openBox);
     }
     await _recover();
     if (!loadBundle) {
@@ -73,10 +85,42 @@ class ContentStore {
 
   bool areLoaded(Iterable<String> names) => names.every(isLoaded);
 
+  Future<Box> _openBox(String name) =>
+      openBoxOrVolatile(name, onVolatile: (error) => _onVolatile?.call(error));
+
   /// Loads the bundled baseline of [names] (each once; decoding runs in an
-  /// isolate). Completes immediately for loaded collections.
-  Future<void> ensureLoaded(Iterable<String> names) =>
-      Future.wait([for (final name in names) _ensure(name)]);
+  /// isolate). Completes immediately for loaded collections. A guarded
+  /// collection (see [guardCollections]) completes only after its guard.
+  Future<void> ensureLoaded(Iterable<String> names) => Future.wait([
+    for (final name in names)
+      if (_guards[name] case final guard?) guard.run(this) else _ensure(name),
+  ]);
+
+  /// Reads the bundle manifest alone (a few KB), without any collection.
+  Future<void> ensureManifest() async {
+    if (!_bundleEnabled || bundleManifest != null) return;
+    await _readManifest(_bundle ?? rootBundle);
+  }
+
+  Future<void> _readManifest(AssetBundle bundle) async {
+    bundleManifest ??=
+        jsonDecode(await bundle.loadString('$kContentAssetDir/manifest.json'))
+            as Map<String, dynamic>;
+  }
+
+  /// [names] are loaded together and [prepare] runs once after their
+  /// baselines, before any [ensureLoaded] of one of them completes: readers
+  /// never see them unprepared. Concurrent requests share one run; a failed
+  /// run is retried by the next request. Cleared by [open].
+  void guardCollections(
+    Iterable<String> names,
+    Future<void> Function() prepare,
+  ) {
+    final guard = _LoadGuard(names.toList(growable: false), prepare);
+    for (final name in guard.names) {
+      _guards[name] = guard;
+    }
+  }
 
   Future<void> _ensure(String name) {
     // The baseline can be in memory while its stale overlay is still being
@@ -94,9 +138,7 @@ class ContentStore {
   Future<void> _load(ContentCollection item) async {
     if (!_bundleEnabled) return;
     final bundle = _bundle ?? rootBundle;
-    bundleManifest ??=
-        jsonDecode(await bundle.loadString('$kContentAssetDir/manifest.json'))
-            as Map<String, dynamic>;
+    await _readManifest(bundle);
     final watch = Stopwatch()..start();
     final data = await bundle.load('$kContentAssetDir/${item.name}.json.gz');
     final bytes = data.buffer.asUint8List(
@@ -193,6 +235,11 @@ class ContentStore {
   Future<void> idle() async {
     await _preload;
     await Future.wait(_loading.values.map((f) => f.catchError((Object _) {})));
+    await Future.wait({
+      for (final guard in _guards.values)
+        if (guard.pending case final pending?)
+          pending.catchError((Object _) {}),
+    });
   }
 
   /// Makes one update active, all collections at once.
@@ -253,9 +300,7 @@ class ContentStore {
     );
   }
 
-  Future<Box> _stagingBox() async => Hive.isBoxOpen(stagingBoxName)
-      ? Hive.box(stagingBoxName)
-      : await Hive.openBox(stagingBoxName);
+  Future<Box> _stagingBox() => _openBox(stagingBoxName);
 
   /// At start and before every commit: a READY generation is finished
   /// (replaying is idempotent), an unfinished preparation is dropped.
@@ -323,10 +368,8 @@ class ContentCollection {
   bool get isLoaded => _loaded;
   int get baselineVersion => _baselineVersion;
 
-  Future<void> _open() async {
-    _overlay = Hive.isBoxOpen(overlayBoxName)
-        ? Hive.box(overlayBoxName)
-        : await Hive.openBox(overlayBoxName);
+  Future<void> _open(Future<Box> Function(String name) openBox) async {
+    _overlay = await openBox(overlayBoxName);
     _reloadView(notify: false);
     _loaded = false;
     _baseline = const {};
@@ -570,6 +613,31 @@ class ContentCollection {
       bytes += utf8.encode(jsonEncode(value)).length;
     }
     return bytes;
+  }
+}
+
+/// Runs a preparation once after the baselines of a group of collections.
+class _LoadGuard {
+  _LoadGuard(this.names, this._prepare);
+
+  final List<String> names;
+  final Future<void> Function() _prepare;
+  bool done = false;
+  Future<void>? pending;
+
+  Future<void> run(ContentStore store) {
+    if (done) return Future.value();
+    return pending ??= _execute(store);
+  }
+
+  Future<void> _execute(ContentStore store) async {
+    try {
+      await Future.wait([for (final name in names) store._ensure(name)]);
+      await _prepare();
+      done = true;
+    } finally {
+      pending = null;
+    }
   }
 }
 
