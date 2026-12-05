@@ -1,6 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:mybrev_flutter/bible_personal/bible_anchor.dart';
+import 'package:mybrev_flutter/bible_personal/bible_highlight_store.dart';
+import 'package:mybrev_flutter/bible_personal/bible_personal_format.dart';
+import 'package:mybrev_flutter/bible_personal/bible_personal_models.dart';
+import 'package:mybrev_flutter/bible_personal/bible_personal_providers.dart';
+import 'package:mybrev_flutter/bible_personal/ui/bible_personal_routes.dart';
+import 'package:mybrev_flutter/bible_personal/ui/personal_widgets.dart';
+import 'package:mybrev_flutter/bible_personal/ui/reader_personal.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mybrev_flutter/models/source_documents.dart';
@@ -39,19 +50,10 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
   static const double _compactThreshold = 180;
   bool _didRequestCompact = false;
 
-  static const _colors = <String, Color>{
-    'amber': Color(0xFFE2AE34),
-    'rose': Color(0xFFD37074),
-    'sky': Color(0xFF4F9FC1),
-    'leaf': Color(0xFF59A46B),
-  };
-  static const _colorLabels = <String, String>{
-    'amber': 'Бурштынавы колер',
-    'rose': 'Ружовы колер',
-    'sky': 'Блакітны колер',
-    'leaf': 'Зялёны колер',
-  };
-  final Map<int, String> _highlights = {};
+  /// Highlights of this chapter from the shared source (also used by
+  /// «Вылучаныя вершы»), stored in the existing `settings` keys.
+  Map<int, String> get _highlights =>
+      ref.watch(bibleHighlightsProvider)[_location.documentKey] ?? const {};
   final Set<int> _selected = {};
   final GlobalKey _paletteMeasureKey = GlobalKey();
   double _paletteHeight = 0;
@@ -79,7 +81,18 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
     chapter: widget.chapter,
   );
 
-  String get _highlightKey => BibleNavigation.highlightKey(_location);
+  BibleAnchor get _chapterAnchor => BibleAnchor.chapter(
+    versionId: widget.versionId,
+    bookId: widget.bookId,
+    chapter: widget.chapter,
+  );
+
+  BibleAnchor get _selectionAnchor => BibleAnchor(
+    versionId: widget.versionId,
+    bookId: widget.bookId,
+    chapter: widget.chapter,
+    verses: _selected,
+  );
 
   @override
   void initState() {
@@ -153,25 +166,36 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
   }
 
   void _loadState() {
-    final raw = HiveService.settingsBox.get(_highlightKey);
-    _highlights.clear();
-    if (raw is Map) {
-      const legacy = ['amber', 'leaf', 'sky', 'rose', 'amber'];
-      raw.forEach((key, value) {
-        final verse = int.tryParse(key.toString());
-        if (verse == null) return;
-        final color = value is num
-            ? legacy[value.toInt().clamp(0, legacy.length - 1)]
-            : value.toString();
-        if (_colors.containsKey(color)) _highlights[verse] = color;
-      });
-    }
+    _recordHistory();
     unawaited(
       HiveService.settingsBox.put(
         BibleNavigation.lastLocationKey(widget.versionId),
         {'bookId': widget.bookId, 'chapter': widget.chapter},
       ),
     );
+  }
+
+  /// A real opening of a valid chapter enters the reading history (once per
+  /// chapter, translation and day). Rebuilds, theme or tab changes and the
+  /// return from «Мая Біблія» keep this state and record nothing.
+  void _recordHistory() {
+    final book = BibleRepository.getBook(widget.versionId, widget.bookId);
+    if (book == null ||
+        widget.chapter < 1 ||
+        widget.chapter > book.chapterCount) {
+      return;
+    }
+    final versionId = widget.versionId;
+    final bookId = widget.bookId;
+    final chapter = widget.chapter;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        ref
+            .read(biblePersonalProvider.notifier)
+            .recordOpen(versionId: versionId, bookId: bookId, chapter: chapter),
+      );
+    });
   }
 
   void _createScrollController() {
@@ -228,10 +252,6 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
     super.dispose();
   }
 
-  Future<void> _saveHighlights() => HiveService.settingsBox.put(_highlightKey, {
-    for (final item in _highlights.entries) '${item.key}': item.value,
-  });
-
   @override
   Widget build(BuildContext context) {
     if (_selected.isNotEmpty) _measurePalette();
@@ -270,13 +290,27 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
     final isSearchResult = GoRouterState.of(
       context,
     ).uri.path.startsWith('/bible/search/result');
+    final highlights = _highlights;
+    final personal = ref.watch(biblePersonalProvider);
+    final chapterBookmark = personal.bookmarkFor(_chapterAnchor);
+    final chapterNotes = personal.notesFor(_chapterAnchor);
+    // Saves of verses are marked once, at their first verse.
+    final verseBookmarks = <int, List<BibleBookmark>>{};
+    for (final item in personal.bookmarksInChapter(_location.documentKey)) {
+      if (item.anchor.firstVerse case final verse?) {
+        verseBookmarks.putIfAbsent(verse, () => []).add(item);
+      }
+    }
+    final verseNotes = <int, List<BibleNote>>{};
+    for (final item in personal.notesInChapter(_location.documentKey)) {
+      if (item.anchor.firstVerse case final verse?) {
+        verseNotes.putIfAbsent(verse, () => []).add(item);
+      }
+    }
     return PopScope<void>(
       canPop: _selected.isEmpty,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _selected.isNotEmpty) {
-          setState(_selected.clear);
-          AppRouteEntryScope.maybeOf(context)?.showContextualBottomBar(false);
-        }
+        if (!didPop && _selected.isNotEmpty) _clearSelection();
       },
       child: ReadingScaffold(
         builder: (context, textStyle) => Stack(
@@ -306,6 +340,33 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
                     icon: PhosphorIconsRegular.magnifyingGlass,
                     onPressed: () => _openSearch(book),
                   ),
+                  _ChromeAction(
+                    key: const Key('bible-personal-open'),
+                    tooltip: 'Мая Біблія',
+                    icon: PhosphorIconsRegular.bookOpenUser,
+                    onPressed: _openPersonal,
+                  ),
+                ],
+                secondaryActions: [
+                  ReaderSecondaryAction(
+                    label: 'Мая Біблія',
+                    icon: PhosphorIconsRegular.bookOpenUser,
+                    onSelected: _openPersonal,
+                  ),
+                  ReaderSecondaryAction(
+                    label: chapterBookmark == null
+                        ? 'Дадаць раздзел у закладкі'
+                        : 'Выдаліць закладку раздзела',
+                    icon: chapterBookmark == null
+                        ? PhosphorIconsRegular.bookBookmark
+                        : PhosphorIconsFill.bookBookmark,
+                    onSelected: () => _toggleBookmark(_chapterAnchor),
+                  ),
+                  ReaderSecondaryAction(
+                    label: 'Дадаць нататку да раздзела',
+                    icon: PhosphorIconsRegular.notePencil,
+                    onSelected: () => _openNote(_chapterAnchor),
+                  ),
                 ],
                 contextHeader: ReaderContextHeader(
                   eyebrow: book.isNewTestament
@@ -322,6 +383,19 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
                           ?.bibleLabel(widget.versionId, book.isNewTestament) ??
                       '',
                   onTitleTap: () => _openPicker(book),
+                  details: chapterBookmark == null && chapterNotes.isEmpty
+                      ? null
+                      : _ChapterSaves(
+                          bookmarked: chapterBookmark != null,
+                          noteCount: chapterNotes.length,
+                          onTap: () => showSavedSheet(
+                            context,
+                            title: '${book.name} ${widget.chapter}',
+                            bookmarks: [?chapterBookmark],
+                            notes: chapterNotes,
+                            newNoteAnchor: _chapterAnchor,
+                          ),
+                        ),
                   actions: [_translationControl(book)],
                 ),
                 content: Padding(
@@ -363,10 +437,22 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
                             text: verse.text,
                             textStyle: textStyle,
                             highlightColor: _resolvedColor(
-                              _highlights[verse.verse],
+                              highlights[verse.verse],
                             ),
+                            highlightName:
+                                kBibleHighlightNames[highlights[verse.verse]],
                             selected: _selected.contains(verse.verse),
                             onTap: () => _toggleVerse(verse.verse),
+                            bookmarked: verseBookmarks.containsKey(verse.verse),
+                            noteCount: verseNotes[verse.verse]?.length ?? 0,
+                            onSavesTap: () => showSavedSheet(
+                              context,
+                              title:
+                                  '${book.name} ${widget.chapter}, ${verse.verse}',
+                              bookmarks:
+                                  verseBookmarks[verse.verse] ?? const [],
+                              notes: verseNotes[verse.verse] ?? const [],
+                            ),
                           ),
                       const SizedBox(height: 24),
                       _ChapterNavBar(
@@ -396,7 +482,7 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
                 ),
                 child: KeyedSubtree(
                   key: _paletteMeasureKey,
-                  child: _colorBar(),
+                  child: _colorBar(book, highlights),
                 ),
               ),
           ],
@@ -426,13 +512,9 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
     ),
   );
 
-  Color? _resolvedColor(String? id) {
-    final color = _colors[id];
-    if (color == null) return null;
-    return color.withValues(
-      alpha: Theme.of(context).brightness == Brightness.dark ? 0.32 : 0.30,
-    );
-  }
+  Color? _resolvedColor(String? id) => kBibleHighlightColors.containsKey(id)
+      ? bibleHighlightTint(context, id!)
+      : null;
 
   void _toggleVerse(int verse) {
     setState(() {
@@ -455,92 +537,247 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
     }
   }
 
-  Widget _colorBar() => AdaptiveChromeSurface(
-    key: const Key('bible-highlight-palette'),
-    role: ChromeSurfaceRole.group,
-    borderRadius: BorderRadius.circular(22),
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-    child: Material(
-      color: Colors.transparent,
-      child: LayoutBuilder(
-        builder: (context, constraints) => Row(
-          children: [
-            if (constraints.maxWidth >= 390)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Text(
-                  '${_selected.length} ${_selected.length == 1 ? 'верш' : 'вершы'}',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-              ),
-            const Spacer(),
-            for (final color in _colors.entries)
-              Semantics(
-                button: true,
-                label: _colorLabels[color.key],
-                selected:
-                    _selected.isNotEmpty &&
-                    _selected.every((verse) => _highlights[verse] == color.key),
-                child: InkWell(
-                  key: Key('bible-highlight-${color.key}'),
-                  customBorder: const CircleBorder(),
-                  onTap: () => _applyColor(color.key),
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: Center(
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: color.value,
-                          border: Border.all(
-                            color: Theme.of(context).colorScheme.outlineVariant,
+  Widget _colorBar(BibleBookInfo book, Map<int, String> highlights) {
+    final anchor = _selectionAnchor;
+    final bookmarked =
+        ref.watch(biblePersonalProvider).bookmarkFor(anchor) != null;
+    final theme = Theme.of(context);
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final actions = [
+      _PaletteActionData(
+        key: const Key('bible-selection-bookmark'),
+        label: 'Закладка',
+        semanticLabel: bookmarked ? 'Выдаліць з закладак' : 'Дадаць у закладкі',
+        icon: bookmarked
+            ? PhosphorIconsFill.bookmarkSimple
+            : PhosphorIconsRegular.bookmarkSimple,
+        selected: bookmarked,
+        onTap: () => _toggleBookmark(anchor, fromSelection: true),
+      ),
+      _PaletteActionData(
+        key: const Key('bible-selection-note'),
+        label: 'Нататка',
+        semanticLabel: 'Нататка да вылучаных вершаў',
+        icon: PhosphorIconsRegular.notePencil,
+        onTap: () => _openNote(anchor, fromSelection: true),
+      ),
+      _PaletteActionData(
+        key: const Key('bible-selection-copy'),
+        label: 'Капіяваць',
+        semanticLabel: 'Капіяваць тэкст',
+        icon: PhosphorIconsRegular.copy,
+        onTap: () => _copySelection(anchor),
+      ),
+      _PaletteActionData(
+        key: const Key('bible-selection-share'),
+        label: 'Падзяліцца',
+        semanticLabel: 'Падзяліцца тэкстам',
+        icon: PhosphorIconsRegular.shareNetwork,
+        onTap: () => _shareSelection(anchor),
+      ),
+    ];
+    return AdaptiveChromeSurface(
+      key: const Key('bible-highlight-palette'),
+      role: ChromeSurfaceRole.group,
+      borderRadius: BorderRadius.circular(22),
+      padding: const EdgeInsets.fromLTRB(8, 2, 4, 6),
+      child: Material(
+        color: Colors.transparent,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // One row of labelled actions while it fits; otherwise they wrap,
+            // so every action stays reachable at 200% text on 320 dp.
+            final oneRow = constraints.maxWidth >= 300 && scale <= 1.3;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          '${book.name} ${placeReference(widget.chapter, anchor.verseLabel)}',
+                          key: const Key('bible-selection-reference'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                     ),
-                  ),
+                    IconButton(
+                      key: const Key('bible-highlight-cancel'),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 48,
+                        height: 48,
+                      ),
+                      tooltip: 'Скасаваць выбар',
+                      onPressed: _clearSelection,
+                      icon: const PhosphorIcon(
+                        PhosphorIconsRegular.x,
+                        size: 19,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            IconButton(
-              key: const Key('bible-highlight-clear'),
-              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-              tooltip: 'Прыбраць вылучэнне',
-              onPressed: () => _applyColor(null),
-              icon: const PhosphorIcon(PhosphorIconsRegular.eraser, size: 20),
-            ),
-            IconButton(
-              key: const Key('bible-highlight-cancel'),
-              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-              tooltip: 'Скасаваць выбар',
-              onPressed: () {
-                setState(_selected.clear);
-                AppRouteEntryScope.maybeOf(
-                  context,
-                )?.showContextualBottomBar(false);
-              },
-              icon: const PhosphorIcon(PhosphorIconsRegular.x, size: 19),
-            ),
-          ],
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final color in kBibleHighlightColors.entries)
+                      Semantics(
+                        button: true,
+                        label: kBibleHighlightLabels[color.key],
+                        selected:
+                            _selected.isNotEmpty &&
+                            _selected.every(
+                              (verse) => highlights[verse] == color.key,
+                            ),
+                        child: InkWell(
+                          key: Key('bible-highlight-${color.key}'),
+                          customBorder: const CircleBorder(),
+                          onTap: () => _applyColor(color.key),
+                          child: SizedBox.square(
+                            dimension: 48,
+                            child: Center(
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: color.value,
+                                  border: Border.all(
+                                    color: theme.colorScheme.outlineVariant,
+                                  ),
+                                ),
+                                child:
+                                    _selected.every(
+                                      (verse) => highlights[verse] == color.key,
+                                    )
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        size: 18,
+                                        color: Colors.white,
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    IconButton(
+                      key: const Key('bible-highlight-clear'),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 48,
+                        height: 48,
+                      ),
+                      tooltip: 'Прыбраць вылучэнне',
+                      onPressed: () => _applyColor(null),
+                      icon: const PhosphorIcon(
+                        PhosphorIconsRegular.eraser,
+                        size: 20,
+                      ),
+                    ),
+                  ],
+                ),
+                Divider(height: 9, color: theme.colorScheme.outlineVariant),
+                if (oneRow)
+                  Row(
+                    children: [
+                      for (final action in actions)
+                        Expanded(child: _PaletteAction(action, vertical: true)),
+                    ],
+                  )
+                else
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 4,
+                    children: [
+                      for (final action in actions)
+                        _PaletteAction(action, vertical: false),
+                    ],
+                  ),
+              ],
+            );
+          },
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  void _clearSelection() {
+    setState(_selected.clear);
+    AppRouteEntryScope.maybeOf(context)?.showContextualBottomBar(false);
+  }
 
   Future<void> _applyColor(String? color) async {
-    setState(() {
-      for (final verse in _selected) {
-        if (color == null) {
-          _highlights.remove(verse);
-        } else {
-          _highlights[verse] = color;
-        }
-      }
-      _selected.clear();
+    final verses = _selected.toList();
+    _clearSelection();
+    await runPersonalChange(context, () async {
+      await ref
+          .read(bibleHighlightsProvider.notifier)
+          .apply(_location.documentKey, verses, color);
+      return true;
     });
-    AppRouteEntryScope.maybeOf(context)?.showContextualBottomBar(false);
-    await _saveHighlights();
+  }
+
+  void _openPersonal() {
+    _clearSelection();
+    context.push(kBiblePersonalLocation);
+  }
+
+  /// One tap saves; the same tap on a saved exact reference removes only that
+  /// bookmark. Both can be undone.
+  Future<void> _toggleBookmark(
+    BibleAnchor anchor, {
+    bool fromSelection = false,
+  }) async {
+    if (fromSelection) _clearSelection();
+    final controller = ref.read(biblePersonalProvider.notifier);
+    final existing = ref.read(biblePersonalProvider).bookmarkFor(anchor);
+    final chapter = anchor.isChapter;
+    if (existing == null) {
+      final added = await runPersonalChange(
+        context,
+        () => controller.addBookmark(anchor),
+      );
+      if (added == null || !mounted) return;
+      showPersonalMessage(
+        context,
+        chapter ? 'Раздзел дададзены ў закладкі' : 'Закладка дададзена',
+        onUndo: () => controller.removeBookmark(added.id),
+      );
+    } else {
+      final removed = await runPersonalChange(
+        context,
+        () => controller.removeBookmark(existing.id),
+      );
+      if (removed == null || !mounted) return;
+      showPersonalMessage(
+        context,
+        chapter ? 'Закладка раздзела выдалена' : 'Закладка выдалена',
+        onUndo: () => controller.restoreBookmark(removed),
+      );
+    }
+  }
+
+  Future<void> _openNote(BibleAnchor anchor, {bool fromSelection = false}) {
+    if (fromSelection) _clearSelection();
+    return openNoteFor(context, ref, anchor);
+  }
+
+  Future<void> _copySelection(BibleAnchor anchor) async {
+    _clearSelection();
+    await Clipboard.setData(ClipboardData(text: anchorShareText(anchor)));
+    if (mounted) showPersonalMessage(context, 'Тэкст скапіяваны');
+  }
+
+  Future<void> _shareSelection(BibleAnchor anchor) async {
+    _clearSelection();
+    await Share.share(anchorShareText(anchor), subject: plainReference(anchor));
   }
 
   _BibleLocation? _relative(int direction) {
@@ -769,8 +1006,12 @@ class _VerseRow extends StatelessWidget {
   final String text;
   final TextStyle textStyle;
   final Color? highlightColor;
+  final String? highlightName;
   final bool selected;
   final VoidCallback onTap;
+  final bool bookmarked;
+  final int noteCount;
+  final VoidCallback onSavesTap;
 
   const _VerseRow({
     super.key,
@@ -780,6 +1021,10 @@ class _VerseRow extends StatelessWidget {
     required this.highlightColor,
     required this.selected,
     required this.onTap,
+    required this.onSavesTap,
+    this.highlightName,
+    this.bookmarked = false,
+    this.noteCount = 0,
   });
 
   @override
@@ -794,6 +1039,13 @@ class _VerseRow extends StatelessWidget {
       fontWeight: FontWeight.w800,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final hasSaves = bookmarked || noteCount > 0;
+    final markSize = size * .70 + 2;
+    final savesLabel = [
+      if (bookmarked) 'Ёсць закладка.',
+      if (noteCount == 1) 'Ёсць нататка.',
+      if (noteCount > 1) '${notesWord(noteCount)}.',
+    ].join(' ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: Material(
@@ -801,14 +1053,24 @@ class _VerseRow extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: selected
-              ? BorderSide(color: cs.primary, width: 2)
+              ? BorderSide(color: cs.primary, width: 1.25)
               : BorderSide.none,
         ),
         child: Semantics(
           button: true,
           selected: selected,
-          label: 'Верш $verseNum. $text',
+          label: [
+            'Верш $verseNum. $text',
+            if (highlightName != null) 'Вылучана: $highlightName.',
+            if (hasSaves) savesLabel,
+          ].join(' '),
           onTap: onTap,
+          customSemanticsActions: hasSaves
+              ? {
+                  const CustomSemanticsAction(label: 'Паказаць захаванае'):
+                      onSavesTap,
+                }
+              : null,
           excludeSemantics: true,
           child: InkWell(
             key: Key('bible-verse-$verseNum'),
@@ -830,11 +1092,44 @@ class _VerseRow extends StatelessWidget {
                       key: Key('bible-verse-body-$verseNum'),
                       textScaler: scaler,
                       text: TextSpan(
-                        text: text,
                         style: textStyle.copyWith(
                           color: ReaderTheme.of(context).ink,
                           height: ReaderTheme.bodyHeight,
                         ),
+                        children: [
+                          // Small marks in the first line: they never add
+                          // line spacing and open the saves of this verse.
+                          if (hasSaves)
+                            WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: GestureDetector(
+                                key: Key('bible-verse-saves-$verseNum'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: onSavesTap,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (bookmarked)
+                                        PhosphorIcon(
+                                          PhosphorIconsFill.bookmarkSimple,
+                                          size: markSize,
+                                          color: cs.tertiary,
+                                        ),
+                                      if (noteCount > 0)
+                                        PhosphorIcon(
+                                          PhosphorIconsFill.notePencil,
+                                          size: markSize,
+                                          color: cs.tertiary,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          TextSpan(text: text),
+                        ],
                       ),
                     ),
                   ),
@@ -981,4 +1276,157 @@ class _BibleLocation {
   final String bookId;
   final int chapter;
   const _BibleLocation(this.bookId, this.chapter);
+}
+
+/// Marks of a saved whole chapter, beside its title.
+class _ChapterSaves extends StatelessWidget {
+  const _ChapterSaves({
+    required this.bookmarked,
+    required this.noteCount,
+    required this.onTap,
+  });
+
+  final bool bookmarked;
+  final int noteCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant);
+    final parts = [
+      if (bookmarked) 'Раздзел у закладках',
+      if (noteCount > 0) '${notesWord(noteCount)} да раздзела',
+    ];
+    return Semantics(
+      button: true,
+      label: '${parts.join(', ')}. Паказаць',
+      excludeSemantics: true,
+      child: InkWell(
+        key: const Key('bible-chapter-saves'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Wrap(
+              spacing: 14,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (bookmarked)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PhosphorIcon(
+                        PhosphorIconsFill.bookBookmark,
+                        size: 16,
+                        color: cs.tertiary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text('Раздзел у закладках', style: style),
+                    ],
+                  ),
+                if (noteCount > 0)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PhosphorIcon(
+                        PhosphorIconsFill.notePencil,
+                        size: 16,
+                        color: cs.tertiary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(notesWord(noteCount), style: style),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaletteActionData {
+  const _PaletteActionData({
+    required this.key,
+    required this.label,
+    required this.semanticLabel,
+    required this.icon,
+    required this.onTap,
+    this.selected = false,
+  });
+
+  final Key key;
+  final String label;
+  final String semanticLabel;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool selected;
+}
+
+class _PaletteAction extends StatelessWidget {
+  const _PaletteAction(this.data, {required this.vertical});
+
+  final _PaletteActionData data;
+  final bool vertical;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final icon = PhosphorIcon(
+      data.icon,
+      size: 21,
+      color: data.selected ? cs.tertiary : cs.onSurface,
+    );
+    final label = Text(
+      data.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelMedium,
+    );
+    return Semantics(
+      button: true,
+      selected: data.selected,
+      label: data.semanticLabel,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: data.semanticLabel,
+        child: InkWell(
+          key: data.key,
+          borderRadius: BorderRadius.circular(14),
+          onTap: data.onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52, minWidth: 48),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: vertical ? 4 : 8,
+                vertical: 4,
+              ),
+              child: vertical
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        icon,
+                        const SizedBox(height: 3),
+                        // A whole word slightly smaller, never «Падзяліц…».
+                        FittedBox(fit: BoxFit.scaleDown, child: label),
+                      ],
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [icon, const SizedBox(width: 8), label],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
