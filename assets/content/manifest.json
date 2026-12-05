@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "contentVersion": 1796403256996,
-  "contentDate": "2026-12-04T16:54:16.996Z",
+  "contentVersion": 1796447233770,
+  "contentDate": "2026-12-05T05:07:13.770Z",
   "collections": {
     "days": {
       "file": "days.json.gz",
@@ -60,22 +60,22 @@
     },
     "prayers": {
       "file": "prayers.json.gz",
-      "contentVersion": 1796403256996,
-      "contentDate": "2026-12-04T16:54:16.996Z",
+      "contentVersion": 1796447233770,
+      "contentDate": "2026-12-05T05:07:13.770Z",
       "count": 427,
-      "digest": "85a3587db9027761",
-      "storedBytes": 3479079,
-      "bundleBytes": 647539,
+      "digest": "7b22f3c48129423f",
+      "storedBytes": 3519214,
+      "bundleBytes": 649130,
       "minimumRemoteVersion": 6
     },
     "prayerCategories": {
       "file": "prayerCategories.json.gz",
-      "contentVersion": 1796403256996,
-      "contentDate": "2026-12-04T16:54:16.996Z",
+      "contentVersion": 1796447233770,
+      "contentDate": "2026-12-05T05:07:13.770Z",
       "count": 31,
-      "digest": "06e3c0000aae5989",
-      "storedBytes": 35519,
-      "bundleBytes": 12177,
+      "digest": "534ddebd9f74cac4",
+      "storedBytes": 37136,
+      "bundleBytes": 12546,
       "minimumRemoteVersion": 3
     },
     "songs": {
