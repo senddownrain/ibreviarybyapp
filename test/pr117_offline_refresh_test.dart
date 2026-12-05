@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybrev_flutter/models/prayer.dart';
 import 'package:mybrev_flutter/models/prayer_menu_category.dart';
@@ -12,60 +11,67 @@ import 'package:mybrev_flutter/services/prayer_category_membership.dart';
 import 'support/ordo_fixture.dart';
 
 void main() {
-  test('all reviewed devotions load from the bundled category once', () {
-    final report =
-        jsonDecode(
-              File(
-                'docs/release/final-test/nov18-refresh-report.json',
-              ).readAsStringSync(),
-            )
-            as Map<String, dynamic>;
-    final docs = bundledCollection('prayers');
-    final category = PrayerMenuCategory.global(
-      'devotions',
-      bundledCollection('prayerCategories')['devotions']!,
-    );
-    expect(category.name, 'Набажэнствы');
-    expect(category.priestOnly, isFalse);
-    // The historical report covers reviewed devotions, not the size of
-    // the evolving prayer catalog. Verify their identities and hashes below.
-    final listed = prayersForCategory(
-      [for (final doc in docs.entries) Prayer.fromMap(doc.value, doc.key)],
-      category,
-      const SettingsState(),
-    );
-
-    final reviewed = (report['devotions'] as List).cast<Map<String, dynamic>>();
-    expect(
-      reviewed.map((entry) => entry['id']),
-      unorderedEquals([
-        'devotion-vigilijny-vechar',
-        'devotion-zakanchenne-goda',
-        'devotion-vystaulenne-euharystyja',
-        'Fd9rN0S9NU1mAmqb2isZ',
-      ]),
-    );
-    expect(docs, isNot(contains('devotion-euharystychnaja-pracesija')));
-    for (final entry in reviewed) {
-      final matches = listed.where((p) => p.displayTitle == entry['title']);
-      expect(matches, hasLength(1));
-      final prayer = matches.single;
-      expect(prayer.id, entry['id']);
-      expect(prayer.isMarkdown, isTrue);
-      expect(prayer.priestOnly, isFalse);
-      expect(prayer.source, '«Літургічная агенда» (Мінск, 2010)');
-      expect(
-        sha256.convert(utf8.encode(prayer.displayText)).toString(),
-        entry['sha256'],
+  test(
+    'public bundle excludes the reviewed devotions moved to protected access',
+    () {
+      final report =
+          jsonDecode(
+                File(
+                  'docs/release/final-test/nov18-refresh-report.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final docs = bundledCollection('prayers');
+      final category = PrayerMenuCategory.global(
+        'devotions',
+        bundledCollection('prayerCategories')['devotions']!,
       );
-    }
+      expect(category.name, 'Набажэнствы');
+      expect(category.priestOnly, isFalse);
+      // The November report identifies these four devotions by stable ID.
+      // They now live in protectedPrayers and its authorized legacy mirror.
+      final listed = prayersForCategory(
+        [for (final doc in docs.entries) Prayer.fromMap(doc.value, doc.key)],
+        category,
+        const SettingsState(),
+      );
 
-    for (final group in (report['sourceChanges'] as List).cast<Map>()) {
-      for (final id in (group['ids'] as List).cast<String>()) {
-        expect(docs[id]![group['field']], group['to'], reason: id);
+      final reviewed = (report['devotions'] as List)
+          .cast<Map<String, dynamic>>();
+      expect(
+        reviewed.map((entry) => entry['id']),
+        unorderedEquals([
+          'devotion-vigilijny-vechar',
+          'devotion-zakanchenne-goda',
+          'devotion-vystaulenne-euharystyja',
+          'Fd9rN0S9NU1mAmqb2isZ',
+        ]),
+      );
+      expect(docs, isNot(contains('devotion-euharystychnaja-pracesija')));
+      for (final entry in reviewed) {
+        final id = entry['id'] as String;
+        expect(docs, isNot(contains(id)), reason: id);
+        expect(
+          listed.where((p) => p.id == id || p.displayTitle == entry['title']),
+          isEmpty,
+          reason: id,
+        );
       }
-    }
-  });
+
+      // The current public catalog has a single litany for St. Thérèse, at
+      // the canonical ID. The former Bog Dobry copy was removed from Firestore.
+      const retiredLitany = 'd_bd_6d62daf12551d8af';
+      const canonicalLitany = 'cn_b410d4bfc5084b7a';
+      expect(docs, isNot(contains(retiredLitany)));
+      expect(docs, contains(canonicalLitany));
+      for (final group in (report['sourceChanges'] as List).cast<Map>()) {
+        for (final id in (group['ids'] as List).cast<String>()) {
+          if (id == retiredLitany) continue;
+          expect(docs[id]![group['field']], group['to'], reason: id);
+        }
+      }
+    },
+  );
 
   test(
     'bundled calendar revision 8 resolves white basilicas on November 18',
