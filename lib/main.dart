@@ -147,6 +147,14 @@ void main() async {
       child: const MyBrevApp(),
     ),
   );
+  // Said only when storage was actually rebuilt or limited at this launch.
+  if (HiveService.storageNotice case final notice?) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      appScaffoldMessengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text(notice), duration: const Duration(seconds: 8)),
+      );
+    });
+  }
   // Test builds only (--dart-define=ANALYTICS_LOCAL=true); decision D-10 = B.
   if (kAnalyticsLocal) unawaited(LocalAnalytics.start(router));
   unawaited(
@@ -155,6 +163,10 @@ void main() async {
     }),
   );
 }
+
+/// The app's one messenger: launch notices shown before any screen has its
+/// own context.
+final appScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 /// The bundled book faces (assets/google_fonts) are under the SIL Open Font
 /// License; it is shown in «Інфармацыя пра дадатак» → licences.
@@ -205,6 +217,7 @@ class MyBrevApp extends ConsumerWidget {
       // Keep this boundary stable: rebuilding colors must not dispose readers,
       // branch navigators, open sheets or their scroll/chrome controllers.
       title: 'Mybrev',
+      scaffoldMessengerKey: appScaffoldMessengerKey,
       restorationScopeId: 'ibreviary-app',
       debugShowCheckedModeBanner: false,
       routerConfig: router,
