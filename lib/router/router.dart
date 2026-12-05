@@ -16,6 +16,7 @@ import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
 import 'package:mybrev_flutter/screens/about_screen.dart';
 import 'package:mybrev_flutter/screens/bible_search_screen.dart';
+import 'package:mybrev_flutter/bible_personal/ui/bible_personal_routes.dart';
 import 'package:mybrev_flutter/screens/compendium_node_screen.dart';
 import 'package:mybrev_flutter/screens/compendium_reader_screens.dart';
 import 'package:mybrev_flutter/screens/compendium_screen.dart';
@@ -78,6 +79,12 @@ const bibleRootRoute = AppRouteDescriptor(
 );
 const _bibleSearchRoute = AppRouteDescriptor(
   id: 'bible.search',
+  branch: AppBranch.bible,
+  defaultChromeMode: ReaderChromeMode.full,
+  topChromeOwner: TopChromeOwner.legacy,
+);
+const _biblePersonalRoute = AppRouteDescriptor(
+  id: 'bible.personal',
   branch: AppBranch.bible,
   defaultChromeMode: ReaderChromeMode.full,
   topChromeOwner: TopChromeOwner.legacy,
@@ -642,6 +649,12 @@ final router = GoRouter(
                 BibleHintHost(child: _bibleHost(state)),
               ),
               routes: [
+                // «Мая Біблія»: nested in the Bible branch, Back returns to
+                // the same reader place.
+                ...biblePersonalRoutes(
+                  (state, child) =>
+                      _branchPage(state, _biblePersonalRoute, child),
+                ),
                 GoRoute(
                   path: 'search',
                   pageBuilder: (context, state) => _branchPage(
