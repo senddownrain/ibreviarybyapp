@@ -9,6 +9,7 @@ Prayer _catalogPrayer(
   String name, {
   bool? visible,
   List<String> aliases = const [],
+  List<String> personalAliases = const [],
 }) => Prayer.fromMap({
   'title': 'Сінтэтычная малітва',
   'tags': [name],
@@ -19,6 +20,7 @@ Prayer _catalogPrayer(
         'name': name,
         'visibleInFilters': visible,
         'aliases': aliases,
+        if (personalAliases.isNotEmpty) 'personalAliases': personalAliases,
       },
     ],
 }, 'server');
@@ -75,6 +77,44 @@ void main() {
         prayerBelongsToCategory(hidden, global, const SettingsState()),
         isTrue,
       );
+    },
+  );
+
+  test(
+    'merge history matches only the original personal assignments',
+    () {
+      final moved = _catalogPrayer(
+        'Мэтавы тэг',
+        visible: true,
+        personalAliases: const ['Зыходны тэг'],
+      );
+      final targetOnly = _catalogPrayer('Мэтавы тэг', visible: true);
+      final personal = PrayerMenuCategory.personal(
+        const UserCategory(
+          id: 'personal',
+          name: 'Падборка',
+          tags: ['Зыходны тэг'],
+        ),
+      );
+      final global = PrayerMenuCategory.global('folder', {
+        'tags': ['Зыходны тэг'],
+      });
+
+      expect(
+        prayerBelongsToCategory(moved, personal, const SettingsState()),
+        isTrue,
+      );
+      expect(
+        prayerBelongsToCategory(targetOnly, personal, const SettingsState()),
+        isFalse,
+      );
+      expect(
+        prayerBelongsToCategory(moved, global, const SettingsState()),
+        isFalse,
+      );
+      expect(reconcileTagSelection({'Зыходны тэг'}, moved.filterTags), isEmpty);
+      expect(moved.filterTags.single.toMap()['personalAliases'], ['Зыходны тэг']);
+      expect(targetOnly.filterTags.single.toMap().containsKey('personalAliases'), isFalse);
     },
   );
 

@@ -4,6 +4,7 @@ class PrayerTag {
     required this.name,
     this.visibleInFilters = true,
     this.aliases = const [],
+    this.personalAliases = const [],
   });
 
   final String id;
@@ -11,11 +12,16 @@ class PrayerTag {
   final bool visibleInFilters;
   final List<String> aliases;
 
+  /// Prior grouping names of this assignment after a merge. Filter selection
+  /// uses [aliases] only, since the target may also label other prayers.
+  final List<String> personalAliases;
+
   Map<String, dynamic> toMap() => {
     'id': id,
     'name': name,
     'visibleInFilters': visibleInFilters,
     'aliases': aliases,
+    if (personalAliases.isNotEmpty) 'personalAliases': personalAliases,
   };
 
   static List<PrayerTag>? decode(
@@ -40,6 +46,11 @@ class PrayerTag {
             name: entry['name'] as String,
             visibleInFilters: entry['visibleInFilters'] as bool,
             aliases: List<String>.from(entry['aliases'] as List),
+            personalAliases: switch (entry['personalAliases']) {
+              final List values when values.every((value) => value is String) =>
+                List<String>.from(values),
+              _ => const [],
+            },
           ),
     ];
   }

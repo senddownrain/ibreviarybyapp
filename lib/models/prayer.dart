@@ -25,7 +25,10 @@ class Prayer {
   Iterable<String> get personalGroupingTags => [
     ...tags,
     if (!isLocal)
-      for (final ref in tagRefs ?? const <PrayerTag>[]) ...ref.aliases,
+      for (final ref in tagRefs ?? const <PrayerTag>[]) ...[
+        ...ref.aliases,
+        ...ref.personalAliases,
+      ],
   ];
   final bool isLocal;
   final bool priestOnly;
