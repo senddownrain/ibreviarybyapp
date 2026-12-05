@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "contentVersion": 1796447233770,
-  "contentDate": "2026-12-05T05:07:13.770Z",
+  "contentVersion": 1796486787598,
+  "contentDate": "2026-12-05T16:06:27.598Z",
   "collections": {
     "days": {
       "file": "days.json.gz",
@@ -14,12 +14,12 @@
     },
     "liturgicalTemplates": {
       "file": "liturgicalTemplates.json.gz",
-      "contentVersion": 1796304722953,
-      "contentDate": "2026-12-03T13:32:02.953Z",
+      "contentVersion": 1796486787598,
+      "contentDate": "2026-12-05T16:06:27.598Z",
       "count": 16,
-      "digest": "f137b0b741ce97f1",
-      "storedBytes": 3026458,
-      "bundleBytes": 305867
+      "digest": "4fdef6cefbfb64d4",
+      "storedBytes": 3024900,
+      "bundleBytes": 305814
     },
     "liturgicalProperTexts": {
       "file": "liturgicalProperTexts.json.gz",
