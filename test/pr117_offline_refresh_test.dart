@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybrev_flutter/models/prayer.dart';
 import 'package:mybrev_flutter/models/prayer_menu_category.dart';
@@ -12,7 +11,7 @@ import 'package:mybrev_flutter/services/prayer_category_membership.dart';
 import 'support/ordo_fixture.dart';
 
 void main() {
-  test('all reviewed devotions load from the bundled category once', () {
+  test('public bundle excludes the reviewed devotions moved to protected access', () {
     final report =
         jsonDecode(
               File(
@@ -27,8 +26,8 @@ void main() {
     );
     expect(category.name, 'Набажэнствы');
     expect(category.priestOnly, isFalse);
-    // The historical report covers reviewed devotions, not the size of
-    // the evolving prayer catalog. Verify their identities and hashes below.
+    // The November report identifies these four devotions by stable ID.
+    // They now live in protectedPrayers and its authorized legacy mirror.
     final listed = prayersForCategory(
       [for (final doc in docs.entries) Prayer.fromMap(doc.value, doc.key)],
       category,
@@ -47,16 +46,12 @@ void main() {
     );
     expect(docs, isNot(contains('devotion-euharystychnaja-pracesija')));
     for (final entry in reviewed) {
-      final matches = listed.where((p) => p.displayTitle == entry['title']);
-      expect(matches, hasLength(1));
-      final prayer = matches.single;
-      expect(prayer.id, entry['id']);
-      expect(prayer.isMarkdown, isTrue);
-      expect(prayer.priestOnly, isFalse);
-      expect(prayer.source, '«Літургічная агенда» (Мінск, 2010)');
+      final id = entry['id'] as String;
+      expect(docs, isNot(contains(id)), reason: id);
       expect(
-        sha256.convert(utf8.encode(prayer.displayText)).toString(),
-        entry['sha256'],
+        listed.where((p) => p.id == id || p.displayTitle == entry['title']),
+        isEmpty,
+        reason: id,
       );
     }
 
