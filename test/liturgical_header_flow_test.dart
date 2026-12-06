@@ -385,18 +385,14 @@ void main() {
         );
         final dayDecoration = daySurface.decoration as BoxDecoration;
 
-        expect(dateDecoration.border, isNotNull);
-        expect(dateDecoration, dayDecoration);
-        expect(day.left, closeTo(date.left, 0.1));
-        expect(day.right, closeTo(date.right, 0.1));
-        expect(accent.left, greaterThan(day.left));
-        expect(accent.top, greaterThan(day.top));
-        expect(accent.bottom, lessThan(day.bottom));
-        expect(
-          day.right - pencil.right,
-          closeTo(day.bottom - pencil.bottom, 0.1),
-        );
-        expect(day.bottom - metadata.bottom, inInclusiveRange(8, 14));
+        expect(dateDecoration.border, isNull);
+        expect(dayDecoration.border, isNull);
+        expect(dayDecoration.color, isNull);
+        expect(accent.top, greaterThanOrEqualTo(date.top));
+        expect(accent.bottom, lessThanOrEqualTo(date.bottom));
+        expect(accent.bottom, lessThan(day.top));
+        expect(day.contains(pencil.center), isTrue);
+        expect(day.contains(metadata.center), isTrue);
         return day;
       }
 
@@ -438,16 +434,16 @@ void main() {
     );
     final dateDecoration = dateBox.decoration as BoxDecoration;
     expect(dateDecoration.boxShadow, isNull);
-    expect(dateDecoration.border, isNotNull);
+    expect(dateDecoration.border, isNull);
     final action = find.byKey(const Key('readings-alternatives-control'));
     expect(tester.widget<InkWell>(action).onTap, isNotNull);
     final celebration = tester.widget<Ink>(
       find.descendant(of: action, matching: find.byType(Ink)),
     );
     final surfaceDecoration = celebration.decoration! as BoxDecoration;
-    expect(surfaceDecoration, dateDecoration);
-    expect(surfaceDecoration.color!.a, closeTo(0.025, 0.0001));
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    expect(surfaceDecoration.border, isNull);
+    expect(surfaceDecoration.color, isNull);
+    expect(find.byKey(const Key('readings-celebration-edit-icon')), findsOneWidget);
     expect(find.text('Варыянты'), findsNothing);
     expect(
       tester.getRect(action).contains(
