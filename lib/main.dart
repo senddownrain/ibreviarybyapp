@@ -34,6 +34,7 @@ import 'package:mybrev_flutter/theme/app_theme_controller.dart';
 import 'package:mybrev_flutter/theme/platform_design.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:mybrev_flutter/widgets/priest_access_lifecycle.dart';
+import 'package:mybrev_flutter/widgets/storage_notice_host.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -147,14 +148,6 @@ void main() async {
       child: const MyBrevApp(),
     ),
   );
-  // Said only when storage was actually rebuilt or limited at this launch.
-  if (HiveService.storageNotice case final notice?) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      appScaffoldMessengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text(notice), duration: const Duration(seconds: 8)),
-      );
-    });
-  }
   // Test builds only (--dart-define=ANALYTICS_LOCAL=true); decision D-10 = B.
   if (kAnalyticsLocal) unawaited(LocalAnalytics.start(router));
   unawaited(
@@ -163,10 +156,6 @@ void main() async {
     }),
   );
 }
-
-/// The app's one messenger: launch notices shown before any screen has its
-/// own context.
-final appScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 /// The bundled book faces (assets/google_fonts) are under the SIL Open Font
 /// License; it is shown in «Інфармацыя пра дадатак» → licences.
@@ -217,13 +206,16 @@ class MyBrevApp extends ConsumerWidget {
       // Keep this boundary stable: rebuilding colors must not dispose readers,
       // branch navigators, open sheets or their scroll/chrome controllers.
       title: 'Mybrev',
-      scaffoldMessengerKey: appScaffoldMessengerKey,
       restorationScopeId: 'ibreviary-app',
       debugShowCheckedModeBanner: false,
       routerConfig: router,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: Theme.of(context).appBarTheme.systemOverlayStyle!,
-        child: PriestAccessLifecycle(child: child ?? const SizedBox.shrink()),
+        // Said only when storage was actually rebuilt or limited.
+        child: StorageNoticeHost(
+          notice: HiveService.storageNotice,
+          child: PriestAccessLifecycle(child: child ?? const SizedBox.shrink()),
+        ),
       ),
       themeMode: preference.themeMode,
       themeAnimationDuration: Duration.zero,
