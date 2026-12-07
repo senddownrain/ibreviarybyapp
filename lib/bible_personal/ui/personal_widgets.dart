@@ -270,14 +270,16 @@ void showPersonalMessageOn(
   String message, {
   VoidCallback? onUndo,
 }) {
-  if (messenger == null) return;
+  if (messenger == null || !messenger.mounted) return;
   messenger
-    ..hideCurrentSnackBar()
+    ..clearSnackBars()
     ..showSnackBar(
       SnackBar(
         content: Text(message),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: onUndo == null ? 3 : 5),
+        // Flutter 3.38+ keeps action snackbars open unless opted out.
+        persist: false,
         action: onUndo == null
             ? null
             : SnackBarAction(label: 'Адмяніць', onPressed: onUndo),
@@ -297,7 +299,7 @@ Future<T?> runPersonalChange<T>(
   try {
     return await change();
   } catch (_) {
-    messenger?.showSnackBar(const SnackBar(content: Text(kPersonalSaveError)));
+    showPersonalMessageOn(messenger, kPersonalSaveError);
     return null;
   }
 }
