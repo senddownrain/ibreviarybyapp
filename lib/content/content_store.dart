@@ -35,6 +35,10 @@ class ContentStore {
   AssetBundle? _bundle;
   bool _bundleEnabled = true;
   void Function(Object error)? _onVolatile;
+  final Set<String> _volatileBoxes = {};
+
+  /// A READY generation that cannot be finished is waiting in staging.
+  bool _deferred = false;
 
   /// Bundle manifest (`assets/content/manifest.json`), once read.
   Map<String, dynamic>? bundleManifest;
@@ -70,6 +74,8 @@ class ContentStore {
     _onVolatile = onVolatile;
     _loading.clear();
     _guards.clear();
+    _volatileBoxes.clear();
+    _deferred = false;
     for (final item in _collections.values) {
       await item._open(_openBox);
     }
@@ -85,8 +91,13 @@ class ContentStore {
 
   bool areLoaded(Iterable<String> names) => names.every(isLoaded);
 
-  Future<Box> _openBox(String name) =>
-      openBoxOrVolatile(name, onVolatile: (error) => _onVolatile?.call(error));
+  Future<Box> _openBox(String name) => openBoxOrVolatile(
+    name,
+    onVolatile: (error) {
+      _volatileBoxes.add(name);
+      _onVolatile?.call(error);
+    },
+  );
 
   /// Loads the bundled baseline of [names] (each once; decoding runs in an
   /// isolate). Completes immediately for loaded collections. A guarded
@@ -278,6 +289,8 @@ class ContentStore {
     ContentCommitPhase? stopAfter,
   }) async {
     await _recover();
+    // Staging still holds an unfinished update: it is never overwritten.
+    if (_deferred) throw StateError('An earlier content update is pending');
     if (_bundleEnabled && ops.keys.any(kOrdoCalendarCollections.contains)) {
       await ensureLoaded(kOrdoCalendarCollections);
       _validateCalendarGeneration(ops);
@@ -308,15 +321,29 @@ class ContentStore {
     final staging = await _stagingBox();
     if (staging.isEmpty) return;
     if (staging.containsKey(_readyKey)) {
-      debugPrint('[ContentStore] finishing an interrupted update');
-      await _replay(staging);
+      final pending = _stagedEntries(staging);
+      final writable = !pending.keys.any(
+        (name) => _volatileBoxes.contains(collection(name).overlayBoxName),
+      );
+      if (writable) {
+        debugPrint('[ContentStore] finishing an interrupted update');
+        try {
+          await _replay(staging);
+          return;
+        } catch (error) {
+          debugPrint('[ContentStore] update deferred: ${error.runtimeType}');
+          _onVolatile?.call(error);
+        }
+      }
+      _defer(pending);
     } else {
       debugPrint('[ContentStore] dropping an unfinished update');
       await staging.clear();
     }
   }
 
-  Future<void> _replay(Box staging, {bool crashBeforeSwitch = false}) async {
+  /// The staged generation, by collection (value null: drop the entry).
+  Map<String, Map<String, Map<String, dynamic>?>> _stagedEntries(Box staging) {
     final byCollection = <String, Map<String, Map<String, dynamic>?>>{};
     for (final key in staging.keys) {
       if (key == _readyKey) continue;
@@ -327,6 +354,23 @@ class ContentStore {
       (byCollection[parts[0]] ??= {})[parts[1]] =
           entry == null || entry['drop'] == true ? null : entry;
     }
+    return byCollection;
+  }
+
+  /// The generation cannot be written (an overlay is unavailable, the disk
+  /// refuses): it stays in staging for a later launch, and none of it is
+  /// shown — except its removals, so access never widens.
+  void _defer(Map<String, Map<String, Map<String, dynamic>?>> pending) {
+    _deferred = true;
+    for (final MapEntry(key: name, value: entries) in pending.entries) {
+      collection(name)
+        .._pending = entries
+        .._reloadView();
+    }
+  }
+
+  Future<void> _replay(Box staging, {bool crashBeforeSwitch = false}) async {
+    final byCollection = _stagedEntries(staging);
     for (final MapEntry(key: name, value: entries) in byCollection.entries) {
       await collection(name)._writeOverlay(entries);
     }
@@ -334,8 +378,11 @@ class ContentStore {
     // One synchronous step: no reader can see some collections new and
     // others old.
     for (final name in byCollection.keys) {
-      collection(name)._reloadView();
+      collection(name)
+        .._pending = const {}
+        .._reloadView();
     }
+    _deferred = false;
     revision.value++;
     await staging.clear();
   }
@@ -362,6 +409,9 @@ class ContentCollection {
   /// switched on, so a read never meets half of an update.
   Map<String, Map> _view = const {};
   List<String>? _keys;
+
+  /// Entries of a deferred update (see [ContentStore._defer]).
+  Map<String, Map<String, dynamic>?> _pending = const {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
 
   String get overlayBoxName => 'content_$name';
@@ -370,6 +420,7 @@ class ContentCollection {
 
   Future<void> _open(Future<Box> Function(String name) openBox) async {
     _overlay = await openBox(overlayBoxName);
+    _pending = const {};
     _reloadView(notify: false);
     _loaded = false;
     _baseline = const {};
@@ -422,11 +473,18 @@ class ContentCollection {
   void _reloadView({bool notify = true}) {
     final overlay = _overlay;
     _view = overlay == null
-        ? const {}
+        ? {}
         : {
             for (final key in overlay.keys)
               if (overlay.get(key) case final Map entry) key.toString(): entry,
           };
+    for (final MapEntry(:key, :value) in _pending.entries) {
+      if (value != null && value['x'] == true) {
+        _view[key] = value;
+      } else if (_view[key]?['x'] != true) {
+        _view.remove(key);
+      }
+    }
     if (notify) _changed();
   }
 

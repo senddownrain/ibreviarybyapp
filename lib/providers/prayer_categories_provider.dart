@@ -4,7 +4,6 @@ import 'package:mybrev_flutter/providers/prayers_provider.dart';
 import 'package:mybrev_flutter/services/prayer_category_tree.dart';
 export 'package:mybrev_flutter/models/prayer_menu_category.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/providers/cache_epoch_provider.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
@@ -19,9 +18,8 @@ final globalPrayerCategoriesProvider = StreamProvider<List<PrayerMenuCategory>>(
   (ref) async* {
     ref.watch(cacheEpochProvider);
     final access = ref.watch(priestAccessProvider);
-    await ContentStore.instance.ensureLoaded(const [
-      kPrayerCategoriesCollection,
-    ]);
+    // One load for texts and categories: retrying it retries both.
+    await ref.watch(prayersContentProvider.future);
     final box = HiveService.prayerCategoriesBox;
     final source =
         access.content?.categories ??
@@ -69,7 +67,7 @@ PrayerMenuCategory? _projectCategory(
 final prayerMenuCategoriesProvider = Provider<List<PrayerMenuCategory>>((ref) {
   final settings = ref.watch(settingsProvider);
   final globalCategories =
-      ref.watch(visibleGlobalPrayerCategoriesProvider).value ?? [];
+      ref.watch(visibleGlobalPrayerCategoriesProvider).valueOrNull ?? [];
   return buildPrayerCategoryMenu(
     globalCategories,
     settings.userCategories,

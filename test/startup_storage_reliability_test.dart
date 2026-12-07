@@ -16,6 +16,7 @@ import 'package:hive/src/binary/frame.dart';
 // ignore: implementation_imports
 import 'package:hive/src/registry/type_registry_impl.dart';
 import 'package:mybrev_flutter/content/content_bundle.dart';
+import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
 
 void main() {
@@ -233,6 +234,68 @@ void main() {
     expect(Directory(meta.path).existsSync(), isTrue);
     expect(File('${meta.path}.corrupt').existsSync(), isFalse);
   });
+  test('an interrupted update is never half applied nor dropped when one of '
+      'its overlays cannot be opened', () async {
+    final newer = DateTime.now().millisecondsSinceEpoch + 86400000;
+    final ops = <String, Map<String, Map<String, dynamic>?>>{
+      for (final name in ['days', 'songs'])
+        name: {
+          'b9-probe': {
+            'd': {'text': 'NEW-$name'},
+            'h': null,
+            'v': newer,
+          },
+        },
+    };
+    await launch();
+    // The app dies after the READY marker, before the overlays are written.
+    await HiveService.content.commit(
+      ops,
+      newer,
+      stopAfter: ContentCommitPhase.ready,
+    );
+    await HiveService.content.idle();
+    await Hive.close();
+    final days = File('${temp.path}/content_days.hive');
+    final saved = days.readAsBytesSync();
+    days.deleteSync();
+    Directory(days.path).createSync();
+
+    await launch();
+    expect(HiveService.storageIssues, {StorageIssue.contentVolatile});
+    await HiveService.content.ensureLoaded(['days', 'songs']);
+    // Neither collection of the generation is shown: the bundle for both.
+    expect(HiveService.daysBox.get('b9-probe'), isNull);
+    expect(HiveService.songsBox.get('b9-probe'), isNull);
+    // Another commit must not overwrite the pending generation.
+    await expectLater(
+      HiveService.content.commit(ops, newer),
+      throwsA(isA<StateError>()),
+    );
+    await HiveService.content.idle();
+    await Hive.close();
+
+    // Storage repaired: the whole generation is finished.
+    Directory(days.path).deleteSync();
+    days.writeAsBytesSync(saved);
+    await launch();
+    await HiveService.content.ensureLoaded(['days', 'songs']);
+    expect(HiveService.daysBox.get('b9-probe'), {'text': 'NEW-days'});
+    expect(HiveService.songsBox.get('b9-probe'), {'text': 'NEW-songs'});
+  });
+
+  test(
+    'a write failure of a box opened here still reaches its caller',
+    () async {
+      await launch();
+      // Hive cannot serialise an unregistered type: the error must come back
+      // through the future, not vanish in the opening's error zone.
+      await expectLater(
+        HiveService.settingsBox.put('b9-probe', Object()),
+        throwsA(isA<HiveError>()),
+      );
+    },
+  );
 }
 
 /// A well-formed Hive frame (valid length and checksum) whose value has a
