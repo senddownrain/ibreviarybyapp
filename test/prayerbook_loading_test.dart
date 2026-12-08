@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:mybrev_flutter/content/content_bundle.dart';
+import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/providers/prayers_provider.dart';
 import 'package:mybrev_flutter/screens/prayers_screen.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
@@ -55,5 +57,31 @@ void main() {
     await tester.pump();
     expect(attempts, 2);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('background loading of the rest waits for the screen', (
+    tester,
+  ) async {
+    late Directory temp;
+    final frame = Completer<void>();
+    final store = ContentStore.instance;
+    await tester.runAsync(() async {
+      temp = await Directory.systemTemp.createTemp('b9-preload-');
+      Hive.init(temp.path);
+      await store.open();
+      store.preloadAll(beforeRest: () => frame.future);
+      await store.ensureLoaded(kLiturgicalCollections);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    expect(store.isLoaded('prayers'), isFalse);
+    await tester.runAsync(() async {
+      frame.complete();
+      await store.idle();
+    });
+    expect(store.isLoaded('prayers'), isTrue);
+    await tester.runAsync(() async {
+      await Hive.close();
+      await temp.delete(recursive: true);
+    });
   });
 }

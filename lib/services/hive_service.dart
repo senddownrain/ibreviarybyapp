@@ -20,9 +20,12 @@ enum StorageIssue {
   /// `meta` could not be opened: this session keeps it in memory only.
   metaVolatile,
 
-  /// `settings` or `localPrayers` could not be opened: their files are left
-  /// untouched and this session's changes are not saved.
-  userDataVolatile,
+  /// `settings` (preferences, favourites) could not be opened: its file is
+  /// left untouched and this session's changes to it are not saved.
+  settingsVolatile,
+
+  /// `localPrayers` could not be opened: the same, for the own prayers only.
+  localPrayersVolatile,
 
   /// An update overlay could not be opened: the bundled texts are shown.
   contentVolatile,
@@ -60,12 +63,21 @@ class HiveService {
       storageIssues.contains(StorageIssue.metaVolatile) ||
       storageIssues.contains(StorageIssue.contentVolatile);
 
-  /// One Belarusian sentence about what actually happened, or null.
+  /// What actually happened, in Belarusian, or null.
   static String? get storageNotice {
+    final settings = storageIssues.contains(StorageIssue.settingsVolatile);
+    final prayers = storageIssues.contains(StorageIssue.localPrayersVolatile);
+    // Only what is really not saved is named.
+    final unopened = switch ((settings, prayers)) {
+      (true, true) => ('налады і ўласныя малітвы', 'налад і ўласных малітваў'),
+      (true, false) => ('налады і абранае', 'налад і абранага'),
+      (false, true) => ('уласныя малітвы', 'ўласных малітваў'),
+      (false, false) => null,
+    };
     final parts = [
-      if (storageIssues.contains(StorageIssue.userDataVolatile))
-        'Не ўдалося адкрыць захаваныя налады або ўласныя малітвы. '
-            'Тэксты даступныя, але змены ў гэтым сеансе не захаваюцца.'
+      if (unopened != null)
+        'Не ўдалося адкрыць ${unopened.$1}. Тэксты даступныя, але ў гэтым '
+            'сеансе змены ${unopened.$2} не захаваюцца.'
       else if (storageIssues.contains(StorageIssue.metaRecreated))
         'Службовыя даныя праграмы былі пашкоджаныя і створаныя нанова. '
             'Налады і ўласныя малітвы не закранутыя.',
@@ -144,15 +156,13 @@ class HiveService {
     // cleared: the reader's own data stays on disk as it is, this session
     // works in memory. Only `meta` (bookkeeping that is produced again) may
     // be rebuilt, and only when its own file is confirmed damaged.
-    void userDataVolatile(Object _) =>
-        storageIssues.add(StorageIssue.userDataVolatile);
     _settings = await openBoxOrVolatile(
       _settingsBoxName,
-      onVolatile: userDataVolatile,
+      onVolatile: (_) => storageIssues.add(StorageIssue.settingsVolatile),
     );
     _localPrayers = await openBoxOrVolatile(
       _localPrayersBoxName,
-      onVolatile: userDataVolatile,
+      onVolatile: (_) => storageIssues.add(StorageIssue.localPrayersVolatile),
     );
     final (meta, metaState) = await openRecoverableBox(
       _metaBox,
@@ -202,7 +212,14 @@ class HiveService {
         'prayerCategories',
       ], _sanitizePublicPrayerCache);
     }
-    if (withBundle) content.preloadAll();
+    if (withBundle) {
+      // In the app (no test path) the open screen draws its text first.
+      content.preloadAll(
+        beforeRest: path == null
+            ? () => WidgetsBinding.instance.endOfFrame
+            : null,
+      );
+    }
     if (!withBundle) {
       // Tests start on the current model.
       await _meta.put(kContentModelKey, kContentModel);

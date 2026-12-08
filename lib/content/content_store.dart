@@ -228,9 +228,12 @@ class ContentStore {
     }
   }
 
-  /// Starts loading everything in the background, liturgy first.
-  void preloadAll() {
+  /// Starts loading everything in the background, liturgy first. The rest
+  /// starts after [beforeRest], so it does not compete with the screen that
+  /// has been waiting for the liturgy.
+  void preloadAll({Future<void> Function()? beforeRest}) {
     _preload = ensureLoaded(kLiturgicalCollections)
+        .then((_) => beforeRest?.call())
         .then((_) => ensureLoaded(kContentCollections))
         .catchError((Object error) {
           debugPrint('[ContentStore] preload failed: $error');

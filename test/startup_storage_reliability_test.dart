@@ -178,8 +178,9 @@ void main() {
     Directory(settings.path).createSync();
 
     await launch();
-    expect(HiveService.storageIssues, {StorageIssue.userDataVolatile});
-    expect(HiveService.storageNotice, contains('не захаваюцца'));
+    expect(HiveService.storageIssues, {StorageIssue.settingsVolatile});
+    expect(HiveService.storageNotice, contains('налад і абранага'));
+    expect(HiveService.storageNotice, isNot(contains('малітваў')));
     expect(HiveService.localPrayersBox.get('mine'), {'text': 'PERSONAL'});
     expect(HiveService.metaBox.get('contentUpdateVersion'), 42);
     await HiveService.settingsBox.put('favoriteIds', ['session-only']);
@@ -196,6 +197,32 @@ void main() {
     await launch();
     expect(HiveService.storageIssues, isEmpty);
     expectUserData();
+  });
+
+  test('unavailable own prayers: the notice names only them, and settings '
+      'are still saved', () async {
+    await launch();
+    await seedUserData();
+    await HiveService.content.idle();
+    await Hive.close();
+    final prayers = File('${temp.path}/localprayers.hive');
+    final saved = prayers.readAsBytesSync();
+    prayers.deleteSync();
+    Directory(prayers.path).createSync();
+
+    await launch();
+    expect(HiveService.storageIssues, {StorageIssue.localPrayersVolatile});
+    expect(HiveService.storageNotice, contains('ўласных малітваў'));
+    expect(HiveService.storageNotice, isNot(contains('налад')));
+    await HiveService.settingsBox.put('fontScale', 1.5);
+    await HiveService.content.idle();
+    await Hive.close();
+
+    Directory(prayers.path).deleteSync();
+    prayers.writeAsBytesSync(saved);
+    await launch();
+    expect(HiveService.settingsBox.get('fontScale'), 1.5);
+    expect(HiveService.localPrayersBox.get('mine'), {'text': 'PERSONAL'});
   });
 
   test('meta that cannot be opened (not damaged) is never reset: memory only, '
