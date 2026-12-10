@@ -864,11 +864,13 @@ Future<T?> showReaderChoiceSheet<T>({
   required String title,
   required List<ReaderChoice<T>> choices,
   T? selectedValue,
+  bool compact = false,
 }) {
   final body = _ReaderChoiceSheet<T>(
     title: title,
     choices: choices,
     selectedValue: selectedValue,
+    compact: compact,
   );
   if (usesCupertinoGlass(context)) {
     return showModalBottomSheet<T>(
@@ -895,11 +897,13 @@ class _ReaderChoiceSheet<T> extends StatelessWidget {
     required this.title,
     required this.choices,
     required this.selectedValue,
+    required this.compact,
   });
 
   final String title;
   final List<ReaderChoice<T>> choices;
   final T? selectedValue;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -908,10 +912,10 @@ class _ReaderChoiceSheet<T> extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 620, maxHeight: 640),
       child: ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, compact ? 12 : 20),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+            padding: EdgeInsets.fromLTRB(8, 8, 8, compact ? 4 : 12),
             child: Text(
               title,
               style: Theme.of(
@@ -922,10 +926,19 @@ class _ReaderChoiceSheet<T> extends StatelessWidget {
           for (final choice in choices)
             ListTile(
               key: choice.key,
+              dense: compact ? true : null,
+              minVerticalPadding: compact ? 4 : null,
               enabled: choice.enabled,
               leading: choice.icon == null ? null : Icon(choice.icon),
               title: Text(choice.label),
-              subtitle: choice.subtitle == null ? null : Text(choice.subtitle!),
+              subtitle: choice.subtitle == null
+                  ? null
+                  : Text(
+                      choice.subtitle!,
+                      style: compact
+                          ? Theme.of(context).textTheme.bodySmall
+                          : null,
+                    ),
               trailing: choice.value == selectedValue
                   ? const Icon(Icons.check_rounded)
                   : null,
