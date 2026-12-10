@@ -489,6 +489,18 @@ final router = GoRouter(
                       categoryId: state.pathParameters['id']!,
                     ),
                   ),
+                  routes: [
+                    GoRoute(
+                      path: 'search',
+                      pageBuilder: (context, state) => _branchPage(
+                        state,
+                        _prayerListRoute,
+                        PrayerCatalogScreen.categorySearch(
+                          categoryId: state.pathParameters['id']!,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 GoRoute(
                   path: 'favorites',

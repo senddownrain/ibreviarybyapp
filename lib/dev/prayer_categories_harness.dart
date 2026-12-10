@@ -77,6 +77,14 @@ class _HarnessState extends State<PrayerCategoriesHarness> {
                 builder: (_, state) => PrayerCategoryScreen(
                   categoryId: state.pathParameters['id']!,
                 ),
+                routes: [
+                  GoRoute(
+                    path: 'search',
+                    builder: (_, state) => PrayerCatalogScreen.categorySearch(
+                      categoryId: state.pathParameters['id']!,
+                    ),
+                  ),
+                ],
               ),
               GoRoute(
                 path: 'prayer/:id',
