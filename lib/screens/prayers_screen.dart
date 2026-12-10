@@ -158,7 +158,7 @@ class PrayersScreen extends ConsumerWidget {
                 const _SectionTitle(title: 'Усе малітвы'),
                 _DestinationRow(
                   key: const Key('all-prayers-destination'),
-                  title: 'Адкрыць увесь малітоўнік',
+                  title: 'Адчыніць увесь малітоўнік',
                   subtitle: '${catalog.length} малітваў',
                   icon: PhosphorIconsRegular.books,
                   onTap: () => context.push('/prayers/all'),
@@ -166,8 +166,8 @@ class PrayersScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 _DestinationRow(
                   key: const Key('my-prayers-destination'),
-                  title: 'Мае малітвы',
-                  subtitle: 'Стварыць або змяніць асабістую малітву',
+                  title: 'Уласныя малітвы',
+                  subtitle: 'Стварыць або змяніць уласную малітву',
                   icon: PhosphorIconsRegular.notepad,
                   onTap: () => context.push('/prayers/my'),
                 ),

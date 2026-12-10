@@ -630,7 +630,7 @@ void main() {
     expect(controller.value, ReaderChromeMode.compact);
     expect(find.byKey(const Key('reader-chrome-overflow')), findsOneWidget);
     expect(find.text('Падзяліцца'), findsNothing);
-    expect(find.text('Рэдагаваць'), findsNothing);
+    expect(find.text('Змяніць уласную малітву'), findsNothing);
     expect(find.text('Поўнаэкраннае чытанне'), findsNothing);
     await tester.tap(find.byKey(const Key('reader-double-tap-surface')));
     await tester.pump(const Duration(milliseconds: 80));
@@ -726,8 +726,8 @@ void main() {
     await tester.pumpWidget(_app(const PrayerFormScreen(prayerId: 'morning')));
     await tester.pump();
 
-    expect(find.text('Асабістая малітва не знойдзена'), findsOneWidget);
-    expect(find.byTooltip('Выдаліць малітву'), findsNothing);
+    expect(find.text('Уласная малітва не знойдзена'), findsOneWidget);
+    expect(find.byTooltip('Выдаліць уласную малітву'), findsNothing);
     expect(find.text('Захаваць змены'), findsNothing);
   });
 
@@ -740,14 +740,14 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('reader-chrome-overflow')));
     await tester.pumpAndSettle();
-    expect(find.text('Рэдагаваць'), findsOneWidget);
+    expect(find.text('Змяніць уласную малітву'), findsOneWidget);
 
     await tester.pumpWidget(
       _app(const PrayerFormScreen(prayerId: 'local_one')),
     );
     await tester.pump();
     expect(find.text('Мая малітва'), findsOneWidget);
-    expect(find.byTooltip('Выдаліць малітву'), findsOneWidget);
+    expect(find.byTooltip('Выдаліць уласную малітву'), findsOneWidget);
     expect(find.text('Захаваць змены'), findsOneWidget);
   });
 
