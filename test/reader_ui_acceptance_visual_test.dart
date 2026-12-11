@@ -190,16 +190,19 @@ void main() {
 
     tester.view.physicalSize = const Size(320, 800);
     await tester.pumpAndSettle();
-    await Scrollable.ensureVisible(
-      tester.element(psalmSelector),
-      alignment: 0.12,
-    );
+    await Scrollable.ensureVisible(tester.element(psalmTitle), alignment: 0.12);
     await tester.pumpAndSettle();
     expect(
-      (tester.getCenter(psalmTitle).dy - tester.getCenter(psalmSelector).dy)
-          .abs(),
-      lessThan(5),
+      tester.getBottomLeft(psalmTitle).dy,
+      lessThan(tester.getTopLeft(psalmSelector).dy),
     );
+    for (final mode in PsalmodyMode.values) {
+      final segment = find.byKey(ValueKey('psalmody-mode-${mode.name}'));
+      expect(segment.hitTestable(), findsOneWidget);
+      final size = tester.getSize(segment);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
     expect(tester.takeException(), isNull);
     await _capture(tester, '02b-psalmody-320');
     tester.view.physicalSize = const Size(390, 844);

@@ -271,7 +271,16 @@ void main() {
 
           expect(directViewInset, mode.systemInset);
           expect(bodyMedia.viewPadding.bottom, 0);
-          expect(bodyMedia.padding.bottom, 78 + mode.systemInset);
+          final dockHeight = tester
+              .getSize(find.byKey(const Key('app-dock-android')))
+              .height;
+          final systemStrip = tester
+              .getSize(
+                find.byKey(const Key('app-dock-system-navigation-strip')),
+              )
+              .height;
+          expect(systemStrip, mode.systemInset);
+          expect(bodyMedia.padding.bottom, dockHeight);
           // 24dp list breathing room plus the dock container's 6dp top inset.
           expect(gap, closeTo(30, 0.01));
           expect(_maxScrollExtent(tester), greaterThan(0));
@@ -637,13 +646,16 @@ void main() {
       final media = MediaQuery.of(
         tester.element(find.byKey(const Key('reader-last-item'))),
       );
-      final expectedPadding = switch (mode) {
-        ReaderChromeMode.full => 102.0,
-        ReaderChromeMode.compact => 96.0,
-        ReaderChromeMode.hidden => 0.0,
-      };
-      expect(media.padding.bottom, expectedPadding);
-      expect(marker.bottom, lessThanOrEqualTo(viewport.height));
+      final dock = find.byKey(
+        Key(
+          mode == ReaderChromeMode.hidden
+              ? 'app-dock-hidden'
+              : 'app-dock-android',
+        ),
+      );
+      final reserve = tester.getSize(dock).height;
+      expect(media.padding.bottom, reserve);
+      expect(marker.bottom, lessThanOrEqualTo(viewport.height - reserve));
       debugPrint(
         'LAYOUT_LAB reader ${mode.name}: contentPadding=${media.padding.bottom}, '
         'lastBottom=${marker.bottom}, scroll=${_maxScrollExtent(tester)} '
@@ -675,7 +687,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       final dock = find.byKey(const Key('app-dock-android'));
-      expect(tester.getSize(dock).height, 102);
+      final fullDock = find.byKey(const Key('app-dock-full'));
+      final systemStrip = find.byKey(
+        const Key('app-dock-system-navigation-strip'),
+      );
+      final systemInset = tester.getSize(systemStrip).height;
+      expect(systemInset, 24);
+      expect(
+        tester.getSize(dock).height,
+        closeTo(tester.getSize(fullDock).height + systemInset + 14, 0.01),
+      );
       final decoration =
           tester.widget<Container>(dock).decoration! as BoxDecoration;
       final gradient = decoration.gradient! as LinearGradient;
