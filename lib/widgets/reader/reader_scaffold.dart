@@ -9,6 +9,7 @@ import 'package:mybrev_flutter/analytics/local_analytics.dart'
 import 'package:mybrev_flutter/analytics/reader_hooks.dart';
 import 'package:mybrev_flutter/widgets/horizontal_swipe_navigation.dart';
 import 'package:mybrev_flutter/widgets/reader/hour_switcher_pill.dart';
+import 'package:mybrev_flutter/widgets/liturgical_date_navigation_row.dart';
 
 export 'package:mybrev_flutter/widgets/app_overflow_menu.dart'
     show ReaderSecondaryAction;
@@ -280,6 +281,7 @@ class ReaderScaffold extends StatelessWidget {
               controller: scrollController!,
               titleAnchor: hourTitleAnchor!,
               title: hourTitle!,
+              accentColor: seasonColor,
               onTap: onChangeHour!,
               // Wait until the book title has passed the status area, not merely
               // entered the floating controls' row.
@@ -740,6 +742,7 @@ class ReaderContextHeader extends StatelessWidget {
     this.subtitleStyle,
     this.actions = const [],
     this.titleAnchorKey,
+    this.showLiturgicalBookmark = false,
   });
 
   final String title;
@@ -754,6 +757,7 @@ class ReaderContextHeader extends StatelessWidget {
   final TextStyle? subtitleStyle;
   final List<Widget> actions;
   final GlobalKey? titleAnchorKey;
+  final bool showLiturgicalBookmark;
 
   @override
   Widget build(BuildContext context) {
@@ -764,6 +768,29 @@ class ReaderContextHeader extends StatelessWidget {
       style: ReaderTheme.of(context).documentTitle(),
     );
 
+    final contextLines = <Widget>[
+      if ((eyebrow ?? '').isNotEmpty)
+        Text(
+          eyebrow!,
+          style: eyebrowStyle ??
+              Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: accent,
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+      if ((subtitle ?? '').isNotEmpty) ...[
+        const SizedBox(height: 7),
+        Text(
+          subtitle!,
+          style: subtitleStyle ??
+              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: cs.onSurfaceVariant,
+                height: 1.45,
+              ),
+        ),
+      ],
+    ];
+
     return SizedBox(
       width: double.infinity,
       child: Padding(
@@ -772,28 +799,22 @@ class ReaderContextHeader extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if ((eyebrow ?? '').isNotEmpty)
-              Text(
-                eyebrow!,
-                style:
-                    eyebrowStyle ??
-                    Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: accent,
-                      fontWeight: FontWeight.w700,
+            if (showLiturgicalBookmark)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LiturgicalBookmark(color: accent, height: 52),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: contextLines,
                     ),
-              ),
-            if ((subtitle ?? '').isNotEmpty) ...[
-              const SizedBox(height: 7),
-              Text(
-                subtitle!,
-                style:
-                    subtitleStyle ??
-                    Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      height: 1.45,
-                    ),
-              ),
-            ],
+                  ),
+                ],
+              )
+            else
+              ...contextLines,
             const SizedBox(height: 9),
             if (onTitleTap == null)
               titleText
@@ -825,7 +846,12 @@ class ReaderContextHeader extends StatelessWidget {
                 metadata!,
                 style: Theme.of(
                   context,
-                ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ).textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  fontSize: showLiturgicalBookmark
+                      ? LiturgicalHeaderTypography.metadata
+                      : null,
+                ),
               ),
             ],
             if (details != null) ...[const SizedBox(height: 8), details!],

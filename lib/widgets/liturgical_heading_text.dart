@@ -9,12 +9,14 @@ class LiturgicalHeadingText extends StatelessWidget {
     required this.style,
     this.textAlign,
     this.maxWidth,
+    this.preserveSystemScale = false,
   });
 
   final String text;
   final TextStyle style;
   final TextAlign? textAlign;
   final double? maxWidth;
+  final bool preserveSystemScale;
 
   @override
   Widget build(BuildContext context) => maxWidth != null
@@ -45,7 +47,8 @@ class LiturgicalHeadingText extends StatelessWidget {
     }
 
     var fittedScaler = scaler;
-    if (availableWidth.isFinite &&
+    if (!preserveSystemScale &&
+        availableWidth.isFinite &&
         availableWidth > 1 &&
         measureWords(scaler) > availableWidth) {
       final fontSize = effectiveStyle.fontSize ?? 14;

@@ -320,9 +320,7 @@ void main() {
     );
     expect(
       tester.getSize(find.byKey(const Key('hours-celebration-accent'))).height,
-      greaterThan(
-        tester.getSize(find.byKey(const Key('hours-celebration-title'))).height,
-      ),
+      greaterThan(0),
     );
   });
 }

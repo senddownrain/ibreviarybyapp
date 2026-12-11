@@ -24,7 +24,12 @@
 | --- | --- | --- | --- |
 | `type.pageTitle` | Cormorant Garamond, 600–700 | 32–34 / 1.12 | Крупные титулы L1/L2, одинаковая роль во всех разделах |
 | `reader.docTitle` | Cormorant Garamond 700 | По роли page title | Титул документа в context header, если это содержательный page title |
-| `reader.docSubtitle` | Literata | 17 / 1.40 | Название празднования/подзаголовок документа |
+| `reader.docSubtitle` | Literata | 17 / 1.40 | Общий подзаголовок документа |
+| `reader.liturgicalCelebration` | Cormorant Garamond 700 | 24 / 1.18 | Название празднования только в шапках Hours, Readings и Ora; не второй page title |
+| `type.ui.liturgicalDate` | System 600 | 17 | Интерактивная дата на корнях Hours/Readings |
+| `type.ui.liturgicalRank` | System 600 | 17 | Выделенный ранг или день недели при отсутствии ранга |
+| `type.ui.liturgicalMetadata` | System 400 | 15 | День недели, период, цикл чтений, неделя Псалтыра и латинские подписи |
+| `type.ui.liturgicalLocality` | System 400 | 14 | Диоцезия |
 | `reader.body` | Literata 400 | B / 1.68 | Prayer, Scripture, Catechism, Mass, song text |
 | `reader.majorHeading` | Cormorant Garamond 700 | `blockHeading × 1.12` / 1.12, rubric | Крупные части внутри документа |
 | `reader.blockHeading` | Cormorant Garamond 700 | max(1.42B, 22) / 1.12, rubric | Смысловой заголовок раздела; `ReaderTheme.blockHeading` |
@@ -40,7 +45,14 @@
 
 `type.pageTitle` не входит в System UI-гарнитуру. Root-reader Чытанні может
 иметь Cormorant-титул страницы и Cormorant-заголовки разделов чтений внутри неё.
-Празднование — контекст книги, не второй большой display-title.
+Празднование — контекст книги, не второй большой display-title. Согласованная
+30.11.2026 роль Cormorant 24 применяется только к дневному литургическому контексту.
+B2: закладка у даты, кнопка «Сёння» рядом с днём недели только для другой даты,
+нейтральная группа prev/next, раскрытие даты и вариантов через chevron.
+В Ora дата и празднование статичны; закладка прокручивается вместе с ними.
+В компактном HourSwitcher цвет получает только chevron. Ordo сохраняет отдельный вход.
+Это прототип; точную геометрию, читаемость и совместимость со scroll chrome
+подтвердить матрицей и реальными скриншотами до принятия.
 
 Пользовательские Source Serif 4 / System остаются override reader-family
 длительного текста, не новой identity. Cormorant-заголовки разделов не
