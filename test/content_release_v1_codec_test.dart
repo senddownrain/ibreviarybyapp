@@ -31,9 +31,8 @@ double _fromBits(String hex) {
 
 Uint8List _file(String path) => File('$_a1/$path').readAsBytesSync();
 
-Matcher _rejects(String code) => throwsA(
-  isA<ReleaseV1Error>().having((error) => error.code, 'code', code),
-);
+Matcher _rejects(String code) =>
+    throwsA(isA<ReleaseV1Error>().having((error) => error.code, 'code', code));
 
 Future<VerifiedGeneration> _verifyA1(int seq) async {
   final pointer = readPointer(_file('pointers/$seq.json'));
@@ -132,10 +131,8 @@ void main() {
         (name, rows) => MapEntry(
           name as String,
           (rows as Map).map(
-            (id, row) => MapEntry(
-              id as String,
-              Map<String, dynamic>.from(row as Map),
-            ),
+            (id, row) =>
+                MapEntry(id as String, Map<String, dynamic>.from(row as Map)),
           ),
         ),
       );
@@ -154,8 +151,7 @@ void main() {
         expect(recordHash(value), digest['recordHashes'][key]);
       }
       expect(collectionDigest(rows), digest['collectionDigest']);
-      final collections = (digest['collections'] as Map)
-          .cast<String, String>();
+      final collections = (digest['collections'] as Map).cast<String, String>();
       expect(
         contentVersionOf(collections, 7),
         digest['contentVersionWithTags'],
@@ -197,8 +193,11 @@ void main() {
         '﻿{"a":1}',
         '{"a":"\\ud800"}',
       ]) {
-        expect(() => parseCanonical(bytes(text)), throwsA(isA<ReleaseV1Error>()),
-            reason: text);
+        expect(
+          () => parseCanonical(bytes(text)),
+          throwsA(isA<ReleaseV1Error>()),
+          reason: text,
+        );
       }
     });
 
@@ -236,8 +235,10 @@ void main() {
     });
 
     test('unknown codec, extra fields, bad references', () {
-      expect(() => decodeShard({...packet(), 'codecVersion': 2}),
-          _rejects('codec'));
+      expect(
+        () => decodeShard({...packet(), 'codecVersion': 2}),
+        _rejects('codec'),
+      );
       expect(() => decodeShard({...packet(), 'extra': 1}), _rejects('codec'));
       final bad = packet();
       (bad['docs'] as Map)['a']['x'] = '\u00019';
@@ -306,10 +307,7 @@ void main() {
       final two = await _verifyA1(2);
       final three = await _verifyA1(3);
       expect(one.manifest.parent, isNull);
-      expect(two.manifest.parent, {
-        'releaseSeq': 1,
-        'sha256': one.manifestSha,
-      });
+      expect(two.manifest.parent, {'releaseSeq': 1, 'sha256': one.manifestSha});
       expect(three.manifest.restoresReleaseSeq, 1);
       expect(three.manifest.contentVersion, one.manifest.contentVersion);
       expect(two.manifest.contentVersion, isNot(one.manifest.contentVersion));
@@ -347,11 +345,8 @@ void main() {
       final flipped = Uint8List.fromList(raw);
       flipped[10] ^= 1;
       expect(
-        () => readManifest(
-          flipped,
-          pointer,
-          expectedCollections: _a1Collections,
-        ),
+        () =>
+            readManifest(flipped, pointer, expectedCollections: _a1Collections),
         _rejects('sha'),
       );
       final manifest = readManifest(

@@ -337,7 +337,8 @@ class ContentStore {
     @visibleForTesting ContentCommitPhase? stopAfter,
   }) {
     final run = (_commitTail ?? Future<void>.value()).then(
-      (_) => _commit(ops, version, generation: generation, stopAfter: stopAfter),
+      (_) =>
+          _commit(ops, version, generation: generation, stopAfter: stopAfter),
     );
     _commitTail = run.catchError((Object _) {});
     return run;

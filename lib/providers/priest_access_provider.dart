@@ -14,6 +14,7 @@ import 'package:mybrev_flutter/services/priest_access_policy.dart';
 import 'package:mybrev_flutter/services/priest_access_storage.dart';
 import 'package:mybrev_flutter/services/priest_code.dart';
 import 'package:mybrev_flutter/services/protected_catalog_storage.dart';
+import 'package:mybrev_flutter/providers/content_updates_provider.dart';
 export 'package:mybrev_flutter/models/priest_access_content.dart';
 
 class PriestAccessState {
@@ -56,7 +57,8 @@ class PriestAccessState {
 }
 
 final priestAccessGatewayProvider = Provider<PriestAccessGateway>((ref) {
-  final gateway = FirebasePriestAccess();
+  final releaseV1 = ref.watch(contentReleaseV1UpdaterProvider);
+  final gateway = FirebasePriestAccess(publicCatalog: releaseV1?.prayerCatalog);
   ref.onDispose(() => unawaited(gateway.close()));
   return gateway;
 });

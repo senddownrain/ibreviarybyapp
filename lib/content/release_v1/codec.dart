@@ -33,16 +33,22 @@ Map<String, dynamic> encodeShard(
 ) {
   final ids = records.keys.toList()..sort();
   for (final id in ids) {
-    requireValid(isId(id) && records[id]!['id'] == id, 'schema',
-        'Invalid or duplicate shard record ID');
+    requireValid(
+      isId(id) && records[id]!['id'] == id,
+      'schema',
+      'Invalid or duplicate shard record ID',
+    );
   }
   final decoded = <String, dynamic>{for (final id in ids) id: records[id]};
   boundJson(decoded, ReleaseV1Limits.decoded);
   final strings = <String>[];
   final indices = <String, int>{};
   final docs = _mapValues(decoded, (value) {
-    requireValid(!value.startsWith(kStringRefPrefix), 'codec',
-        'Literal string-table prefix');
+    requireValid(
+      !value.startsWith(kStringRefPrefix),
+      'codec',
+      'Literal string-table prefix',
+    );
     if (value.length < kSharedStringMin) return value;
     final index = indices.putIfAbsent(value, () {
       strings.add(value);
@@ -98,28 +104,41 @@ Map<String, Map<String, dynamic>> decodeShard(Object? packet) {
     costs.add(jsonStringBytes(value));
   }
   var expansion = 0;
-  final rows = _mapValues(map['docs'], (value) {
-    if (!value.startsWith(kStringRefPrefix)) {
-      requireValid(value.length < kSharedStringMin, 'codec',
-          'Long literal in encoded shard');
-      return value;
-    }
-    final ref = value.substring(1);
-    requireValid(
-      _ref.hasMatch(ref) && ref.length <= 8 && int.parse(ref) < strings.length,
-      'codec',
-      'Invalid string-table reference',
-    );
-    final index = int.parse(ref);
-    expansion += costs[index];
-    requireValid(expansion <= ReleaseV1Limits.decoded, 'limit',
-        'Shard expansion budget exceeded');
-    return strings[index] as String;
-  })! as Map<String, dynamic>;
+  final rows =
+      _mapValues(map['docs'], (value) {
+            if (!value.startsWith(kStringRefPrefix)) {
+              requireValid(
+                value.length < kSharedStringMin,
+                'codec',
+                'Long literal in encoded shard',
+              );
+              return value;
+            }
+            final ref = value.substring(1);
+            requireValid(
+              _ref.hasMatch(ref) &&
+                  ref.length <= 8 &&
+                  int.parse(ref) < strings.length,
+              'codec',
+              'Invalid string-table reference',
+            );
+            final index = int.parse(ref);
+            expansion += costs[index];
+            requireValid(
+              expansion <= ReleaseV1Limits.decoded,
+              'limit',
+              'Shard expansion budget exceeded',
+            );
+            return strings[index] as String;
+          })!
+          as Map<String, dynamic>;
   final records = <String, Map<String, dynamic>>{};
   for (final MapEntry(:key, :value) in rows.entries) {
-    requireValid(value is Map<String, dynamic>, 'schema',
-        'Invalid or duplicate shard record ID');
+    requireValid(
+      value is Map<String, dynamic>,
+      'schema',
+      'Invalid or duplicate shard record ID',
+    );
     records[key] = value as Map<String, dynamic>;
   }
   // The round trip checks ID/key equality, first-use order, unused entries,

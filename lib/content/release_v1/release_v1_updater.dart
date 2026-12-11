@@ -220,10 +220,7 @@ class ContentReleaseV1Updater {
       if (planned.isNotEmpty) ops[name] = planned;
     }
     final previous = _store.activeGeneration;
-    final keep = <String>{
-      generation.manifestSha,
-      ...generation.objects.keys,
-    };
+    final keep = <String>{generation.manifestSha, ...generation.objects.keys};
     // The objects must be durable before the marker can name them.
     await _cache.putAll({
       generation.manifestSha: manifest.bytes,

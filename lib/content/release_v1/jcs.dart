@@ -175,7 +175,10 @@ String jsNumber(num value) {
     // An integral double (also every int on the Web) prints as an integer
     // in JavaScript; it must be a safe integer.
     if (value.abs() > kMaxSafeInteger) {
-      throw const ReleaseV1Error('number', 'Number is outside the JSON profile');
+      throw const ReleaseV1Error(
+        'number',
+        'Number is outside the JSON profile',
+      );
     }
     return value.toInt().toString();
   }

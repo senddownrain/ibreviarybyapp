@@ -19,7 +19,11 @@ class ArtifactRef {
   final String sha256;
   final int bytes;
 
-  static ArtifactRef parse(Object? value, int max, [List<String> extra = const []]) {
+  static ArtifactRef parse(
+    Object? value,
+    int max, [
+    List<String> extra = const [],
+  ]) {
     requireValid(
       hasKeys(value, ['sha256', 'bytes', ...extra]) &&
           isSha((value as Map)['sha256']) &&
@@ -29,10 +33,7 @@ class ArtifactRef {
       'Invalid artifact descriptor',
     );
     final map = value as Map;
-    return ArtifactRef(
-      map['sha256'] as String,
-      (map['bytes'] as num).toInt(),
-    );
+    return ArtifactRef(map['sha256'] as String, (map['bytes'] as num).toInt());
   }
 }
 
@@ -47,8 +48,11 @@ class ReleasePointer {
 }
 
 ReleasePointer readPointer(Uint8List bytes) {
-  requireValid(bytes.length <= ReleaseV1Limits.pointer, 'limit',
-      'Invalid pointer bytes');
+  requireValid(
+    bytes.length <= ReleaseV1Limits.pointer,
+    'limit',
+    'Invalid pointer bytes',
+  );
   final pointer = parseCanonical(bytes);
   requireValid(
     hasKeys(pointer, const ['schemaVersion', 'releaseSeq', 'manifest']),
@@ -74,8 +78,16 @@ ReleasePointer readPointer(Uint8List bytes) {
 
 /// Exact decompressed length, then SHA-256, then (by the caller) parsing.
 void verifyArtifact(Uint8List raw, ArtifactRef ref) {
-  requireValid(raw.length == ref.bytes, 'bytes', 'Artifact byte length mismatch');
-  requireValid(sha256Hex(raw) == ref.sha256, 'sha', 'Artifact SHA-256 mismatch');
+  requireValid(
+    raw.length == ref.bytes,
+    'bytes',
+    'Artifact byte length mismatch',
+  );
+  requireValid(
+    sha256Hex(raw) == ref.sha256,
+    'sha',
+    'Artifact SHA-256 mismatch',
+  );
 }
 
 class ObjectRef extends ArtifactRef {
@@ -103,10 +115,8 @@ class ReleaseManifest {
   int get releaseSeq => (value['releaseSeq'] as num).toInt();
   String get contentVersion => value['contentVersion'] as String;
   String get publishedAt => value['publishedAt'] as String;
-  int? get catalogTagRevision =>
-      (value['catalogTagRevision'] as num?)?.toInt();
-  int? get restoresReleaseSeq =>
-      (value['restoresReleaseSeq'] as num?)?.toInt();
+  int? get catalogTagRevision => (value['catalogTagRevision'] as num?)?.toInt();
+  int? get restoresReleaseSeq => (value['restoresReleaseSeq'] as num?)?.toInt();
   Map? get parent => value['parent'] as Map?;
 
   /// Every immutable object of this release (shards and the lookup).
@@ -140,8 +150,11 @@ ReleaseManifest readManifest(
 }) {
   verifyArtifact(raw, pointer.manifest);
   final value = parseCanonical(raw);
-  requireValid(value is Map && value.keys.every((key) => key is String),
-      'schema', 'Invalid manifest');
+  requireValid(
+    value is Map && value.keys.every((key) => key is String),
+    'schema',
+    'Invalid manifest',
+  );
   final manifest = Map<String, dynamic>.from(value as Map);
   final schema = manifest['schemaVersion'];
   if (isPositive(schema) && schema != kReleaseV1SchemaVersion) {
@@ -155,17 +168,23 @@ ReleaseManifest readManifest(
     'Invalid manifest schema or sequence',
   );
   _checkRequires(manifest['requires']);
-  requireValid(isSha(manifest['contentVersion']), 'schema',
-      'Invalid manifest content version');
+  requireValid(
+    isSha(manifest['contentVersion']),
+    'schema',
+    'Invalid manifest content version',
+  );
   _checkReleaseFields(manifest);
   final collections = manifest['collections'];
-  requireValid(hasKeys(collections, expectedCollections), 'schema',
-      'Invalid manifest collection inventory');
+  requireValid(
+    hasKeys(collections, expectedCollections),
+    'schema',
+    'Invalid manifest collection inventory',
+  );
   final specs = <String, CollectionSpec>{};
   var documents = 0;
   var total = raw.length;
-  for (final name in (collections as Map).keys.cast<String>().toList()
-    ..sort()) {
+  for (final name
+      in (collections as Map).keys.cast<String>().toList()..sort()) {
     final spec = collections[name];
     final maxShards = 1 << (bits[name] ?? -1).clamp(0, 8);
     requireValid(
@@ -200,20 +219,28 @@ ReleaseManifest readManifest(
       final objectCount = (item['count'] as num).toInt();
       documents += objectCount;
       total += ref.bytes;
-      requireValid(documents <= ReleaseV1Limits.documents, 'limit',
-          'Release document budget exceeded');
-      requireValid(total <= ReleaseV1Limits.total, 'limit',
-          'Release byte budget exceeded');
+      requireValid(
+        documents <= ReleaseV1Limits.documents,
+        'limit',
+        'Release document budget exceeded',
+      );
+      requireValid(
+        total <= ReleaseV1Limits.total,
+        'limit',
+        'Release byte budget exceeded',
+      );
       refs.add(ObjectRef(ref.sha256, ref.bytes, partition, objectCount));
     }
     specs[name] = CollectionSpec(count, spec['digest'] as String, refs);
   }
   final lookup = ArtifactRef.parse(manifest['lookup'], ReleaseV1Limits.object);
-  requireValid(total + lookup.bytes <= ReleaseV1Limits.total, 'limit',
-      'Release byte budget exceeded');
+  requireValid(
+    total + lookup.bytes <= ReleaseV1Limits.total,
+    'limit',
+    'Release byte budget exceeded',
+  );
   return ReleaseManifest._(manifest, raw, specs, lookup);
 }
-
 
 void _checkRequires(Object? requires) {
   requireValid(
@@ -332,8 +359,11 @@ Future<VerifiedGeneration> verifyGeneration(
   Future<Uint8List> fetch(ArtifactRef ref) async {
     final cached = objects[ref.sha256];
     if (cached != null) {
-      requireValid(cached.length == ref.bytes, 'bytes',
-          'Artifact byte length mismatch');
+      requireValid(
+        cached.length == ref.bytes,
+        'bytes',
+        'Artifact byte length mismatch',
+      );
       return cached;
     }
     final raw = await load(ref);
@@ -357,8 +387,11 @@ Future<VerifiedGeneration> verifyGeneration(
       );
       final decoded = decodeShard(packet);
       boundJson(decoded, ReleaseV1Limits.decoded);
-      requireValid(decoded.length == ref.count, 'schema',
-          'Shard record count mismatch');
+      requireValid(
+        decoded.length == ref.count,
+        'schema',
+        'Shard record count mismatch',
+      );
       for (final MapEntry(key: id, value: row) in decoded.entries) {
         requireValid(
           !rows.containsKey(id) &&
@@ -370,8 +403,11 @@ Future<VerifiedGeneration> verifyGeneration(
       }
     }
     final digest = collectionDigest(rows);
-    requireValid(rows.length == spec.count && digest == spec.digest, 'digest',
-        'Collection digest or count mismatch');
+    requireValid(
+      rows.length == spec.count && digest == spec.digest,
+      'digest',
+      'Collection digest or count mismatch',
+    );
     records[collection] = rows;
     digests[collection] = digest;
   }
@@ -424,11 +460,15 @@ Future<Map<String, Map<String, Map<String, dynamic>>>> verifyCollections(
         'Shard identity mismatch',
       );
       final decoded = decodeShard(packet);
-      requireValid(decoded.length == ref.count, 'schema',
-          'Shard record count mismatch');
+      requireValid(
+        decoded.length == ref.count,
+        'schema',
+        'Shard record count mismatch',
+      );
       for (final MapEntry(key: id, value: row) in decoded.entries) {
         requireValid(
-          !rows.containsKey(id) && partitionOf(id, bits[name]!) == ref.partition,
+          !rows.containsKey(id) &&
+              partitionOf(id, bits[name]!) == ref.partition,
           'partition',
           'Duplicate ID or incorrect record partition',
         );

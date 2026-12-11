@@ -111,15 +111,19 @@ bool hasKeys(
 ]) =>
     value is Map &&
     required.every(value.containsKey) &&
-    value.keys.every(
-      (key) => required.contains(key) || optional.contains(key),
-    );
+    value.keys.every((key) => required.contains(key) || optional.contains(key));
 
 /// Shard of [id]: the top [bits] of the first SHA-256 byte of its UTF-8.
 String partitionOf(String id, int bits) {
-  requireValid(isId(id) && bits >= 0 && bits <= 8, 'partition',
-      'Invalid partition input');
-  final first = int.parse(sha256Hex(utf8.encode(id)).substring(0, 2), radix: 16);
+  requireValid(
+    isId(id) && bits >= 0 && bits <= 8,
+    'partition',
+    'Invalid partition input',
+  );
+  final first = int.parse(
+    sha256Hex(utf8.encode(id)).substring(0, 2),
+    radix: 16,
+  );
   return (first >> (8 - bits)).toRadixString(16).padLeft(2, '0');
 }
 
@@ -138,14 +142,20 @@ int boundJson(Object? value, int limit, {int depth = 32}) {
   void visit(Object? item, int nesting) {
     requireValid(nesting <= depth, 'depth', 'JSON exceeds the nesting budget');
     if (item is String) {
-      requireValid(isWellFormed(item) && item.length <= left, 'limit',
-          'Invalid Unicode or JSON byte budget exceeded');
+      requireValid(
+        isWellFormed(item) && item.length <= left,
+        'limit',
+        'Invalid Unicode or JSON byte budget exceeded',
+      );
       left -= jsonStringBytes(item);
     } else if (item is num) {
       left -= jsNumber(item).length;
     } else if (item is List) {
-      requireValid(item.length <= left, 'limit',
-          'Invalid array or JSON byte budget exceeded');
+      requireValid(
+        item.length <= left,
+        'limit',
+        'Invalid array or JSON byte budget exceeded',
+      );
       left -= 2 + (item.isEmpty ? 0 : item.length - 1);
       for (final child in item) {
         visit(child, nesting + 1);
@@ -154,14 +164,20 @@ int boundJson(Object? value, int limit, {int depth = 32}) {
       final names = item.keys.toList();
       left -= 2 + names.length + (names.isEmpty ? 0 : names.length - 1);
       for (final key in names) {
-        requireValid(key is String && isWellFormed(key) && key.length <= left,
-            'limit', 'Invalid JSON key or byte budget exceeded');
+        requireValid(
+          key is String && isWellFormed(key) && key.length <= left,
+          'limit',
+          'Invalid JSON key or byte budget exceeded',
+        );
         left -= jsonStringBytes(key as String);
         visit(item[key], nesting + 1);
       }
     } else {
-      requireValid(item == null || item is bool, 'type',
-          'Unsupported JSON value');
+      requireValid(
+        item == null || item is bool,
+        'type',
+        'Unsupported JSON value',
+      );
       left -= item == false ? 5 : 4;
     }
     requireValid(left >= 0, 'limit', 'JSON byte budget exceeded');

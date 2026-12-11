@@ -1,4 +1,3 @@
-
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 
@@ -39,8 +38,7 @@ class HiveReleaseV1ObjectCache implements ReleaseV1ObjectCache {
   final String boxName;
   LazyBox? _box;
 
-  Future<LazyBox> _open() async =>
-      _box ??= Hive.isBoxOpen(boxName)
+  Future<LazyBox> _open() async => _box ??= Hive.isBoxOpen(boxName)
       ? Hive.lazyBox(boxName)
       : await Hive.openLazyBox(boxName);
 

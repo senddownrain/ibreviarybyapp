@@ -84,8 +84,7 @@ Release build(
     final rows = records[name] ?? const {};
     final groups = <String, Map<String, Map<String, dynamic>>>{};
     for (final MapEntry(:key, :value) in rows.entries) {
-      (groups[partitionOf(key, kReleaseV1ProfileA[name]!)] ??= {})[key] =
-          value;
+      (groups[partitionOf(key, kReleaseV1ProfileA[name]!)] ??= {})[key] = value;
     }
     final partitions = groups.keys.toList()..sort();
     digests[name] = collectionDigest(rows);
@@ -219,52 +218,54 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  test('N → N+1 → N+2: one shard downloaded, compensation reuses all',
-      () async {
-    final one = build(corpus(), seq: 1)..publish(transport);
-    final first = await updater().update();
-    expect(first.status, ReleaseV1Status.installed);
-    expect(first.downloaded, transport.objectRequests);
-    expect(effective('days', 'day-3')!['laudesAnt1'], 'Ant. 1');
-    expect(store.collection('prayers').keys, unorderedEquals(['pr-1', 'pr-2']));
-    expect(store.activeGeneration!['releaseSeq'], 1);
-    expect(store.activeGeneration!['manifestSha'], one.manifestSha);
+  test(
+    'N → N+1 → N+2: one shard downloaded, compensation reuses all',
+    () async {
+      final one = build(corpus(), seq: 1)..publish(transport);
+      final first = await updater().update();
+      expect(first.status, ReleaseV1Status.installed);
+      expect(first.downloaded, transport.objectRequests);
+      expect(effective('days', 'day-3')!['laudesAnt1'], 'Ant. 1');
+      expect(
+        store.collection('prayers').keys,
+        unorderedEquals(['pr-1', 'pr-2']),
+      );
+      expect(store.activeGeneration!['releaseSeq'], 1);
+      expect(store.activeGeneration!['manifestSha'], one.manifestSha);
 
-    // Same pointer again: one revalidated pointer request, nothing else.
-    transport.requests.clear();
-    expect((await updater().update()).status, ReleaseV1Status.current);
-    expect(transport.requests, ['current.json']);
+      // Same pointer again: one revalidated pointer request, nothing else.
+      transport.requests.clear();
+      expect((await updater().update()).status, ReleaseV1Status.current);
+      expect(transport.requests, ['current.json']);
 
-    final two = build(
-      corpus(antiphon: 'Ant. 1 (выпраўлена)'),
-      seq: 2,
-      parent: one,
-      publishedAt: '2026-12-11T11:00:00.000Z',
-    )..publish(transport);
-    transport.requests.clear();
-    final second = await updater().update();
-    expect(second.status, ReleaseV1Status.installed);
-    expect(second.downloaded, 1, reason: 'only the changed days shard');
-    expect(effective('days', 'day-3')!['laudesAnt1'], 'Ant. 1 (выпраўлена)');
+      final two = build(
+        corpus(antiphon: 'Ant. 1 (выпраўлена)'),
+        seq: 2,
+        parent: one,
+        publishedAt: '2026-12-11T11:00:00.000Z',
+      )..publish(transport);
+      transport.requests.clear();
+      final second = await updater().update();
+      expect(second.status, ReleaseV1Status.installed);
+      expect(second.downloaded, 1, reason: 'only the changed days shard');
+      expect(effective('days', 'day-3')!['laudesAnt1'], 'Ant. 1 (выпраўлена)');
 
-    build(
-      corpus(),
-      seq: 3,
-      parent: two,
-      restores: 1,
-      publishedAt: '2026-12-11T12:00:00.000Z',
-    ).publish(transport);
-    transport.requests.clear();
-    final third = await updater().update();
-    expect(third.status, ReleaseV1Status.installed);
-    expect(third.downloaded, 0, reason: 'all SHAs of release 1 are cached');
-    expect(effective('days', 'day-3')!['laudesAnt1'], 'Ant. 1');
-    expect(store.activeGeneration!['releaseSeq'], 3);
-    expect(
-      store.activeGeneration!['contentVersion'],
-      isNot(isNull),
-    );
-  });
+      build(
+        corpus(),
+        seq: 3,
+        parent: two,
+        restores: 1,
+        publishedAt: '2026-12-11T12:00:00.000Z',
+      ).publish(transport);
+      transport.requests.clear();
+      final third = await updater().update();
+      expect(third.status, ReleaseV1Status.installed);
+      expect(third.downloaded, 0, reason: 'all SHAs of release 1 are cached');
+      expect(effective('days', 'day-3')!['laudesAnt1'], 'Ant. 1');
+      expect(store.activeGeneration!['releaseSeq'], 3);
+      expect(store.activeGeneration!['contentVersion'], isNot(isNull));
+    },
+  );
 
   test('a skipped intermediate release is not required', () async {
     final one = build(corpus(), seq: 1);
@@ -274,47 +275,56 @@ void main() {
     expect(effective('days', 'day-3')!['laudesAnt1'], 'five');
   });
 
-  test('older seq is ignored, same seq with other bytes is a conflict',
-      () async {
-    final one = build(corpus(), seq: 1);
-    final two = build(corpus(antiphon: 'two'), seq: 2, parent: one)
-      ..publish(transport);
-    await updater().update();
-    one.publish(transport);
-    expect((await updater().update()).status, ReleaseV1Status.stale);
-    expect(effective('days', 'day-3')!['laudesAnt1'], 'two');
-    build(corpus(antiphon: 'other'), seq: 2, parent: one).publish(transport);
-    await expectLater(
-      updater().update(),
-      throwsA(isA<ReleaseV1Error>().having((e) => e.code, 'code', 'conflict')),
-    );
-    expect(effective('days', 'day-3')!['laudesAnt1'], 'two');
-    expect(store.activeGeneration!['manifestSha'], two.manifestSha);
-  });
+  test(
+    'older seq is ignored, same seq with other bytes is a conflict',
+    () async {
+      final one = build(corpus(), seq: 1);
+      final two = build(corpus(antiphon: 'two'), seq: 2, parent: one)
+        ..publish(transport);
+      await updater().update();
+      one.publish(transport);
+      expect((await updater().update()).status, ReleaseV1Status.stale);
+      expect(effective('days', 'day-3')!['laudesAnt1'], 'two');
+      build(corpus(antiphon: 'other'), seq: 2, parent: one).publish(transport);
+      await expectLater(
+        updater().update(),
+        throwsA(
+          isA<ReleaseV1Error>().having((e) => e.code, 'code', 'conflict'),
+        ),
+      );
+      expect(effective('days', 'day-3')!['laudesAnt1'], 'two');
+      expect(store.activeGeneration!['manifestSha'], two.manifestSha);
+    },
+  );
 
-  test('corrupt, missing or oversized objects keep the previous generation',
-      () async {
-    final one = build(corpus(), seq: 1)..publish(transport);
-    await updater().update();
-    final two = build(corpus(antiphon: 'two'), seq: 2, parent: one)
-      ..publish(transport);
-    final changed = two.files.keys
-        .where((path) => path.startsWith('objects/') && !one.files.containsKey(path))
-        .toList();
-    expect(changed, hasLength(1));
-    final path = changed.single;
-    final bad = Uint8List.fromList(two.files[path]!);
-    bad[bad.length ~/ 2] ^= 1;
-    transport.corrupt[path] = bad;
-    await expectLater(updater().update(), throwsA(isA<ReleaseV1Error>()));
-    transport.corrupt[path] = Uint8List(ReleaseV1Limits.object + 1);
-    await expectLater(updater().update(), throwsA(isA<ReleaseV1Error>()));
-    transport.corrupt.remove(path);
-    transport.files.remove(path);
-    await expectLater(updater().update(), throwsA(isA<ReleaseV1Error>()));
-    expect(effective('days', 'day-3')!['laudesAnt1'], 'Ant. 1');
-    expect(store.activeGeneration!['releaseSeq'], 1);
-  });
+  test(
+    'corrupt, missing or oversized objects keep the previous generation',
+    () async {
+      final one = build(corpus(), seq: 1)..publish(transport);
+      await updater().update();
+      final two = build(corpus(antiphon: 'two'), seq: 2, parent: one)
+        ..publish(transport);
+      final changed = two.files.keys
+          .where(
+            (path) =>
+                path.startsWith('objects/') && !one.files.containsKey(path),
+          )
+          .toList();
+      expect(changed, hasLength(1));
+      final path = changed.single;
+      final bad = Uint8List.fromList(two.files[path]!);
+      bad[bad.length ~/ 2] ^= 1;
+      transport.corrupt[path] = bad;
+      await expectLater(updater().update(), throwsA(isA<ReleaseV1Error>()));
+      transport.corrupt[path] = Uint8List(ReleaseV1Limits.object + 1);
+      await expectLater(updater().update(), throwsA(isA<ReleaseV1Error>()));
+      transport.corrupt.remove(path);
+      transport.files.remove(path);
+      await expectLater(updater().update(), throwsA(isA<ReleaseV1Error>()));
+      expect(effective('days', 'day-3')!['laudesAnt1'], 'Ant. 1');
+      expect(store.activeGeneration!['releaseSeq'], 1);
+    },
+  );
 
   test('an incompatible release downloads no objects', () async {
     build(
@@ -357,18 +367,23 @@ void main() {
     expect(store.activeGeneration, isNull);
   });
 
-  test('a deletion removes the record; other collections and user data stay',
-      () async {
-    await store.collection('songs').put('s-1', {'id': 's-1', 'title': 'Song'});
-    await HiveService.settingsBox.put('fontScale', 1.3);
-    final one = build(corpus(), seq: 1)..publish(transport);
-    await updater().update();
-    build(corpus(withPrayer: false), seq: 2, parent: one).publish(transport);
-    await updater().update();
-    expect(store.collection('prayers').keys, ['pr-1']);
-    expect(effective('songs', 's-1'), {'id': 's-1', 'title': 'Song'});
-    expect(HiveService.settingsBox.get('fontScale'), 1.3);
-  });
+  test(
+    'a deletion removes the record; other collections and user data stay',
+    () async {
+      await store.collection('songs').put('s-1', {
+        'id': 's-1',
+        'title': 'Song',
+      });
+      await HiveService.settingsBox.put('fontScale', 1.3);
+      final one = build(corpus(), seq: 1)..publish(transport);
+      await updater().update();
+      build(corpus(withPrayer: false), seq: 2, parent: one).publish(transport);
+      await updater().update();
+      expect(store.collection('prayers').keys, ['pr-1']);
+      expect(effective('songs', 's-1'), {'id': 's-1', 'title': 'Song'});
+      expect(HiveService.settingsBox.get('fontScale'), 1.3);
+    },
+  );
 
   test('prayer catalogue and tag revision come from one generation', () async {
     final one = build(corpus(), seq: 1, tagRevision: 4)..publish(transport);
@@ -380,33 +395,38 @@ void main() {
     expect(catalog.categories['cat-1']!['comment'], 'Каментар');
     // Offline: the pointer cannot be confirmed, no silent fallback.
     transport.files.remove('current.json');
-    await expectLater(updater().prayerCatalog(), throwsA(isA<ReleaseV1Error>()));
+    await expectLater(
+      updater().prayerCatalog(),
+      throwsA(isA<ReleaseV1Error>()),
+    );
   });
 
-  test('READY generation interrupted before the overlays finishes at restart',
-      () async {
-    await store.commit(
-      {
-        'days': {
-          'day-x': {
-            'd': {'id': 'day-x', '_date': '01.01'},
-            'h': 'h',
-            'v': 1,
+  test(
+    'READY generation interrupted before the overlays finishes at restart',
+    () async {
+      await store.commit(
+        {
+          'days': {
+            'day-x': {
+              'd': {'id': 'day-x', '_date': '01.01'},
+              'h': 'h',
+              'v': 1,
+            },
           },
         },
-      },
-      1,
-      generation: {'schema': 1, 'releaseSeq': 7, 'manifestSha': 'a' * 64},
-      stopAfter: ContentCommitPhase.ready,
-    );
-    expect(store.activeGeneration, isNull);
-    expect(store.collection('days').get('day-x'), isNull);
-    await store.idle();
-    await Hive.close();
-    await HiveService.init(path: directory.path);
-    expect(store.activeGeneration!['releaseSeq'], 7);
-    expect(store.collection('days').get('day-x'), isNotNull);
-  });
+        1,
+        generation: {'schema': 1, 'releaseSeq': 7, 'manifestSha': 'a' * 64},
+        stopAfter: ContentCommitPhase.ready,
+      );
+      expect(store.activeGeneration, isNull);
+      expect(store.collection('days').get('day-x'), isNull);
+      await store.idle();
+      await Hive.close();
+      await HiveService.init(path: directory.path);
+      expect(store.activeGeneration!['releaseSeq'], 7);
+      expect(store.collection('days').get('day-x'), isNotNull);
+    },
+  );
 
   test('staged without READY is dropped at restart', () async {
     await store.commit(
