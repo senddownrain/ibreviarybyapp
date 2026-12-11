@@ -50,6 +50,7 @@ class ContentStore {
   /// Staged generation: every overlay write of one update, then [_readyKey].
   static const stagingBoxName = 'content_staging';
   static const _readyKey = '__ready__';
+  static const _publicPrayerCollections = ['prayers', 'prayerCategories'];
 
   ContentCollection collection(String name) =>
       _collections[name] ?? (throw ArgumentError('Unknown collection $name'));
@@ -76,10 +77,12 @@ class ContentStore {
     _guards.clear();
     _volatileBoxes.clear();
     _deferred = false;
+    final staging = await _stagingBox();
+    final journalAvailable = !_volatileBoxes.contains(stagingBoxName);
     for (final item in _collections.values) {
-      await item._open(_openBox);
+      await item._open(_openBox, useOverlay: journalAvailable);
     }
-    await _recover();
+    if (journalAvailable) await _recover(staging);
     if (!loadBundle) {
       for (final item in _collections.values) {
         item._setBaseline(const {}, const {}, 0);
@@ -90,6 +93,16 @@ class ContentStore {
   bool isLoaded(String name) => collection(name).isLoaded;
 
   bool areLoaded(Iterable<String> names) => names.every(isLoaded);
+
+  /// Both overlays and the journal are needed to rule out an unseen removal
+  /// or access change. A deferred prayer update also leaves that uncertain.
+  bool get publicPrayerCacheAvailable =>
+      !_volatileBoxes.contains(stagingBoxName) &&
+      _publicPrayerCollections.every((name) {
+        final item = collection(name);
+        return !_volatileBoxes.contains(item.overlayBoxName) &&
+            item._pending.isEmpty;
+      });
 
   Future<Box> _openBox(String name) => openBoxOrVolatile(
     name,
@@ -102,10 +115,18 @@ class ContentStore {
   /// Loads the bundled baseline of [names] (each once; decoding runs in an
   /// isolate). Completes immediately for loaded collections. A guarded
   /// collection (see [guardCollections]) completes only after its guard.
-  Future<void> ensureLoaded(Iterable<String> names) => Future.wait([
-    for (final name in names)
-      if (_guards[name] case final guard?) guard.run(this) else _ensure(name),
-  ]);
+  Future<void> ensureLoaded(Iterable<String> names) {
+    final prayerCacheAvailable = publicPrayerCacheAvailable;
+    return Future.wait([
+      for (final name in names)
+        if (!prayerCacheAvailable && _publicPrayerCollections.contains(name))
+          Future<void>.error(StateError('Public prayer cache is unavailable'))
+        else if (_guards[name] case final guard?)
+          guard.run(this)
+        else
+          _ensure(name),
+    ]);
+  }
 
   /// Reads the bundle manifest alone (a few KB), without any collection.
   Future<void> ensureManifest() async {
@@ -291,14 +312,16 @@ class ContentStore {
     int version, {
     ContentCommitPhase? stopAfter,
   }) async {
-    await _recover();
+    final staging = await _stagingBox();
+    _requireWritable(staging, const []);
+    await _recover(staging);
     // Staging still holds an unfinished update: it is never overwritten.
     if (_deferred) throw StateError('An earlier content update is pending');
+    _requireWritable(staging, ops.keys);
     if (_bundleEnabled && ops.keys.any(kOrdoCalendarCollections.contains)) {
       await ensureLoaded(kOrdoCalendarCollections);
       _validateCalendarGeneration(ops);
     }
-    final staging = await _stagingBox();
     await staging.clear();
     await staging.putAll({
       for (final MapEntry(key: name, value: entries) in ops.entries)
@@ -308,37 +331,36 @@ class ContentStore {
     await staging.flush();
     if (stopAfter == ContentCommitPhase.staged) return;
     await staging.put(_readyKey, {'v': version, 'n': staging.length});
-    await staging.flush();
-    if (stopAfter == ContentCommitPhase.ready) return;
-    await _replay(
-      staging,
-      crashBeforeSwitch: stopAfter == ContentCommitPhase.written,
-    );
+    await _replay(staging, _stagedEntries(staging), stopAfter: stopAfter);
   }
 
   Future<Box> _stagingBox() => _openBox(stagingBoxName);
 
+  void _requireWritable(Box staging, Iterable<String> names) {
+    if (!staging.isOpen || _volatileBoxes.contains(stagingBoxName)) {
+      throw StateError('Persistent content staging is unavailable');
+    }
+    for (final name in names) {
+      final item = collection(name);
+      if (item._overlay?.isOpen != true ||
+          _volatileBoxes.contains(item.overlayBoxName)) {
+        throw StateError('Persistent overlay is unavailable for $name');
+      }
+    }
+  }
+
   /// At start and before every commit: a READY generation is finished
   /// (replaying is idempotent), an unfinished preparation is dropped.
-  Future<void> _recover() async {
-    final staging = await _stagingBox();
+  Future<void> _recover(Box staging) async {
     if (staging.isEmpty) return;
     if (staging.containsKey(_readyKey)) {
       final pending = _stagedEntries(staging);
-      final writable = !pending.keys.any(
-        (name) => _volatileBoxes.contains(collection(name).overlayBoxName),
-      );
-      if (writable) {
-        debugPrint('[ContentStore] finishing an interrupted update');
-        try {
-          await _replay(staging);
-          return;
-        } catch (error) {
-          debugPrint('[ContentStore] update deferred: ${error.runtimeType}');
-          _onVolatile?.call(error);
-        }
+      debugPrint('[ContentStore] finishing an interrupted update');
+      try {
+        await _replay(staging, pending);
+      } catch (error) {
+        debugPrint('[ContentStore] update deferred: ${error.runtimeType}');
       }
-      _defer(pending);
     } else {
       debugPrint('[ContentStore] dropping an unfinished update');
       await staging.clear();
@@ -370,14 +392,30 @@ class ContentStore {
         .._pending = entries
         .._reloadView();
     }
+    revision.value++;
   }
 
-  Future<void> _replay(Box staging, {bool crashBeforeSwitch = false}) async {
-    final byCollection = _stagedEntries(staging);
-    for (final MapEntry(key: name, value: entries) in byCollection.entries) {
-      await collection(name)._writeOverlay(entries);
+  Future<void> _replay(
+    Box staging,
+    Map<String, Map<String, Map<String, dynamic>?>> byCollection, {
+    ContentCommitPhase? stopAfter,
+  }) async {
+    try {
+      _requireWritable(staging, byCollection.keys);
+      await staging.flush();
+      if (stopAfter == ContentCommitPhase.ready) return;
+      for (final MapEntry(key: name, value: entries) in byCollection.entries) {
+        final item = collection(name);
+        await item._writeOverlay(entries);
+        await item._overlay!.flush();
+      }
+      if (stopAfter == ContentCommitPhase.written) return;
+      await staging.clear();
+    } catch (error) {
+      _defer(byCollection);
+      _onVolatile?.call(error);
+      rethrow;
     }
-    if (crashBeforeSwitch) return;
     // One synchronous step: no reader can see some collections new and
     // others old.
     for (final name in byCollection.keys) {
@@ -387,7 +425,6 @@ class ContentStore {
     }
     _deferred = false;
     revision.value++;
-    await staging.clear();
   }
 
   /// Bytes kept by the update overlay (documents newer than the bundle).
@@ -407,6 +444,7 @@ class ContentCollection {
   int _baselineVersion = 0;
   bool _loaded = false;
   Box? _overlay;
+  bool _useOverlay = true;
 
   /// What readers see of the overlay. Replaced as a whole when an update is
   /// switched on, so a read never meets half of an update.
@@ -421,8 +459,13 @@ class ContentCollection {
   bool get isLoaded => _loaded;
   int get baselineVersion => _baselineVersion;
 
-  Future<void> _open(Future<Box> Function(String name) openBox) async {
+  Future<void> _open(
+    Future<Box> Function(String name) openBox, {
+    required bool useOverlay,
+  }) async {
     _overlay = await openBox(overlayBoxName);
+    // Without the journal even readable overlays may contain half an update.
+    _useOverlay = useOverlay;
     _pending = const {};
     _reloadView(notify: false);
     _loaded = false;
@@ -447,7 +490,9 @@ class ContentCollection {
   /// (same hash, or a bundle at least as new) is dropped — the bundle wins.
   Future<void> _reconcileWithBaseline() async {
     final overlay = _overlay;
-    if (overlay == null || !overlay.isOpen || overlay.isEmpty) return;
+    if (!_useOverlay || overlay == null || !overlay.isOpen || overlay.isEmpty) {
+      return;
+    }
     final stale = <dynamic>[];
     for (final key in overlay.keys) {
       final entry = overlay.get(key);
@@ -475,7 +520,7 @@ class ContentCollection {
 
   void _reloadView({bool notify = true}) {
     final overlay = _overlay;
-    _view = overlay == null
+    _view = !_useOverlay || overlay == null || !overlay.isOpen
         ? {}
         : {
             for (final key in overlay.keys)
@@ -642,7 +687,11 @@ class ContentCollection {
 
   /// Hive is append-only: removing a formerly protected document must also
   /// discard the old serialized frames from the live overlay file.
-  Future<void> compactOverlay() async => _overlay!.compact();
+  Future<void> compactOverlay() async {
+    final overlay = _overlay!;
+    await overlay.compact();
+    await overlay.flush();
+  }
 
   /// An app release with another bundle, without rebuilding the app (tests):
   /// the new baseline, then the same reconciliation as at a real start.

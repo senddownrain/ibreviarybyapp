@@ -1,4 +1,5 @@
 import 'package:mybrev_flutter/models/prayer.dart';
+import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/models/prayer_menu_category.dart';
 import 'package:mybrev_flutter/providers/prayers_provider.dart';
 import 'package:mybrev_flutter/services/prayer_category_tree.dart';
@@ -20,6 +21,10 @@ final globalPrayerCategoriesProvider = StreamProvider<List<PrayerMenuCategory>>(
     final access = ref.watch(priestAccessProvider);
     // One load for texts and categories: retrying it retries both.
     await ref.watch(prayersContentProvider.future);
+    if (!ContentStore.instance.publicPrayerCacheAvailable) {
+      yield const [];
+      return;
+    }
     final box = HiveService.prayerCategoriesBox;
     final source =
         access.content?.categories ??
@@ -82,6 +87,12 @@ final prayerMenuCategoriesProvider = Provider<List<PrayerMenuCategory>>((ref) {
 // Gate that value against today's access before any screen can render it.
 final visibleGlobalPrayerCategoriesProvider =
     Provider<AsyncValue<List<PrayerMenuCategory>>>((ref) {
+      final available = ref.watch(
+        cacheEpochProvider.select(
+          (_) => ContentStore.instance.publicPrayerCacheAvailable,
+        ),
+      );
+      if (!available) return const AsyncData([]);
       final access = ref.watch(priestAccessProvider);
       final categories = ref.watch(globalPrayerCategoriesProvider);
       final source = (access.content ?? access.publicContent)?.categories;

@@ -27,7 +27,7 @@ enum StorageIssue {
   /// `localPrayers` could not be opened: the same, for the own prayers only.
   localPrayersVolatile,
 
-  /// An update overlay could not be opened: the bundled texts are shown.
+  /// An update overlay or the content journal could not be used.
   contentVolatile,
 }
 
@@ -81,8 +81,9 @@ class HiveService {
       else if (storageIssues.contains(StorageIssue.metaRecreated))
         'Службовыя даныя праграмы былі пашкоджаныя і створаныя нанова. '
             'Налады і ўласныя малітвы не закранутыя.',
-      if (storageLimited)
-        'Абнаўленні тэкстаў часова недаступныя: паказваюцца ўбудаваныя тэксты.',
+      if (storageIssues.contains(StorageIssue.metaVolatile))
+        'Не ўдалося адкрыць службовыя даныя праграмы.',
+      if (storageLimited) 'Абнаўленні тэкстаў часова недаступныя.',
     ];
     return parts.isEmpty ? null : parts.join(' ');
   }
@@ -240,8 +241,12 @@ class HiveService {
   /// per launch, after the prayer baselines are decoded and before anyone
   /// reads them.
   static Future<void> _sanitizePublicPrayerCache() async {
+    if (!content.publicPrayerCacheAvailable) {
+      throw StateError('Public prayer cache is unavailable');
+    }
     final cleanup = PriestCacheCleanup.fromManifest(content.bundleManifest);
-    final sanitizedKey = 'priestPublicCacheSanitized${cleanup.digest}';
+    // Older builds could mark an in-memory cleanup as complete.
+    final sanitizedKey = 'priestPublicCacheSanitizedDurable${cleanup.digest}';
     final migrationNeeded = _meta.get(sanitizedKey) != true;
     final policy = PriestAccessPolicy({
       for (final id in prayerCategoriesBox.keys)
@@ -282,10 +287,14 @@ class HiveService {
         migrationNeeded) {
       await prayersBox.compactOverlay();
       await prayerCategoriesBox.compactOverlay();
-      if (Hive.isBoxOpen(ContentStore.stagingBoxName)) {
-        await Hive.box(ContentStore.stagingBoxName).compact();
+      final staging = Hive.box(ContentStore.stagingBoxName);
+      await staging.compact();
+      await staging.flush();
+      if (content.publicPrayerCacheAvailable &&
+          !storageIssues.contains(StorageIssue.metaVolatile)) {
+        await _meta.put(sanitizedKey, true);
+        await _meta.flush();
       }
-      await _meta.put(sanitizedKey, true);
     }
   }
 

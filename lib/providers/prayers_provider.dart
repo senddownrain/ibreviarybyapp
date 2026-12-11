@@ -91,17 +91,21 @@ class PrayersFilterNotifier extends Notifier<PrayersFilter> {
 /// The app's prayer texts are loaded (bundled; decoded on first use, not
 /// at launch). Concurrent readers share one decode; after an error,
 /// invalidating this provider tries again.
-final prayersContentProvider = FutureProvider<void>(
-  (ref) =>
-      ContentStore.instance.ensureLoaded(const ['prayers', 'prayerCategories']),
-);
+final prayersContentProvider = FutureProvider<void>((ref) {
+  final store = ContentStore.instance;
+  ref.watch(cacheEpochProvider.select((_) => store.publicPrayerCacheAvailable));
+  return store.ensureLoaded(const ['prayers', 'prayerCategories']);
+});
 
 final allPrayersProvider = Provider<List<Prayer>>((ref) {
   ref.watch(cacheEpochProvider);
   // Until the texts are decoded (and prepared) there is no catalog yet:
   // screens show the loading state of [prayersContentProvider], never an
   // empty list as the result.
-  if (!ref.watch(prayersContentProvider).hasValue) return const [];
+  if (!ref.watch(prayersContentProvider).hasValue ||
+      !ContentStore.instance.publicPrayerCacheAvailable) {
+    return const [];
+  }
   final box = HiveService.prayersBox;
   final access = ref.watch(priestAccessProvider);
   final categories = HiveService.prayerCategoriesBox;

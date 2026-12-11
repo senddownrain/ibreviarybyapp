@@ -238,6 +238,11 @@ void main() {
       'text': 'PRIVATE-SENTINEL',
       'priestOnly': false,
     }, version: DateTime.now().millisecondsSinceEpoch + 86400000);
+    await HiveService.prayersBox.put(
+      'b9-public-overlay',
+      {'text': 'PUBLIC-SENTINEL'},
+      version: DateTime.now().millisecondsSinceEpoch + 86400000,
+    );
     await HiveService.content.idle();
     await Hive.close();
     final meta = File('${temp.path}/meta.hive');
@@ -247,7 +252,9 @@ void main() {
     await launch();
     expect(HiveService.storageIssues, {StorageIssue.metaVolatile});
     expect(HiveService.storageLimited, isTrue);
+    expect(HiveService.storageNotice, contains('службовыя даныя'));
     expect(HiveService.storageNotice, contains('Абнаўленні тэкстаў'));
+    expect(HiveService.storageNotice, isNot(contains('ўбудаваныя тэксты')));
     expect(HiveService.storageNotice, isNot(contains('не закранутыя')));
     expectUserData();
     var clears = 0;
@@ -256,6 +263,9 @@ void main() {
     // Not sanitized according to the (unreadable) marker: cleaned again.
     await HiveService.content.ensureLoaded(['prayers', 'prayerCategories']);
     expect(HiveService.prayersBox.get(protectedId), isNull);
+    expect(HiveService.prayersBox.get('b9-public-overlay'), {
+      'text': 'PUBLIC-SENTINEL',
+    });
     await HiveService.content.idle();
     await Hive.close();
     expect(Directory(meta.path).existsSync(), isTrue);
