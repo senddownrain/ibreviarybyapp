@@ -1,12 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mybrev_flutter/widgets/liturgical_date_navigation_row.dart';
 import 'package:mybrev_flutter/widgets/liturgical_heading_text.dart';
 
 void main() {
-  setUpAll(() => initializeDateFormatting('be'));
+  setUpAll(() async {
+    await initializeDateFormatting('be');
+    // Ahem assigns the same square width to every letter. Use bundled
+    // Belarusian glyph metrics for the date's word-boundary assertion.
+    await (FontLoader(
+          'DateTest',
+        )..addFont(rootBundle.load('assets/google_fonts/Literata-Regular.ttf')))
+        .load();
+  });
 
   testWidgets(
     'celebration heading keeps words intact inside an intrinsic band row',
@@ -65,6 +74,7 @@ void main() {
     var opens = 0;
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(fontFamily: 'DateTest'),
         home: MediaQuery(
           data: const MediaQueryData(
             size: Size(320, 844),
@@ -110,6 +120,7 @@ void main() {
     final text = tester.widget<Text>(dateText).data!;
     final start = text.indexOf('кастрычніка');
     final dateParagraph = tester.renderObject<RenderParagraph>(dateText);
+    expect(dateParagraph.textScaler.scale(17), 34);
     expect(
       dateParagraph.getBoxesForSelection(
         TextSelection(
