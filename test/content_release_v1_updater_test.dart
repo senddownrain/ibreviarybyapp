@@ -146,31 +146,47 @@ Records corpus({String antiphon = 'Ant. 1', bool withPrayer = true}) => {
       'id': 'r-1',
       '_date': '25.12',
       '_dayIds': ['day-1'],
-      'text': 'Слова Божага ${'ў' * 40}',
+      'title': 'Слова Божага ${'ў' * 40}',
     },
   },
   'liturgicalProperTexts': {
-    'p-1': {'id': 'p-1', '_date': '08.12'},
+    'p-1': {
+      'id': 'p-1',
+      '_date': '08.12',
+      '_schema': 2,
+      '_celebrationId': 'cel-1',
+    },
   },
   'liturgicalTemplates': {
-    't-1': {'id': 't-1', 'name': 'Template'},
+    't-1': {'id': 't-1', '_kind': 'common', 'title': 'Template'},
   },
   'invitatoriums': {
-    'i-1': {'id': 'i-1', 'text': 'Invitatory'},
+    'i-1': {'id': 'i-1', 'invitatoriumAnt': 'Invitatory'},
   },
   'completoriums': {
-    'c-1': {'id': 'c-1', 'text': 'Compline'},
+    'c-1': {'id': 'c-1', '_periodType': 'any', 'compAnt1': 'Compline'},
   },
   'liturgicalCalendarMeta': {
     'current': {'id': 'current', 'schemaVersion': 1, 'revision': 2},
   },
   'liturgicalCelebrations': {
-    'cel-1': {'id': 'cel-1', 'rank': 'feast'},
+    'cel-1': {
+      'id': 'cel-1',
+      'rank': 'feast',
+      'scope': 'universal',
+      'title': 'Свята',
+      'dateRule': {'type': 'fixed', 'month': 12, 'day': 8},
+    },
   },
   'liturgicalDioceseOverrides': {},
   'liturgicalYearOverrides': {},
   'liturgicalOrdoNotes': {
-    'n-1': {'id': 'n-1', 'note': 'Note'},
+    'n-1': {
+      'id': 'n-1',
+      'title': 'Note',
+      'selector': {'date': '08.12'},
+      'scope': {'level': 'universal'},
+    },
   },
   'prayers': {
     'pr-1': {
@@ -361,7 +377,15 @@ void main() {
     build(records, seq: 1).publish(transport);
     await expectLater(
       updater().update(),
-      throwsA(isA<ReleaseV1Error>().having((e) => e.code, 'code', 'protected')),
+      throwsA(
+        isA<ReleaseV1Error>().having(
+          (e) => e.code,
+          'code',
+          // The C3 field allowlist rejects access fields first; the
+          // protected-prayer policy stays as a second guard.
+          anyOf('field', 'protected'),
+        ),
+      ),
     );
     expect(store.collection('prayers').keys, isEmpty);
     expect(store.activeGeneration, isNull);

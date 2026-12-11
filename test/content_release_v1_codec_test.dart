@@ -12,6 +12,7 @@ import 'package:mybrev_flutter/content/release_v1/errors.dart';
 import 'package:mybrev_flutter/content/release_v1/format.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 import 'package:mybrev_flutter/content/release_v1/lookup.dart';
+import 'package:mybrev_flutter/content/release_v1/public_fields.g.dart';
 import 'package:mybrev_flutter/content/release_v1/verifier.dart';
 
 const _a1 = 'test/fixtures/content_release_v1/a1-222a6663';
@@ -419,6 +420,128 @@ void main() {
       expect(
         () => readPointer(Uint8List(ReleaseV1Limits.pointer + 1)),
         _rejects('limit'),
+      );
+    });
+  });
+
+  group('A1 contract, Wave 2 decision 7', () {
+    (ReleasePointer, Uint8List) resealed(void Function(Map manifest) change) {
+      final pointer = readPointer(_file('pointers/1.json'));
+      final manifest = Map<String, dynamic>.from(
+        parseCanonical(_file(pointer.manifestPath))! as Map,
+      );
+      change(manifest);
+      final bytes = jcsBytes(manifest);
+      return (
+        ReleasePointer(1, ArtifactRef(sha256Hex(bytes), bytes.length), bytes),
+        bytes,
+      );
+    }
+
+    test('an unknown manifest field is rejected, not ignored', () {
+      final (pointer, bytes) = resealed((m) => m['futureHint'] = 1);
+      expect(
+        () => readManifest(bytes, pointer, expectedCollections: _a1Collections),
+        _rejects('schema'),
+      );
+    });
+
+    test('an unknown requirement is rejected before any object', () {
+      final (pointer, bytes) = resealed(
+        (m) => (m['requires'] as Map)['schemaFeature'] = 1,
+      );
+      expect(
+        () => readManifest(bytes, pointer, expectedCollections: _a1Collections),
+        _rejects('schema'),
+      );
+    });
+
+    test('support is explicit membership, not a plain bound', () {
+      for (final requires in [
+        {
+          'minReaderVersion': 2,
+          'codecVersions': [1],
+          'liturgyDataVersion': 1,
+        },
+        {
+          'minReaderVersion': 1,
+          'codecVersions': [2],
+          'liturgyDataVersion': 1,
+        },
+        {
+          'minReaderVersion': 1,
+          'codecVersions': [1, 2],
+          'liturgyDataVersion': 1,
+        },
+        {
+          'minReaderVersion': 1,
+          'codecVersions': [1],
+          'liturgyDataVersion': 2,
+        },
+      ]) {
+        final (pointer, bytes) = resealed((m) => m['requires'] = requires);
+        expect(
+          () =>
+              readManifest(bytes, pointer, expectedCollections: _a1Collections),
+          throwsA(isA<ReleaseV1Incompatible>()),
+          reason: '$requires',
+        );
+      }
+      for (final requires in [
+        {
+          'minReaderVersion': 1,
+          'codecVersions': [1, 1],
+          'liturgyDataVersion': 1,
+        },
+        {
+          'minReaderVersion': 1,
+          'codecVersions': <int>[],
+          'liturgyDataVersion': 1,
+        },
+        {
+          'minReaderVersion': 0,
+          'codecVersions': [1],
+          'liturgyDataVersion': 1,
+        },
+      ]) {
+        final (pointer, bytes) = resealed((m) => m['requires'] = requires);
+        expect(
+          () =>
+              readManifest(bytes, pointer, expectedCollections: _a1Collections),
+          _rejects('schema'),
+          reason: '$requires',
+        );
+      }
+    });
+
+    test('the public field allowlist is generated from the pinned C3', () {
+      expect(
+        kReleaseV1PublicFieldsSource,
+        '222a6663c4e65cbfc6fb47f16df8299971fa7570',
+      );
+      expect(
+        kReleaseV1PublicFields.keys.toSet(),
+        kReleaseV1Collections.toSet(),
+      );
+      for (final name in kReleaseV1Collections) {
+        expect(kReleaseV1PublicFields[name], contains('id'));
+        expect(
+          kReleaseV1PublicFields[name]!.containsAll(
+            kReleaseV1RequiredFields[name]!,
+          ),
+          isTrue,
+        );
+        for (final access in ['priestOnly', 'effectivePriestOnly']) {
+          expect(kReleaseV1PublicFields[name], isNot(contains(access)));
+        }
+      }
+      expect(
+        () => requirePublicFields('days', 'd', {'id': 'd', 'updatedAt': 1}),
+        _rejects('field'),
+      );
+      expect(
+        () => requirePublicFields('prayerCategories', 'c', {'id': 'c'}),
+        _rejects('field'),
       );
     });
   });

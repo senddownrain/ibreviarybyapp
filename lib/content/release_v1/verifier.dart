@@ -5,6 +5,7 @@ import 'package:mybrev_flutter/content/release_v1/errors.dart';
 import 'package:mybrev_flutter/content/release_v1/format.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 import 'package:mybrev_flutter/content/release_v1/lookup.dart';
+import 'package:mybrev_flutter/content/release_v1/public_fields.g.dart';
 
 /// The published release needs a newer reader (schema, reader, codec or
 /// liturgy data version): it comes with the next app release. The current
@@ -140,8 +141,17 @@ const _manifestRequired = [
 ];
 
 /// Checks the manifest bytes against the pointer, then its schema and
-/// compatibility bounds before any object is requested. A metadata field
-/// this reader does not know is ignored (A1: compatible extension).
+/// compatibility before any object is requested (A1, Wave 2 decision 7,
+/// one semantics with C3 and Web C4):
+///
+/// * the manifest has exactly the A1 fields (`catalogTagRevision` and
+///   `restoresReleaseSeq` optional); a field this reader cannot prove
+///   compatible is rejected, never ignored;
+/// * `requires` has exactly its three fields; support is explicit
+///   membership — reader version ≥ `minReaderVersion`, every codec in
+///   [kReleaseV1CodecVersions], `liturgyDataVersion` in
+///   [kReleaseV1LiturgyDataVersions] — otherwise [ReleaseV1Incompatible]
+///   (the previous generation stays, nothing is downloaded).
 ReleaseManifest readManifest(
   Uint8List raw,
   ReleasePointer pointer, {
@@ -161,7 +171,10 @@ ReleaseManifest readManifest(
     throw ReleaseV1Incompatible('Unsupported manifest schema $schema');
   }
   requireValid(
-    _manifestRequired.every(manifest.containsKey) &&
+    hasKeys(manifest, _manifestRequired, const [
+          'catalogTagRevision',
+          'restoresReleaseSeq',
+        ]) &&
         schema == kReleaseV1SchemaVersion &&
         manifest['releaseSeq'] == pointer.releaseSeq,
     'schema',
@@ -399,6 +412,7 @@ Future<VerifiedGeneration> verifyGeneration(
           'partition',
           'Duplicate ID or incorrect record partition',
         );
+        requirePublicFields(collection, id, row);
         rows[id] = row;
       }
     }
@@ -472,6 +486,7 @@ Future<Map<String, Map<String, Map<String, dynamic>>>> verifyCollections(
           'partition',
           'Duplicate ID or incorrect record partition',
         );
+        requirePublicFields(name, id, row);
         rows[id] = row;
       }
     }
@@ -483,4 +498,21 @@ Future<Map<String, Map<String, Map<String, dynamic>>>> verifyCollections(
     records[name] = rows;
   }
   return records;
+}
+
+/// Top-level public field allowlist of C3 (generated from the pinned
+/// schema): no unregistered field and no missing required field. Nested
+/// shapes are covered by the digest/SHA chain of the trusted publisher.
+void requirePublicFields(String collection, String id, Map row) {
+  final allowed = kReleaseV1PublicFields[collection];
+  final required = kReleaseV1RequiredFields[collection] ?? const <String>{};
+  requireValid(allowed != null, 'schema', 'Unregistered collection');
+  final unknown = row.keys.where((key) => !allowed!.contains(key)).toList();
+  final missing = required.where((key) => !row.containsKey(key)).toList();
+  requireValid(
+    unknown.isEmpty && missing.isEmpty,
+    'field',
+    'Unregistered or missing public fields at $collection/$id: '
+        'unknown $unknown, missing $missing',
+  );
 }
