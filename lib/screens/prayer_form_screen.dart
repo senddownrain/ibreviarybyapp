@@ -184,19 +184,21 @@ class _PrayerFormScreenState extends ConsumerState<PrayerFormScreen> {
 
     if (_isEdit && _original == null) {
       return Scaffold(
-        appBar: AdaptiveAppBar.text('Мае малітвы'),
-        body: const Center(child: Text('Асабістая малітва не знойдзена')),
+        appBar: AdaptiveAppBar.text('Уласныя малітвы'),
+        body: const Center(child: Text('Уласная малітва не знойдзена')),
       );
     }
 
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AdaptiveAppBar(
-        title: Text(_isEdit ? 'Рэдагаваць малітву' : 'Новая малітва'),
+        title: Text(
+          _isEdit ? 'Змяніць уласную малітву' : 'Стварыць уласную малітву',
+        ),
         actions: [
           if (_isEdit)
             IconButton(
-              tooltip: 'Выдаліць малітву',
+              tooltip: 'Выдаліць уласную малітву',
               icon: _deleting
                   ? const SizedBox(
                       width: 20,
@@ -355,7 +357,7 @@ class _PrayerFormScreenState extends ConsumerState<PrayerFormScreen> {
                               size: 20,
                             ),
                       label: Text(
-                        _isEdit ? 'Захаваць змены' : 'Дадаць малітву',
+                        _isEdit ? 'Захаваць змены' : 'Стварыць уласную малітву',
                       ),
                     ),
                   ],

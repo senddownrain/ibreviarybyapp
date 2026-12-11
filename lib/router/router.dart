@@ -42,6 +42,7 @@ import 'package:mybrev_flutter/screens/welcome_screen.dart';
 import 'package:mybrev_flutter/widgets/admin_songbook_guard.dart';
 import 'package:mybrev_flutter/widgets/app_shell.dart';
 import 'package:mybrev_flutter/widgets/branch_hosts.dart';
+import 'package:mybrev_flutter/widgets/prayer_content_gate.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
 
 const bottomNavigationLabRoute = '/design/bottom-navigation-lab';
@@ -461,7 +462,7 @@ final router = GoRouter(
                   pageBuilder: (context, state) => _branchPage(
                     state,
                     _prayerListRoute,
-                    const PrayerCatalogScreen(),
+                    const PrayerContentGate(child: PrayerCatalogScreen()),
                   ),
                 ),
                 GoRoute(
@@ -469,7 +470,9 @@ final router = GoRouter(
                   pageBuilder: (context, state) => _branchPage(
                     state,
                     _prayerListRoute,
-                    const PrayerCatalogScreen(searchInitially: true),
+                    const PrayerContentGate(
+                      child: PrayerCatalogScreen(searchInitially: true),
+                    ),
                   ),
                 ),
                 GoRoute(
@@ -477,7 +480,7 @@ final router = GoRouter(
                   pageBuilder: (context, state) => _branchPage(
                     state,
                     _prayerListRoute,
-                    const PrayerCategoriesScreen(),
+                    const PrayerContentGate(child: PrayerCategoriesScreen()),
                   ),
                 ),
                 GoRoute(
@@ -485,8 +488,10 @@ final router = GoRouter(
                   pageBuilder: (context, state) => _branchPage(
                     state,
                     _prayerListRoute,
-                    PrayerCategoryScreen(
-                      categoryId: state.pathParameters['id']!,
+                    PrayerContentGate(
+                      child: PrayerCategoryScreen(
+                        categoryId: state.pathParameters['id']!,
+                      ),
                     ),
                   ),
                   routes: [
@@ -507,7 +512,7 @@ final router = GoRouter(
                   pageBuilder: (context, state) => _branchPage(
                     state,
                     _prayerListRoute,
-                    const FavoritesScreen(),
+                    const PrayerContentGate(child: FavoritesScreen()),
                   ),
                 ),
                 GoRoute(
@@ -635,9 +640,11 @@ final router = GoRouter(
                   pageBuilder: (context, state) => _branchPage(
                     state,
                     prayerDetailDescriptorFor(state.pathParameters['id']!),
-                    PrayerDetailScreen(
-                      prayerId: state.pathParameters['id']!,
-                      massLanguage: state.uri.queryParameters['lang'],
+                    PrayerContentGate(
+                      child: PrayerDetailScreen(
+                        prayerId: state.pathParameters['id']!,
+                        massLanguage: state.uri.queryParameters['lang'],
+                      ),
                     ),
                   ),
                 ),

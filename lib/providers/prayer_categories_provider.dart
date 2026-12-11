@@ -1,10 +1,10 @@
 import 'package:mybrev_flutter/models/prayer.dart';
+import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/models/prayer_menu_category.dart';
 import 'package:mybrev_flutter/providers/prayers_provider.dart';
 import 'package:mybrev_flutter/services/prayer_category_tree.dart';
 export 'package:mybrev_flutter/models/prayer_menu_category.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/providers/cache_epoch_provider.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
@@ -19,9 +19,12 @@ final globalPrayerCategoriesProvider = StreamProvider<List<PrayerMenuCategory>>(
   (ref) async* {
     ref.watch(cacheEpochProvider);
     final access = ref.watch(priestAccessProvider);
-    await ContentStore.instance.ensureLoaded(const [
-      kPrayerCategoriesCollection,
-    ]);
+    // One load for texts and categories: retrying it retries both.
+    await ref.watch(prayersContentProvider.future);
+    if (!ContentStore.instance.publicPrayerCacheAvailable) {
+      yield const [];
+      return;
+    }
     final box = HiveService.prayerCategoriesBox;
     final source =
         access.content?.categories ??
@@ -69,7 +72,7 @@ PrayerMenuCategory? _projectCategory(
 final prayerMenuCategoriesProvider = Provider<List<PrayerMenuCategory>>((ref) {
   final settings = ref.watch(settingsProvider);
   final globalCategories =
-      ref.watch(visibleGlobalPrayerCategoriesProvider).value ?? [];
+      ref.watch(visibleGlobalPrayerCategoriesProvider).valueOrNull ?? [];
   return buildPrayerCategoryMenu(
     globalCategories,
     settings.userCategories,
@@ -84,6 +87,12 @@ final prayerMenuCategoriesProvider = Provider<List<PrayerMenuCategory>>((ref) {
 // Gate that value against today's access before any screen can render it.
 final visibleGlobalPrayerCategoriesProvider =
     Provider<AsyncValue<List<PrayerMenuCategory>>>((ref) {
+      final available = ref.watch(
+        cacheEpochProvider.select(
+          (_) => ContentStore.instance.publicPrayerCacheAvailable,
+        ),
+      );
+      if (!available) return const AsyncData([]);
       final access = ref.watch(priestAccessProvider);
       final categories = ref.watch(globalPrayerCategoriesProvider);
       final source = (access.content ?? access.publicContent)?.categories;
