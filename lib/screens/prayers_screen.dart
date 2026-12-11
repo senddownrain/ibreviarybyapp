@@ -45,7 +45,8 @@ class PrayersScreen extends ConsumerWidget {
     );
     final categoryState = ref.watch(globalPrayerCategoriesProvider);
     // Only at the first opening after launch, for a moment.
-    final massLoading = ref.watch(prayersContentProvider).isLoading;
+    final content = ref.watch(prayersContentProvider);
+    final massLoading = content.isLoading;
     final cs = Theme.of(context).colorScheme;
     final top = MediaQuery.paddingOf(context).top + 78;
 
@@ -77,15 +78,29 @@ class PrayersScreen extends ConsumerWidget {
                 const NovenaSummarySlot(),
                 const SizedBox(height: 22),
                 const _SectionTitle(title: 'Абраныя'),
-                if (favorites.isEmpty)
+                for (final prayer in favorites)
+                  PrayerListRow(prayer: prayer, showFavorite: true),
+                // Until the texts are read, nothing is claimed to be empty.
+                if (!content.hasValue)
+                  if (content.hasError && !content.isLoading)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => ref.invalidate(prayersContentProvider),
+                        child: const Text('Паўтарыць'),
+                      ),
+                    )
+                  else
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: AppProgressLine(),
+                    )
+                else if (favorites.isEmpty)
                   const Padding(
                     key: Key('prayerbook-empty-favorites'),
                     padding: EdgeInsets.fromLTRB(2, 8, 2, 12),
                     child: Text('Дадавайце частыя малітвы ў Абраныя'),
-                  )
-                else
-                  for (final prayer in favorites)
-                    PrayerListRow(prayer: prayer, showFavorite: true),
+                  ),
                 const SizedBox(height: 24),
                 const _SectionTitle(title: 'Раздзелы'),
                 const SizedBox(height: 12),
@@ -159,7 +174,11 @@ class PrayersScreen extends ConsumerWidget {
                 _DestinationRow(
                   key: const Key('all-prayers-destination'),
                   title: 'Адчыніць увесь малітоўнік',
-                  subtitle: '${catalog.length} малітваў',
+                  subtitle: content.hasValue
+                      ? '${catalog.length} малітваў'
+                      : content.hasError && !content.isLoading
+                      ? 'Тэксты пакуль недаступныя'
+                      : 'Адкрываем тэксты…',
                   icon: PhosphorIconsRegular.books,
                   onTap: () => context.push('/prayers/all'),
                 ),

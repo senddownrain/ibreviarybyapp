@@ -19,6 +19,8 @@ part 'firebase_access_sets_v2.dart';
 /// Shared claim/grant batch contract and owner-scoped reads from mybrev.
 class FirebasePriestAccess
     implements PriestAccessGateway, PriestSessionChanges, PrayerTagRevisions {
+  FirebasePriestAccess({FirebaseFirestore? publicDb}) : _publicDb = publicDb;
+
   static const appName = 'mybrev-priest';
   static const _server = GetOptions(source: Source.server);
   static const _timeout = Duration(seconds: 15);
@@ -28,6 +30,7 @@ class FirebasePriestAccess
       bool.fromEnvironment('PRIEST_AUDIT_READS');
   FirebaseApp? _app;
   FirebaseAuth? _auth;
+  final FirebaseFirestore? _publicDb;
   final _catalogHttp = http.Client();
   platform.FirebaseFirestorePlatform? _privateDb;
   Future<void>? _initializing;
@@ -379,7 +382,7 @@ class FirebasePriestAccess
     try {
       final marker = await _serverRead(
         'public.prayerTagRevision',
-        () => FirebaseFirestore.instance
+        () => (_publicDb ?? FirebaseFirestore.instance)
             .doc('priestContentControl/publicPrayerTags')
             .get(_server)
             .timeout(_timeout),
@@ -426,32 +429,36 @@ class FirebasePriestAccess
   Future<PrayerAccessContent> publicContent() async {
     try {
       // Ordinary readers do not need Anonymous Authentication.
-      final db = FirebaseFirestore.instance;
-      final snapshots = await Future.wait([
-        _serverRead(
-          'public.prayers',
-          () => db.collection('prayers').get(_server),
-          (result) => result.docs.length,
-        ),
-        _serverRead(
-          'public.categories',
-          () => db.collection('prayerCategories').get(_server),
-          (result) => result.docs.length,
-        ),
-      ]).timeout(_timeout);
-      if (snapshots.any(
-        (snapshot) =>
-            snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites,
-      )) {
+      final db = _publicDb ?? FirebaseFirestore.instance;
+      final elapsed = Stopwatch()..start();
+      // Category ancestry and assignments determine which prayers may enter
+      // the public cache. Avoid a full prayer read if that input is unusable.
+      final categories = await _serverRead(
+        'public.categories',
+        () => db.collection('prayerCategories').get(_server),
+        (result) => result.docs.length,
+      ).timeout(_timeout);
+      if (categories.metadata.isFromCache ||
+          categories.metadata.hasPendingWrites) {
+        throw const PriestAccessException('OFFLINE');
+      }
+      final remaining = _timeout - elapsed.elapsed;
+      if (remaining <= Duration.zero) throw TimeoutException('Public catalog');
+      final prayers = await _serverRead(
+        'public.prayers',
+        () => db.collection('prayers').get(_server),
+        (result) => result.docs.length,
+      ).timeout(remaining);
+      if (prayers.metadata.isFromCache || prayers.metadata.hasPendingWrites) {
         throw const PriestAccessException('OFFLINE');
       }
       return PrayerAccessContent(
         {
-          for (final item in snapshots[0].docs)
+          for (final item in prayers.docs)
             item.id: firestoreToStorable({...item.data(), 'id': item.id}),
         },
         {
-          for (final item in snapshots[1].docs)
+          for (final item in categories.docs)
             item.id: firestoreToStorable({...item.data(), 'id': item.id}),
         },
       ).publicOnly;

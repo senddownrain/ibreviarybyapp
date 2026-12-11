@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/widgets.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -6,9 +7,29 @@ import 'package:mybrev_flutter/content/content_bundle.dart';
 import 'package:mybrev_flutter/content/content_migration.dart';
 import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/services/priest_access_policy.dart';
+import 'package:mybrev_flutter/services/storage_recovery.dart';
 import 'package:mybrev_flutter/models/psalmody_preferences.dart';
 
 const kTemplatesBoxName = 'liturgicalTemplates';
+
+/// What went wrong with local storage at launch (empty: nothing).
+enum StorageIssue {
+  /// `meta` was damaged and created again; nothing else was touched.
+  metaRecreated,
+
+  /// `meta` could not be opened: this session keeps it in memory only.
+  metaVolatile,
+
+  /// `settings` (preferences, favourites) could not be opened: its file is
+  /// left untouched and this session's changes to it are not saved.
+  settingsVolatile,
+
+  /// `localPrayers` could not be opened: the same, for the own prayers only.
+  localPrayersVolatile,
+
+  /// An update overlay or the content journal could not be used.
+  contentVolatile,
+}
 
 /// Local storage.
 ///
@@ -32,6 +53,40 @@ class HiveService {
   static late Box _meta;
   static late Box _localPrayers;
   static Box? _settings;
+
+  /// Storage problems met by the last [init] (empty: none).
+  static final Set<StorageIssue> storageIssues = {};
+
+  /// Bookkeeping or content updates live in memory this session: nothing
+  /// that depends on them (update checks, one-time migrations) may run.
+  static bool get storageLimited =>
+      storageIssues.contains(StorageIssue.metaVolatile) ||
+      storageIssues.contains(StorageIssue.contentVolatile);
+
+  /// What actually happened, in Belarusian, or null.
+  static String? get storageNotice {
+    final settings = storageIssues.contains(StorageIssue.settingsVolatile);
+    final prayers = storageIssues.contains(StorageIssue.localPrayersVolatile);
+    // Only what is really not saved is named.
+    final unopened = switch ((settings, prayers)) {
+      (true, true) => ('налады і ўласныя малітвы', 'налад і ўласных малітваў'),
+      (true, false) => ('налады і абранае', 'налад і абранага'),
+      (false, true) => ('уласныя малітвы', 'ўласных малітваў'),
+      (false, false) => null,
+    };
+    final parts = [
+      if (unopened != null)
+        'Не ўдалося адкрыць ${unopened.$1}. Тэксты даступныя, але ў гэтым '
+            'сеансе змены ${unopened.$2} не захаваюцца.'
+      else if (storageIssues.contains(StorageIssue.metaRecreated))
+        'Службовыя даныя праграмы былі пашкоджаныя і створаныя нанова. '
+            'Налады і ўласныя малітвы не закранутыя.',
+      if (storageIssues.contains(StorageIssue.metaVolatile))
+        'Не ўдалося адкрыць службовыя даныя праграмы.',
+      if (storageLimited) 'Абнаўленні тэкстаў часова недаступныя.',
+    ];
+    return parts.isEmpty ? null : parts.join(' ');
+  }
 
   static ContentStore get content => ContentStore.instance;
 
@@ -90,10 +145,39 @@ class HiveService {
     } else {
       Hive.init(path);
     }
-    if (detectFirstLaunch ?? path == null) await _markFirstLaunch();
-    _meta = await Hive.openBox(_metaBox);
-    _localPrayers = await Hive.openBox(_localPrayersBoxName);
-    _settings = await Hive.openBox(_settingsBoxName);
+    storageIssues.clear();
+    if (detectFirstLaunch ?? path == null) {
+      try {
+        await _markFirstLaunch();
+      } catch (_) {
+        // `settings` is opened (or isolated) just below.
+      }
+    }
+    // A box that cannot be opened never blocks the launch and is never
+    // cleared: the reader's own data stays on disk as it is, this session
+    // works in memory. Only `meta` (bookkeeping that is produced again) may
+    // be rebuilt, and only when its own file is confirmed damaged.
+    _settings = await openBoxOrVolatile(
+      _settingsBoxName,
+      onVolatile: (_) => storageIssues.add(StorageIssue.settingsVolatile),
+    );
+    _localPrayers = await openBoxOrVolatile(
+      _localPrayersBoxName,
+      onVolatile: (_) => storageIssues.add(StorageIssue.localPrayersVolatile),
+    );
+    final (meta, metaState) = await openRecoverableBox(
+      _metaBox,
+      directory: path ?? _diskDirectory(),
+    );
+    _meta = meta;
+    switch (metaState) {
+      case RecoverableBoxState.opened:
+        break;
+      case RecoverableBoxState.recreated:
+        storageIssues.add(StorageIssue.metaRecreated);
+      case RecoverableBoxState.volatile:
+        storageIssues.add(StorageIssue.metaVolatile);
+    }
     // main awaits init before constructing ProviderScope. Complete the one-key
     // migration here, where write/flush failures propagate to the initializer;
     // synchronous settings reads must never start unobserved disk writes.
@@ -104,67 +188,113 @@ class HiveService {
       legacyBreakMode: settings.get('psalmMarkerBreakMode'),
     );
     if (settings.get('psalmodyMode') != psalmodyMode.name) {
-      await settings.put('psalmodyMode', psalmodyMode.name);
-      await settings.flush();
+      try {
+        await settings.put('psalmodyMode', psalmodyMode.name);
+        await settings.flush();
+      } catch (error) {
+        // A full or read-only disk must not block the launch; the mode is
+        // resolved again from the same keys next time.
+        debugPrint('[Storage] psalmody migration deferred: $error');
+      }
     }
     final withBundle = loadBundle ?? path == null;
-    await content.open(bundle: bundle, loadBundle: withBundle);
+    await content.open(
+      bundle: bundle,
+      loadBundle: withBundle,
+      onVolatile: (_) => storageIssues.add(StorageIssue.contentVolatile),
+    );
     if (withBundle) {
-      // Remove protected texts that a former public sync may have left behind.
-      // User prayers, settings and favourite IDs are never touched.
-      await content.ensureLoaded(['prayers', 'prayerCategories']);
-      final cleanup = PriestCacheCleanup.fromManifest(content.bundleManifest);
-      final sanitizedKey = 'priestPublicCacheSanitized${cleanup.digest}';
-      final migrationNeeded = _meta.get(sanitizedKey) != true;
-      final policy = PriestAccessPolicy({
-        for (final id in prayerCategoriesBox.keys)
-          id: {
-            ...Map<String, dynamic>.from(prayerCategoriesBox.get(id) as Map),
-            if (migrationNeeded && cleanup.categories.contains(id))
-              'priestOnly': true,
-          },
-      });
-      final restricted = {
-        for (final id in prayersBox.keys)
-          if (policy.prayerRestricted(prayersBox.get(id) as Map, id: id) ||
-              (migrationNeeded && cleanup.prayers.contains(id)))
-            id: null,
-      };
-      final restrictedCategories = {
-        for (final id in prayerCategoriesBox.keys)
-          if (policy.categoryRestricted(id)) id: null,
-      };
-      if (restricted.isNotEmpty) {
-        await prayersBox.applyUpdate(
-          restricted,
-          {},
-          DateTime.now().millisecondsSinceEpoch,
-        );
-      }
-      if (restrictedCategories.isNotEmpty) {
-        await prayerCategoriesBox.applyUpdate(
-          restrictedCategories,
-          {},
-          DateTime.now().millisecondsSinceEpoch,
-        );
-      }
-      // Also discard old, already-deleted frames on the first upgrade to this
-      // access model; Hive's visible keys alone cannot find those frames.
-      if (restricted.isNotEmpty ||
-          restrictedCategories.isNotEmpty ||
-          migrationNeeded) {
-        await prayersBox.compactOverlay();
-        await prayerCategoriesBox.compactOverlay();
-        if (Hive.isBoxOpen(ContentStore.stagingBoxName)) {
-          await Hive.box(ContentStore.stagingBoxName).compact();
-        }
-        await _meta.put(sanitizedKey, true);
-      }
+      // The manifest (a few KB) is needed synchronously; the prayer texts
+      // are decoded only when first read, and every reader of `prayers` or
+      // `prayerCategories` waits for the cleanup below first.
+      await content.ensureManifest();
+      content.guardCollections(const [
+        'prayers',
+        'prayerCategories',
+      ], _sanitizePublicPrayerCache);
     }
-    if (withBundle) content.preloadAll();
+    if (withBundle) {
+      // In the app (no test path) the open screen draws its text first.
+      content.preloadAll(
+        beforeRest: path == null
+            ? () => WidgetsBinding.instance.endOfFrame
+            : null,
+      );
+    }
     if (!withBundle) {
       // Tests start on the current model.
       await _meta.put(kContentModelKey, kContentModel);
+    }
+  }
+
+  /// Directory of the Hive files (the reader's boxes opened from disk).
+  static String? _diskDirectory() {
+    for (final box in [_settings, _localPrayers]) {
+      final path = box?.path;
+      if (path != null && path.isNotEmpty) return File(path).parent.path;
+    }
+    return null;
+  }
+
+  /// Removes protected texts that a former public sync may have left behind.
+  /// User prayers, settings and favourite IDs are never touched. Runs once
+  /// per launch, after the prayer baselines are decoded and before anyone
+  /// reads them.
+  static Future<void> _sanitizePublicPrayerCache() async {
+    if (!content.publicPrayerCacheAvailable) {
+      throw StateError('Public prayer cache is unavailable');
+    }
+    final cleanup = PriestCacheCleanup.fromManifest(content.bundleManifest);
+    // Older builds could mark an in-memory cleanup as complete.
+    final sanitizedKey = 'priestPublicCacheSanitizedDurable${cleanup.digest}';
+    final migrationNeeded = _meta.get(sanitizedKey) != true;
+    final policy = PriestAccessPolicy({
+      for (final id in prayerCategoriesBox.keys)
+        id: {
+          ...Map<String, dynamic>.from(prayerCategoriesBox.get(id) as Map),
+          if (migrationNeeded && cleanup.categories.contains(id))
+            'priestOnly': true,
+        },
+    });
+    final restricted = {
+      for (final id in prayersBox.keys)
+        if (policy.prayerRestricted(prayersBox.get(id) as Map, id: id) ||
+            (migrationNeeded && cleanup.prayers.contains(id)))
+          id: null,
+    };
+    final restrictedCategories = {
+      for (final id in prayerCategoriesBox.keys)
+        if (policy.categoryRestricted(id)) id: null,
+    };
+    if (restricted.isNotEmpty) {
+      await prayersBox.applyUpdate(
+        restricted,
+        {},
+        DateTime.now().millisecondsSinceEpoch,
+      );
+    }
+    if (restrictedCategories.isNotEmpty) {
+      await prayerCategoriesBox.applyUpdate(
+        restrictedCategories,
+        {},
+        DateTime.now().millisecondsSinceEpoch,
+      );
+    }
+    // Also discard old, already-deleted frames on the first upgrade to this
+    // access model; Hive's visible keys alone cannot find those frames.
+    if (restricted.isNotEmpty ||
+        restrictedCategories.isNotEmpty ||
+        migrationNeeded) {
+      await prayersBox.compactOverlay();
+      await prayerCategoriesBox.compactOverlay();
+      final staging = Hive.box(ContentStore.stagingBoxName);
+      await staging.compact();
+      await staging.flush();
+      if (content.publicPrayerCacheAvailable &&
+          !storageIssues.contains(StorageIssue.metaVolatile)) {
+        await _meta.put(sanitizedKey, true);
+        await _meta.flush();
+      }
     }
   }
 
@@ -185,6 +315,8 @@ class HiveService {
   /// the first screen (a full old database is large).
   static Future<void> migrateFormerCache() async {
     await WidgetsBinding.instance.endOfFrame;
+    // The former boxes are deleted after the move: never into memory.
+    if (storageLimited) return;
     await content.ensureLoaded(kLiturgicalCollections);
     await ContentMigration(_meta).run();
   }
@@ -195,6 +327,8 @@ class HiveService {
   static Future<void> sanitizeLegacyFirestoreCache(
     Future<void> Function() clearPersistence,
   ) async {
+    // A marker kept in memory would clear the SDK cache at every launch.
+    if (storageIssues.contains(StorageIssue.metaVolatile)) return;
     final cleanup = PriestCacheCleanup.fromManifest(content.bundleManifest);
     final key = 'priestFirestoreCacheSanitized${cleanup.digest}';
     if (_meta.get(key) == true) return;

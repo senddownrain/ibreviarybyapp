@@ -143,6 +143,9 @@ class ContentUpdatesNotifier extends Notifier<ContentUpdateState> {
 
   Future<void> _check() async {
     if (ref.read(isOfflineProvider)) return;
+    // Overlay or bookkeeping in memory only: an update would not survive the
+    // session and its version would not be recorded.
+    if (HiveService.storageLimited) return;
     state = state.copyWith(phase: ContentUpdatePhase.checking, failed: false);
     try {
       final updater = ref.read(contentUpdaterProvider);

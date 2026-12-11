@@ -62,13 +62,16 @@ class FirestoreContentRemote implements ContentRemote {
     List<String> ids,
   ) async {
     final result = <String, Map<String, dynamic>>{};
-    // `whereIn` takes at most 30 values.
-    for (var i = 0; i < ids.length; i += 30) {
-      final batch = ids.sublist(i, i + 30 > ids.length ? ids.length : i + 30);
+    final uniqueIds = ids.toSet().toList(growable: false);
+    // Firestore allows at most 30 disjunctions; each document ID is unique.
+    const batchSize = 30;
+    for (var i = 0; i < uniqueIds.length; i += batchSize) {
+      final batch = uniqueIds.skip(i).take(batchSize).toList(growable: false);
       final snap = await retryFirestore(
         () => _db
             .collection(collection)
             .where(FieldPath.documentId, whereIn: batch)
+            .limit(batch.length)
             .get(_server),
       );
       for (final doc in snap.docs) {
