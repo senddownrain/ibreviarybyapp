@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart'
+    as platform;
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybrev_flutter/content/content_updater.dart';
 import 'package:mybrev_flutter/providers/priest_access_provider.dart';
@@ -13,7 +16,16 @@ import 'priest_access_test.dart' show MemoryStorage, SparkGateway;
 
 typedef _Read = ({String collection, List<String>? ids, int? limit});
 
-class _Firestore extends Fake implements FirebaseFirestore {
+class _App extends Fake implements FirebaseApp {
+  _App(this.name);
+
+  @override
+  final String name;
+}
+
+class _Firestore extends platform.FirebaseFirestorePlatform {
+  static int _nextApp = 0;
+  late final client = _createClient();
   final rows = <String, Map<String, Map<String, dynamic>>>{};
   final requests = <_Read>[];
   final delivered = <String, int>{};
@@ -21,46 +33,49 @@ class _Firestore extends Fake implements FirebaseFirestore {
   String? cachedCollection;
   Future<void>? categoryDelay;
 
+  FirebaseFirestore _createClient() {
+    platform.FirebaseFirestorePlatform.instance = this;
+    return FirebaseFirestore.instanceFor(app: _App('b3-${++_nextApp}'));
+  }
+
   @override
-  CollectionReference<Map<String, dynamic>> collection(String collectionPath) =>
+  platform.FirebaseFirestorePlatform delegateFor({
+    required FirebaseApp app,
+    required String databaseId,
+  }) => this;
+
+  @override
+  platform.CollectionReferencePlatform collection(String collectionPath) =>
       _Query(this, collectionPath);
 }
 
-class _Query extends Fake implements CollectionReference<Map<String, dynamic>> {
-  _Query(this.db, this.path, {this.ids, this.maxDocuments});
+class _Query extends platform.CollectionReferencePlatform {
+  _Query(this.db, String path, {this.ids, this.maxDocuments})
+    : super(db, path) {
+    parameters['where'] = <List<dynamic>>[];
+  }
 
   final _Firestore db;
-  @override
-  final String path;
   final List<String>? ids;
   final int? maxDocuments;
 
   @override
-  Query<Map<String, dynamic>> where(
-    Object field, {
-    Object? isEqualTo,
-    Object? isNotEqualTo,
-    Object? isLessThan,
-    Object? isLessThanOrEqualTo,
-    Object? isGreaterThan,
-    Object? isGreaterThanOrEqualTo,
-    Object? arrayContains,
-    Iterable<Object?>? arrayContainsAny,
-    Iterable<Object?>? whereIn,
-    Iterable<Object?>? whereNotIn,
-    bool? isNull,
-  }) {
-    expect(field, FieldPath.documentId);
-    return _Query(db, path, ids: whereIn!.cast<String>().toList());
+  platform.QueryPlatform where(List<List<dynamic>> conditions) {
+    final condition = conditions.single;
+    expect(condition[0], FieldPath.documentId);
+    expect(condition[1], 'in');
+    return _Query(db, path, ids: (condition[2] as List).cast<String>());
   }
 
   @override
-  Query<Map<String, dynamic>> limit(int limit) =>
+  platform.QueryPlatform limit(int limit) =>
       _Query(db, path, ids: ids, maxDocuments: limit);
 
   @override
-  Future<QuerySnapshot<Map<String, dynamic>>> get([GetOptions? options]) async {
-    expect(options?.source, Source.server);
+  Future<platform.QuerySnapshotPlatform> get([
+    GetOptions options = const GetOptions(),
+  ]) async {
+    expect(options.source, Source.server);
     db.requests.add((collection: path, ids: ids, limit: maxDocuments));
     if (db.failRequest == db.requests.length) {
       throw FirebaseException(
@@ -75,43 +90,31 @@ class _Query extends Fake implements CollectionReference<Map<String, dynamic>> {
     final selected = maxDocuments == null
         ? matches
         : matches.take(maxDocuments!);
-    final docs = [for (final row in selected) _Document(row.key, row.value)];
+    final cached = db.cachedCollection == path;
+    final metadata = platform.PigeonSnapshotMetadata(
+      hasPendingWrites: false,
+      isFromCache: cached,
+    );
+    final docs = [
+      for (final row in selected)
+        platform.DocumentSnapshotPlatform(
+          db,
+          '$path/${row.key}',
+          row.value,
+          metadata,
+        ),
+    ];
     db.delivered.update(
       path,
-      (count) => count + docs.length,
+      (previous) => previous + docs.length,
       ifAbsent: () => docs.length,
     );
-    return _Snapshot(docs, _Metadata(isFromCache: db.cachedCollection == path));
+    return platform.QuerySnapshotPlatform(
+      docs,
+      [],
+      platform.SnapshotMetadataPlatform(false, cached),
+    );
   }
-}
-
-class _Snapshot extends Fake implements QuerySnapshot<Map<String, dynamic>> {
-  _Snapshot(this.docs, this.metadata);
-
-  @override
-  final List<QueryDocumentSnapshot<Map<String, dynamic>>> docs;
-  @override
-  final SnapshotMetadata metadata;
-}
-
-class _Metadata extends Fake implements SnapshotMetadata {
-  _Metadata({required this.isFromCache});
-
-  @override
-  final bool isFromCache;
-  @override
-  bool get hasPendingWrites => false;
-}
-
-class _Document extends Fake
-    implements QueryDocumentSnapshot<Map<String, dynamic>> {
-  _Document(this.id, this.row);
-
-  @override
-  final String id;
-  final Map<String, dynamic> row;
-  @override
-  Map<String, dynamic> data() => row;
 }
 
 class _PublicGateway extends SparkGateway implements PrayerTagRevisions {
@@ -183,7 +186,7 @@ void main() {
     () async {
       final db = _Firestore()..rows['prayers'] = _prayers(80);
       final requested = db.rows['prayers']!.keys.take(61).toList();
-      final remote = FirestoreContentRemote(db);
+      final remote = FirestoreContentRemote(db.client);
 
       final result = await remote.fetchDocuments('prayers', [
         ...requested,
@@ -208,7 +211,7 @@ void main() {
       ..failRequest = 2;
     await expectLater(
       FirestoreContentRemote(
-        db,
+        db.client,
       ).fetchDocuments('prayers', db.rows['prayers']!.keys.toList()),
       throwsA(isA<FirebaseException>()),
     );
@@ -225,7 +228,7 @@ void main() {
           ..rows['prayerCategories'] = _prayers(3)
           ..failRequest = fromCache ? null : 1
           ..cachedCollection = fromCache ? 'prayerCategories' : null;
-        final gateway = FirebasePriestAccess(publicDb: db);
+        final gateway = FirebasePriestAccess(publicDb: db.client);
         addTearDown(gateway.close);
 
         await expectLater(
@@ -246,7 +249,7 @@ void main() {
   ) async {
     final blocked = Completer<void>();
     final db = _Firestore()..categoryDelay = blocked.future;
-    final gateway = FirebasePriestAccess(publicDb: db);
+    final gateway = FirebasePriestAccess(publicDb: db.client);
     Object? failure;
     unawaited(
       gateway.publicContent().then<void>(
@@ -279,7 +282,7 @@ void main() {
         ..rows['prayerCategories'] = {
           'restricted': {'priestOnly': true},
         };
-      final client = FirebasePriestAccess(publicDb: db);
+      final client = FirebasePriestAccess(publicDb: db.client);
       addTearDown(client.close);
       final gateway = _PublicGateway(client);
       var commits = 0;
@@ -314,7 +317,7 @@ void main() {
     'empty public snapshots still return both complete collections',
     () async {
       final db = _Firestore();
-      final gateway = FirebasePriestAccess(publicDb: db);
+      final gateway = FirebasePriestAccess(publicDb: db.client);
       addTearDown(gateway.close);
       final snapshot = await gateway.publicContent();
       expect(snapshot.prayers, isEmpty);
