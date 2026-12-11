@@ -397,3 +397,50 @@ bool _equal(Uint8List a, Uint8List b) {
   }
   return true;
 }
+
+/// Partial read of [names] from a verified manifest: every object by its
+/// manifest SHA, plus Codec 1, partitions, counts and collection digests
+/// (A1: per-object integrity for partial loading). No lookup/contentVersion.
+Future<Map<String, Map<String, Map<String, dynamic>>>> verifyCollections(
+  ReleaseManifest manifest,
+  List<String> names,
+  ObjectLoader load, {
+  Map<String, int> bits = kReleaseV1ProfileA,
+}) async {
+  final records = <String, Map<String, Map<String, dynamic>>>{};
+  for (final name in names) {
+    final spec = manifest.collections[name];
+    if (spec == null) continue;
+    final rows = <String, Map<String, dynamic>>{};
+    for (final ref in spec.objects) {
+      final raw = await load(ref);
+      verifyArtifact(raw, ref);
+      final packet = parseCanonical(raw);
+      requireValid(
+        packet is Map &&
+            packet['collection'] == name &&
+            packet['partition'] == ref.partition,
+        'schema',
+        'Shard identity mismatch',
+      );
+      final decoded = decodeShard(packet);
+      requireValid(decoded.length == ref.count, 'schema',
+          'Shard record count mismatch');
+      for (final MapEntry(key: id, value: row) in decoded.entries) {
+        requireValid(
+          !rows.containsKey(id) && partitionOf(id, bits[name]!) == ref.partition,
+          'partition',
+          'Duplicate ID or incorrect record partition',
+        );
+        rows[id] = row;
+      }
+    }
+    requireValid(
+      rows.length == spec.count && collectionDigest(rows) == spec.digest,
+      'digest',
+      'Collection digest or count mismatch',
+    );
+    records[name] = rows;
+  }
+  return records;
+}
