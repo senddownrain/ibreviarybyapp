@@ -34,6 +34,11 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
+      - name: Firestore client read guard and request counts
+        run: >-
+          flutter test --no-pub
+          test/firestore_client_read_guard_test.dart
+          test/firestore_read_safety_test.dart
       - name: App Check platform selection and emulator bypass
         run: |
           flutter test --no-pub test/services/firebase_app_check_test.dart

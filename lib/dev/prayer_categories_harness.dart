@@ -77,6 +77,14 @@ class _HarnessState extends State<PrayerCategoriesHarness> {
                 builder: (_, state) => PrayerCategoryScreen(
                   categoryId: state.pathParameters['id']!,
                 ),
+                routes: [
+                  GoRoute(
+                    path: 'search',
+                    builder: (_, state) => PrayerCatalogScreen.categorySearch(
+                      categoryId: state.pathParameters['id']!,
+                    ),
+                  ),
+                ],
               ),
               GoRoute(
                 path: 'prayer/:id',
@@ -192,6 +200,14 @@ class CategorySmokeAccess extends PriestAccessController {
     setGranted(false);
   }
   final PrayerAccessContent fixture;
+  int catalogLoadRequests = 0;
+
+  @override
+  Future<void> loadCatalog() {
+    catalogLoadRequests++;
+    return super.loadCatalog();
+  }
+
   bool get granted => state.content != null;
   void setGranted(bool value) => state = PriestAccessState(
     publicContent: fixture.publicOnly,

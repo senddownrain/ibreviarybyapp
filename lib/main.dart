@@ -34,6 +34,7 @@ import 'package:mybrev_flutter/theme/app_theme_controller.dart';
 import 'package:mybrev_flutter/theme/platform_design.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:mybrev_flutter/widgets/priest_access_lifecycle.dart';
+import 'package:mybrev_flutter/widgets/storage_notice_host.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -210,7 +211,11 @@ class MyBrevApp extends ConsumerWidget {
       routerConfig: router,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: Theme.of(context).appBarTheme.systemOverlayStyle!,
-        child: PriestAccessLifecycle(child: child ?? const SizedBox.shrink()),
+        // Said only when storage was actually rebuilt or limited.
+        child: StorageNoticeHost(
+          notice: HiveService.storageNotice,
+          child: PriestAccessLifecycle(child: child ?? const SizedBox.shrink()),
+        ),
       ),
       themeMode: preference.themeMode,
       themeAnimationDuration: Duration.zero,
