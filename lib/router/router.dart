@@ -500,8 +500,10 @@ final router = GoRouter(
                       pageBuilder: (context, state) => _branchPage(
                         state,
                         _prayerListRoute,
-                        PrayerCatalogScreen.categorySearch(
-                          categoryId: state.pathParameters['id']!,
+                        PrayerContentGate(
+                          child: PrayerCatalogScreen.categorySearch(
+                            categoryId: state.pathParameters['id']!,
+                          ),
                         ),
                       ),
                     ),

@@ -397,8 +397,12 @@ void main() {
       expect(find.text('Fixture legacy tagged'), findsNothing);
       expect(find.text('PRIVATE SHARED FIXTURE'), findsNothing);
 
+      final access =
+          scope.read(priestAccessProvider.notifier) as CategorySmokeAccess;
+      final catalogLoads = access.catalogLoadRequests;
       await tester.enterText(searchField, '  SYNTHETIC reader  ');
       await tester.pumpAndSettle();
+      expect(access.catalogLoadRequests, catalogLoads);
       expect(find.text('Fixture manual'), findsNothing);
       final result = find.text('Fixture leaf prayer');
       await tester.tap(result);

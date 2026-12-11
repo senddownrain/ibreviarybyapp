@@ -324,8 +324,10 @@ class _PrayerCatalogScreenState extends ConsumerState<PrayerCatalogScreen> {
         focusNode: _focus,
         selectedFilterCount: filter.selectedTags.length,
         onChanged: (value) {
-          setGlobalSearch?.call(value);
-          unawaited(ref.read(priestAccessProvider.notifier).loadCatalog());
+          if (setGlobalSearch != null) {
+            setGlobalSearch(value);
+            unawaited(ref.read(priestAccessProvider.notifier).loadCatalog());
+          }
           setState(() {});
         },
         onSubmitted: setGlobalSearch ?? (_) {},
