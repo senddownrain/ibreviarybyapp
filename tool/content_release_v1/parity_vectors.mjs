@@ -68,20 +68,42 @@ const lookupRecords = {
     'd-date': { id: 'd-date', _date: '25.12', _feast: 'christmas' },
     'd-period-num': { id: 'd-period-num', _periodType: 'ordinary', _periodWeekNumber: 3, _dayOfWeek: 0 },
     'd-period-str': { id: 'd-period-str', _periodType: 'lent', _periodWeekNumber: '2', _dayOfWeek: '5' },
-    'd-mixed': { id: 'd-mixed', _date: '01.01', _periodType: 'christmas', _periodWeekNumber: 1, _dayOfWeek: '3' },
+    'd-partial': { id: 'd-partial', _date: '01.01', _periodType: 'christmas', _dayOfWeek: '3' },
+    'd-retired': { id: 'd-retired', _obsolete: true, _date: '25.12', _feast: 'christmas', _periodType: 'lent', _periodWeekNumber: 2, _dayOfWeek: '5' },
+    'd-kept': { id: 'd-kept', _obsolete: false, _date: '26.12' },
     'office-for-dead': { id: 'office-for-dead' },
   })),
   liturgicalProperTexts: new Map(Object.entries({
     'p-1': { id: 'p-1', _date: '08.12', _feast: 'ignored-for-proper' },
+    'p-retired': { id: 'p-retired', _obsolete: true, _date: '08.12' },
   })),
   readings: new Map(Object.entries({
-    'r-1': { id: 'r-1', _date: '25.12', _dayId: 'd-date', _dayIds: ['d-date', 'd-mixed'] },
+    'r-1': { id: 'r-1', _date: '25.12', _dayId: 'd-date', _dayIds: ['d-date', 'd-partial'] },
     'r-2': { id: 'r-2', _periodType: 'ordinary', _periodWeekNumber: null, _dayOfWeek: 0 },
     'r-3': { id: 'r-3', _feast: 'christmas', _dayId: null },
     'r-4': { id: 'r-4', _periodType: 'easter', _periodWeekNumber: 2, _dayOfWeek: 6, _dayIds: [] },
+    'r-no-week': { id: 'r-no-week', _dayId: 'd-date', _periodType: 'lent', _dayOfWeek: 5 },
   })),
 };
 const lookupText = canonical(makeLookup(lookupRecords, canonical));
+// Shapes C3 refuses; the message is C3's own.
+const lookupRejected = [
+  ['readings', { id: 'x', _obsolete: true, _date: '08.12' }],
+  ['readings', { id: 'x', _periodType: 'lent', _dayOfWeek: 5 }],
+  ['readings', { id: 'x', _date: '08.12', _periodType: 'lent', _periodWeekNumber: 2, _dayOfWeek: '5' }],
+  ['days', { id: 'x', _date: '01.01', _periodType: 'christmas', _periodWeekNumber: 1, _dayOfWeek: '3' }],
+  ['days', { id: 'x', _feast: 'f', _periodType: 'advent', _periodWeekNumber: 2, _dayOfWeek: 5 }],
+  ['days', { id: 'x', _periodType: 'advent', _dayOfWeek: 5 }],
+  ['days', { id: 'x' }],
+  ['liturgicalProperTexts', { id: 'x' }],
+].map(([collection, row]) => {
+  try {
+    makeLookup({ [collection]: new Map([[row.id, row]]) }, canonical);
+  } catch (error) {
+    return { collection, row, message: error.message };
+  }
+  throw new Error(`C3 accepts ${JSON.stringify(row)}`);
+});
 
 const digestRows = new Map(Object.entries(shardRecords));
 const digestValue = collectionDigest(digestRows, digest);
@@ -101,7 +123,7 @@ const out = {
   keyOrder: { keys: keyOrder.map(units), canonicalHex: hex(canonical(keyObject)) },
   shard: { recordsJson: canonical(shardRecords), packetHex: hex(shardText), sha256: sha256(shardText) },
   lookup: { recordsJson: canonical(Object.fromEntries(Object.entries(lookupRecords)
-    .map(([name, rows]) => [name, Object.fromEntries(rows)]))), lookupHex: hex(lookupText), sha256: sha256(lookupText) },
+    .map(([name, rows]) => [name, Object.fromEntries(rows)]))), lookupHex: hex(lookupText), sha256: sha256(lookupText), rejected: lookupRejected },
   digest: { recordsJson: canonical(shardRecords), collectionDigest: digestValue,
     recordHashes: Object.fromEntries([...digestRows].map(([id, row]) => [id, digest(row)])),
     contentVersionWithTags: contentVersion(collections, 7, digest),

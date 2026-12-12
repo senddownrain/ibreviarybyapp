@@ -62,7 +62,7 @@ void main() {
     test('come from the pinned C1/C3 source', () {
       expect(
         vectors['source']['sha'],
-        '222a6663c4e65cbfc6fb47f16df8299971fa7570',
+        'cb93f7b49edea7398bd1728acdd0953bce70c68d',
       );
     });
 
@@ -140,6 +140,29 @@ void main() {
       final bytes = jcsBytes(makeLookup(input));
       expect(bytes, _hex(lookup['lookupHex'] as String));
       expect(sha256Hex(bytes), lookup['sha256']);
+    });
+
+    test('lookup refuses the shapes C3 refuses', () {
+      final rejected = (vectors['lookup'] as Map)['rejected'] as List;
+      expect(rejected, hasLength(8));
+      for (final item in rejected.cast<Map>()) {
+        final row = (item['row'] as Map).cast<String, dynamic>();
+        expect(
+          () => makeLookup({
+            item['collection'] as String: {'x': row},
+          }),
+          throwsA(
+            isA<ReleaseV1Error>()
+                .having((e) => e.code, 'code', 'lookup')
+                .having(
+                  (e) => e.message,
+                  'message',
+                  startsWith(item['message'] as String),
+                ),
+          ),
+          reason: '$item',
+        );
+      }
     });
 
     test('record hashes, collection digest and content version', () {
@@ -547,7 +570,7 @@ void main() {
     test('the public field allowlist is generated from the pinned C3', () {
       expect(
         kReleaseV1PublicFieldsSource,
-        '222a6663c4e65cbfc6fb47f16df8299971fa7570',
+        'cb93f7b49edea7398bd1728acdd0953bce70c68d',
       );
       expect(
         kReleaseV1PublicFields.keys.toSet(),
@@ -567,6 +590,27 @@ void main() {
       }
       expect(
         () => requirePublicFields('days', 'd', {'id': 'd', 'updatedAt': 1}),
+        _rejects('field'),
+      );
+      // #370: `_obsolete` is public; its reason and successor are service
+      // fields the projection drops.
+      for (final name in ['days', 'liturgicalProperTexts']) {
+        expect(kReleaseV1PublicFields[name], contains('_obsolete'));
+      }
+      for (final service in ['_obsoleteReason', '_supersededBy']) {
+        expect(
+          () => requirePublicFields('days', 'd', {'id': 'd', service: 'x'}),
+          _rejects('field'),
+        );
+      }
+      expect(
+        () => requirePublicFields('liturgicalDioceseOverrides', 'o', {
+          'id': 'o',
+          'action': 'suppress',
+          'celebrationId': 'c',
+          'dioceseId': 'pinsk',
+          'enabled': false,
+        }),
         _rejects('field'),
       );
       expect(

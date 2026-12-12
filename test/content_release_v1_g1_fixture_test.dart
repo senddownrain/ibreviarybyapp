@@ -1,4 +1,4 @@
-// The shared G1 wire fixture (senddownrain/mybrev@e82e29ef, the same SHA
+// The shared G1 wire fixture (senddownrain/mybrev@b0283478, the same SHA
 // as Web C4): exact bytes of the C1.2a Publisher chain N → N+1 → N+2, the
 // V1 coverage chain (profile A) and the 51 negative overlays, installed
 // through the real updater into a temporary Hive store.

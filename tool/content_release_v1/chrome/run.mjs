@@ -221,6 +221,6 @@ try {
   server.closeAllConnections();
   for (const dir of profiles) rmSync(dir, { recursive: true, force: true });
 }
-writeFileSync(reportFile, `${JSON.stringify({ scope: 'LOCAL ONLY, SYNTHETIC G1 fixture mybrev@e82e29ef', browser: version, blockedOrigins: [...blocked], steps, failures }, null, 2)}\n`);
+writeFileSync(reportFile, `${JSON.stringify({ scope: 'LOCAL ONLY, SYNTHETIC G1 fixture mybrev@b0283478', browser: version, blockedOrigins: [...blocked], steps, failures }, null, 2)}\n`);
 console.log(failures.length ? `FAILED ${failures.length}` : 'ALL PASS', version);
 process.exitCode = failures.length ? 1 : 0;

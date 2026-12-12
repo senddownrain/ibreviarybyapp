@@ -11,9 +11,9 @@ import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/content/release_v1/engine_keys.dart';
 import 'package:mybrev_flutter/content/release_v1/errors.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
+import 'package:mybrev_flutter/content/release_v1/lookup.dart';
 import 'package:mybrev_flutter/content/release_v1/object_cache.dart';
 import 'package:mybrev_flutter/content/release_v1/release_v1_updater.dart';
-import 'package:mybrev_flutter/content/release_v1/verifier.dart';
 import 'package:mybrev_flutter/ordo/readings_runtime.dart';
 import 'package:mybrev_flutter/ordo/runtime.dart';
 import 'package:mybrev_flutter/services/days_index.dart';
@@ -271,7 +271,7 @@ void main() {
         compared++;
       }
       // The guard names exactly the `days` shapes G1 marks fail-closed
-      // (a retired reading is refused earlier, by the field allowlist).
+      // (a retired reading is refused by the lookup check instead).
       final conflicts = periodKeyConflicts(records);
       final failClosed = [
         for (final finding in item['diagnostics']['findings'] as List)
@@ -286,10 +286,76 @@ void main() {
     }
     expect(compared, greaterThan(0));
     expect(
-      () =>
-          requirePublicFields('readings', 'r', {'id': 'r', '_obsolete': true}),
+      () => makeLookup({
+        'readings': {
+          'r': {'id': 'r', '_date': '08.12', '_obsolete': true},
+        },
+      }),
       throwsA(isA<ReleaseV1Error>()),
     );
+  });
+
+  test('retired days and Propers: kept by ID, never selected', () async {
+    final records = corpus();
+    const retired = '<p>RETIRED</p>';
+    void retire(String name, String id, Map<String, dynamic> row) =>
+        records[name]![id] = {
+          ...row,
+          'id': id,
+          '_obsolete': true,
+          'laudesAnt1': retired,
+        };
+    retire('days', 'old-date', {'_date': '09.12'});
+    retire('days', 'old-feast', {'_feast': 'feast-christking'});
+    retire('days', 'old-period', {
+      '_periodType': 'advent',
+      '_periodWeekNumber': 2,
+      '_dayOfWeek': 4,
+    });
+    retire('liturgicalProperTexts', 'old-proper', {
+      '_date': '08.12',
+      '_schema': 2,
+      '_celebrationId': 'cel-1',
+    });
+    build(records, seq: 1).publish(transport);
+    expect((await updater().update()).status, ReleaseV1Status.installed);
+    for (final (name, id) in [
+      ('days', 'old-date'),
+      ('days', 'old-feast'),
+      ('days', 'old-period'),
+      ('liturgicalProperTexts', 'old-proper'),
+    ]) {
+      expect((store.collection(name).get(id) as Map)['_obsolete'], isTrue);
+    }
+    expect(DaysIndex.idByPeriod('advent', 2, 4), isNull);
+    expect(DaysIndex.idsByDate(['09.12']), ['day-9']);
+    expect(DaysIndex.idsByFeast(['feast-christking']), isEmpty);
+    expect(ProperTextsIndex.idsByDate(['08.12']), ['p-1']);
+    var shown = 0;
+    for (final diocese in _dioceses) {
+      for (
+        var date = DateTime(2026, 11, 22);
+        date.isBefore(DateTime(2026, 12, 13));
+        date = DateTime(date.year, date.month, date.day + 1)
+      ) {
+        final content = LiturgicalContentService().contentForDate(
+          date,
+          diocese: diocese,
+        );
+        for (final day in [
+          for (final option in content.options) ?option.day,
+          ...content.itemsDays.values,
+        ]) {
+          shown++;
+          expect(
+            day.toMap().toString(),
+            isNot(contains('RETIRED')),
+            reason: '$diocese $date ${day.id}',
+          );
+        }
+      }
+    }
+    expect(shown, greaterThan(0));
   });
 
   group('conflicts fail closed with a diagnosis', () {
@@ -312,6 +378,32 @@ void main() {
             'r0': period('r0', 0, 4),
             'rn': period('rn', null, 4),
             'absent': {'id': 'absent', '_periodType': 'advent'},
+          },
+        }),
+        isEmpty,
+      );
+    });
+
+    test('a retired day the engines read by ID is refused', () {
+      for (final id in [
+        'advent-w2-d4',
+        'ordinary-w33-d1',
+        'christmas-02-01',
+        'office-for-dead',
+      ]) {
+        expect(
+          periodKeyConflicts({
+            'days': {
+              id: {'id': id, '_obsolete': true},
+            },
+          }),
+          ['days/$id is retired but the engines read it by ID'],
+        );
+      }
+      expect(
+        periodKeyConflicts({
+          'days': {
+            '08-12-old': {'id': '08-12-old', '_obsolete': true},
           },
         }),
         isEmpty,

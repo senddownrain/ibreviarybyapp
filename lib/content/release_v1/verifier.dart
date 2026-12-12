@@ -500,6 +500,12 @@ Future<Map<String, Map<String, Map<String, dynamic>>>> verifyCollections(
   return records;
 }
 
+const _calendarDefinitions = {
+  'liturgicalCelebrations',
+  'liturgicalDioceseOverrides',
+  'liturgicalYearOverrides',
+};
+
 /// Top-level public field allowlist of C3 (generated from the pinned
 /// schema): no unregistered field and no missing required field. Nested
 /// shapes are covered by the digest/SHA chain of the trusted publisher.
@@ -514,5 +520,11 @@ void requirePublicFields(String collection, String id, Map row) {
     'field',
     'Unregistered or missing public fields at $collection/$id: '
         'unknown $unknown, missing $missing',
+  );
+  // C3 `isDisabledCalendarDefinition`: left out of the projection.
+  requireValid(
+    row['enabled'] != false || !_calendarDefinitions.contains(collection),
+    'field',
+    'Disabled definition in a public shard at $collection/$id',
   );
 }

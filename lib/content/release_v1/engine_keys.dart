@@ -1,4 +1,14 @@
 import 'package:mybrev_flutter/content/release_v1/errors.dart';
+import 'package:mybrev_flutter/utils/liturgical_day_resolution.dart';
+
+/// `days` the engines read directly by a computed ID: the canonical period
+/// day (also the psalter fallback), the seasonal date and the Office for the
+/// Dead. Neither the Web nor the app checks `_obsolete` there.
+final _periodDayId = RegExp(r'^[a-z]+-w\d+-d[1-7]$');
+bool _readById(String id) =>
+    id == 'office-for-dead' ||
+    _periodDayId.hasMatch(id) ||
+    isSeasonalDateDocumentId(id);
 
 /// Period selector forms the local indexes coerce (Wave 2 decision 5).
 ///
@@ -18,7 +28,10 @@ import 'package:mybrev_flutter/content/release_v1/errors.dart';
 ///   `DaysIndex` does not);
 /// * two `days` under one coerced key (the engines would pick by their own
 ///   order, not by the data);
-/// * `readings` with a string week or day (the Web asks for numbers only).
+/// * `readings` with a string week or day (the Web asks for numbers only);
+/// * a retired (`_obsolete`) day under an ID the engines read directly: it
+///   would be displayed. Other retired days and Propers are kept by ID and no
+///   index names them.
 List<String> periodKeyConflicts(
   Map<String, Map<String, Map<String, dynamic>>> records,
 ) {
@@ -32,8 +45,12 @@ List<String> periodKeyConflicts(
   final byKey = <String, List<String>>{};
   for (final id in days.keys.toList()..sort()) {
     final row = days[id]!;
-    // Retired documents have no selectors in either engine.
-    if (row['_obsolete'] == true) continue;
+    if (row['_obsolete'] == true) {
+      if (_readById(id)) {
+        conflicts.add('days/$id is retired but the engines read it by ID');
+      }
+      continue;
+    }
     final week = row['_periodWeekNumber'];
     final day = row['_dayOfWeek'];
     if (row['_periodType'] == null || week == null || day == null) continue;

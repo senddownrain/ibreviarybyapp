@@ -1,7 +1,7 @@
 {
  "source": {
   "repository": "senddownrain/mybrev",
-  "sha": "222a6663c4e65cbfc6fb47f16df8299971fa7570",
+  "sha": "cb93f7b49edea7398bd1728acdd0953bce70c68d",
   "modules": [
    "scripts/content/publisher/canonical.mjs",
    "scripts/content/release-builder/codec.mjs",
@@ -478,9 +478,85 @@
   "sha256": "ec60145cfb5b728514585e17462cc61d4dd14d2bf0012c1132b9ed133d53d8e5"
  },
  "lookup": {
-  "recordsJson": "{\"days\":{\"d-date\":{\"_date\":\"25.12\",\"_feast\":\"christmas\",\"id\":\"d-date\"},\"d-mixed\":{\"_date\":\"01.01\",\"_dayOfWeek\":\"3\",\"_periodType\":\"christmas\",\"_periodWeekNumber\":1,\"id\":\"d-mixed\"},\"d-period-num\":{\"_dayOfWeek\":0,\"_periodType\":\"ordinary\",\"_periodWeekNumber\":3,\"id\":\"d-period-num\"},\"d-period-str\":{\"_dayOfWeek\":\"5\",\"_periodType\":\"lent\",\"_periodWeekNumber\":\"2\",\"id\":\"d-period-str\"},\"office-for-dead\":{\"id\":\"office-for-dead\"}},\"liturgicalProperTexts\":{\"p-1\":{\"_date\":\"08.12\",\"_feast\":\"ignored-for-proper\",\"id\":\"p-1\"}},\"readings\":{\"r-1\":{\"_date\":\"25.12\",\"_dayId\":\"d-date\",\"_dayIds\":[\"d-date\",\"d-mixed\"],\"id\":\"r-1\"},\"r-2\":{\"_dayOfWeek\":0,\"_periodType\":\"ordinary\",\"_periodWeekNumber\":null,\"id\":\"r-2\"},\"r-3\":{\"_dayId\":null,\"_feast\":\"christmas\",\"id\":\"r-3\"},\"r-4\":{\"_dayIds\":[],\"_dayOfWeek\":6,\"_periodType\":\"easter\",\"_periodWeekNumber\":2,\"id\":\"r-4\"}}}",
-  "lookupHex": "7b22636f64656356657273696f6e223a312c22656e7472696573223a5b5b5b2264617973222c2264617465222c2230312e3031225d2c5b22642d6d69786564225d5d2c5b5b2264617973222c2264617465222c2232352e3132225d2c5b22642d64617465225d5d2c5b5b2264617973222c226665617374222c226368726973746d6173225d2c5b22642d64617465225d5d2c5b5b2264617973222c22706572696f64222c226c656e74222c2232222c2235225d2c5b22642d706572696f642d737472225d5d2c5b5b2264617973222c22706572696f64222c226f7264696e617279222c332c305d2c5b22642d706572696f642d6e756d225d5d2c5b5b226c69747572676963616c50726f7065725465787473222c2264617465222c2230382e3132225d2c5b22702d31225d5d2c5b5b2272656164696e6773222c2264617465222c2232352e3132225d2c5b22722d31225d5d2c5b5b2272656164696e6773222c226461794964222c22642d64617465225d2c5b22722d31225d5d2c5b5b2272656164696e6773222c226461794964222c22642d6d69786564225d2c5b22722d31225d5d2c5b5b2272656164696e6773222c226461794964222c6e756c6c5d2c5b22722d33225d5d2c5b5b2272656164696e6773222c226665617374222c226368726973746d6173225d2c5b22722d33225d5d2c5b5b2272656164696e6773222c22706572696f64222c22656173746572222c322c365d2c5b22722d34225d5d2c5b5b2272656164696e6773222c22706572696f64222c226f7264696e617279222c6e756c6c2c305d2c5b22722d32225d5d5d2c226b696e64223a226c6f6f6b7570227d",
-  "sha256": "6548047c883ec51d6ea01595ae9fce628b6c7aed343c3b0623f5cfdfaba415e0"
+  "recordsJson": "{\"days\":{\"d-date\":{\"_date\":\"25.12\",\"_feast\":\"christmas\",\"id\":\"d-date\"},\"d-kept\":{\"_date\":\"26.12\",\"_obsolete\":false,\"id\":\"d-kept\"},\"d-partial\":{\"_date\":\"01.01\",\"_dayOfWeek\":\"3\",\"_periodType\":\"christmas\",\"id\":\"d-partial\"},\"d-period-num\":{\"_dayOfWeek\":0,\"_periodType\":\"ordinary\",\"_periodWeekNumber\":3,\"id\":\"d-period-num\"},\"d-period-str\":{\"_dayOfWeek\":\"5\",\"_periodType\":\"lent\",\"_periodWeekNumber\":\"2\",\"id\":\"d-period-str\"},\"d-retired\":{\"_date\":\"25.12\",\"_dayOfWeek\":\"5\",\"_feast\":\"christmas\",\"_obsolete\":true,\"_periodType\":\"lent\",\"_periodWeekNumber\":2,\"id\":\"d-retired\"},\"office-for-dead\":{\"id\":\"office-for-dead\"}},\"liturgicalProperTexts\":{\"p-1\":{\"_date\":\"08.12\",\"_feast\":\"ignored-for-proper\",\"id\":\"p-1\"},\"p-retired\":{\"_date\":\"08.12\",\"_obsolete\":true,\"id\":\"p-retired\"}},\"readings\":{\"r-1\":{\"_date\":\"25.12\",\"_dayId\":\"d-date\",\"_dayIds\":[\"d-date\",\"d-partial\"],\"id\":\"r-1\"},\"r-2\":{\"_dayOfWeek\":0,\"_periodType\":\"ordinary\",\"_periodWeekNumber\":null,\"id\":\"r-2\"},\"r-3\":{\"_dayId\":null,\"_feast\":\"christmas\",\"id\":\"r-3\"},\"r-4\":{\"_dayIds\":[],\"_dayOfWeek\":6,\"_periodType\":\"easter\",\"_periodWeekNumber\":2,\"id\":\"r-4\"},\"r-no-week\":{\"_dayId\":\"d-date\",\"_dayOfWeek\":5,\"_periodType\":\"lent\",\"id\":\"r-no-week\"}}}",
+  "lookupHex": "7b22636f64656356657273696f6e223a312c22656e7472696573223a5b5b5b2264617973222c2264617465222c2230312e3031225d2c5b22642d7061727469616c225d5d2c5b5b2264617973222c2264617465222c2232352e3132225d2c5b22642d64617465225d5d2c5b5b2264617973222c2264617465222c2232362e3132225d2c5b22642d6b657074225d5d2c5b5b2264617973222c226665617374222c226368726973746d6173225d2c5b22642d64617465225d5d2c5b5b2264617973222c22706572696f64222c226c656e74222c2232222c2235225d2c5b22642d706572696f642d737472225d5d2c5b5b2264617973222c22706572696f64222c226f7264696e617279222c332c305d2c5b22642d706572696f642d6e756d225d5d2c5b5b226c69747572676963616c50726f7065725465787473222c2264617465222c2230382e3132225d2c5b22702d31225d5d2c5b5b2272656164696e6773222c2264617465222c2232352e3132225d2c5b22722d31225d5d2c5b5b2272656164696e6773222c226461794964222c22642d64617465225d2c5b22722d31222c22722d6e6f2d7765656b225d5d2c5b5b2272656164696e6773222c226461794964222c22642d7061727469616c225d2c5b22722d31225d5d2c5b5b2272656164696e6773222c226461794964222c6e756c6c5d2c5b22722d33225d5d2c5b5b2272656164696e6773222c226665617374222c226368726973746d6173225d2c5b22722d33225d5d2c5b5b2272656164696e6773222c22706572696f64222c22656173746572222c322c365d2c5b22722d34225d5d2c5b5b2272656164696e6773222c22706572696f64222c226f7264696e617279222c6e756c6c2c305d2c5b22722d32225d5d5d2c226b696e64223a226c6f6f6b7570227d",
+  "sha256": "66831791073699d49741d9f6fe9dddd8ec2560b1d7e0c5699588ed28ecdb1246",
+  "rejected": [
+   {
+    "collection": "readings",
+    "row": {
+     "id": "x",
+     "_obsolete": true,
+     "_date": "08.12"
+    },
+    "message": "Obsolete readings have divergent client semantics"
+   },
+   {
+    "collection": "readings",
+    "row": {
+     "id": "x",
+     "_periodType": "lent",
+     "_dayOfWeek": 5
+    },
+    "message": "Record has no supported lookup selector"
+   },
+   {
+    "collection": "readings",
+    "row": {
+     "id": "x",
+     "_date": "08.12",
+     "_periodType": "lent",
+     "_periodWeekNumber": 2,
+     "_dayOfWeek": "5"
+    },
+    "message": "Incomplete or invalid period selector"
+   },
+   {
+    "collection": "days",
+    "row": {
+     "id": "x",
+     "_date": "01.01",
+     "_periodType": "christmas",
+     "_periodWeekNumber": 1,
+     "_dayOfWeek": "3"
+    },
+    "message": "Mixed day period types have divergent client semantics"
+   },
+   {
+    "collection": "days",
+    "row": {
+     "id": "x",
+     "_feast": "f",
+     "_periodType": "advent",
+     "_periodWeekNumber": 2,
+     "_dayOfWeek": 5
+    },
+    "message": "Day has divergent feast and period selectors"
+   },
+   {
+    "collection": "days",
+    "row": {
+     "id": "x",
+     "_periodType": "advent",
+     "_dayOfWeek": 5
+    },
+    "message": "Record has no supported lookup selector"
+   },
+   {
+    "collection": "days",
+    "row": {
+     "id": "x"
+    },
+    "message": "Record has no supported lookup selector"
+   },
+   {
+    "collection": "liturgicalProperTexts",
+    "row": {
+     "id": "x"
+    },
+    "message": "Record has no supported lookup selector"
+   }
+  ]
  },
  "digest": {
   "recordsJson": "{\"10\":{\"id\":\"10\",\"number\":-0.25,\"title\":\"C: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"unicode\":\"😀 ў\"},\"9\":{\"id\":\"9\",\"title\":\"A: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \"},\"day-01\":{\"ant\":\"C: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"empty\":[],\"flag\":true,\"id\":\"day-01\",\"none\":null,\"obj\":{},\"title\":\"B: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \"},\"day-02\":{\"id\":\"day-02\",\"parts\":[\"B: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"short\",{\"n\":1.5,\"nested\":\"A: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \"}],\"title\":\"A: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"week\":2}}",
