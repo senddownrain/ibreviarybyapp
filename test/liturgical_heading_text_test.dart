@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mybrev_flutter/widgets/liturgical_date_navigation_row.dart';
 import 'package:mybrev_flutter/widgets/liturgical_heading_text.dart';
+import 'package:mybrev_flutter/widgets/wrapping_title.dart';
 
 void main() {
   setUpAll(() async {
@@ -64,6 +65,50 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a category title keeps whole words at 200 percent', (
+    tester,
+  ) async {
+    const title = 'Штодзённыя малітвы з доўгай назвай катэгорыі';
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Scaffold(
+            body: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: WrappingTitle(
+                title,
+                style: TextStyle(
+                  fontFamily: 'DateTest',
+                  fontSize: 32,
+                  fontWeight: FontWeight.w700,
+                ),
+                compactFontSize: 20,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final paragraph = tester.renderObject<RenderParagraph>(find.text(title));
+    expect(paragraph.textScaler.scale(20), 40);
+    var offset = 0;
+    for (final word in title.split(' ')) {
+      expect(
+        paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: offset, extentOffset: offset + word.length),
+        ),
+        hasLength(1),
+        reason: word,
+      );
+      offset += word.length + 1;
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('320 dp at 200 percent keeps whole Belarusian heading words', (
     tester,

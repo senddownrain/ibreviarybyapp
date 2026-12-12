@@ -9,6 +9,7 @@ import 'package:mybrev_flutter/analytics/local_analytics.dart'
 import 'package:mybrev_flutter/analytics/reader_hooks.dart';
 import 'package:mybrev_flutter/widgets/horizontal_swipe_navigation.dart';
 import 'package:mybrev_flutter/widgets/reader/hour_switcher_pill.dart';
+import 'package:mybrev_flutter/widgets/wrapping_title.dart';
 
 export 'package:mybrev_flutter/widgets/app_overflow_menu.dart'
     show ReaderSecondaryAction;
@@ -759,10 +760,8 @@ class ReaderContextHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final accent = accentColor ?? cs.primary;
-    final titleText = Text(
-      title,
-      style: ReaderTheme.of(context).documentTitle(),
-    );
+    final titleStyle = ReaderTheme.of(context).documentTitle();
+    final titleText = WrappingTitle(title, style: titleStyle);
 
     return SizedBox(
       width: double.infinity,
@@ -784,11 +783,11 @@ class ReaderContextHeader extends StatelessWidget {
               ),
             if ((subtitle ?? '').isNotEmpty) ...[
               const SizedBox(height: 7),
-              Text(
+              WrappingTitle(
                 subtitle!,
                 style:
                     subtitleStyle ??
-                    Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    Theme.of(context).textTheme.bodyMedium!.copyWith(
                       color: cs.onSurfaceVariant,
                       height: 1.45,
                     ),
@@ -808,13 +807,33 @@ class ReaderContextHeader extends StatelessWidget {
                   child: Padding(
                     key: titleAnchorKey,
                     padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(child: titleText),
-                        const SizedBox(width: 8),
-                        Icon(Icons.keyboard_arrow_down_rounded, color: accent),
-                      ],
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final chevron = Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: accent,
+                        );
+                        if (!WrappingTitle.wordsFit(
+                          context,
+                          title,
+                          titleStyle,
+                          constraints.maxWidth - 32,
+                        )) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [titleText, chevron],
+                          );
+                        }
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(child: titleText),
+                            const SizedBox(width: 8),
+                            chevron,
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),

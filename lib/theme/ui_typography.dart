@@ -11,6 +11,15 @@ abstract final class UiTypography {
     context,
   ).textTheme.titleMedium!.copyWith(fontSize: 17, height: 1.33);
 
+  static TextStyle pageTitle(BuildContext context) => Theme.of(context)
+      .textTheme
+      .headlineLarge!
+      .copyWith(height: 1.18, fontWeight: FontWeight.w700);
+
+  /// Dense controls and their headings need separate lines at large text.
+  static bool usesLargeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(18) >= 27;
+
   static TextStyle body(BuildContext context) {
     final theme = Theme.of(context);
     return theme.textTheme.bodyLarge!.copyWith(
