@@ -21,6 +21,8 @@ import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/services/prayer_category_tree.dart';
 import 'package:mybrev_flutter/theme/glass.dart';
 import 'package:mybrev_flutter/theme/reader.dart';
+import 'package:mybrev_flutter/theme/ui_typography.dart';
+import 'package:mybrev_flutter/widgets/wrapping_title.dart';
 import 'package:mybrev_flutter/utils/system_insets.dart';
 import 'package:mybrev_flutter/widgets/floating_top_actions.dart';
 import 'package:mybrev_flutter/widgets/prayer_category_comment.dart';
@@ -69,10 +71,11 @@ class PrayersScreen extends ConsumerWidget {
                 MediaQuery.paddingOf(context).bottom + 24,
               ),
               children: [
-                Text(
+                WrappingTitle(
                   'Малітоўнік',
                   key: const Key('prayerbook-title'),
                   style: ReaderTheme.of(context).displayTitle(36),
+                  compactFontSize: 28,
                 ),
                 const ProtectedCatalogControl(),
                 const NovenaSuggestionSlot(),
@@ -462,16 +465,15 @@ class PrayerCategoriesScreen extends ConsumerWidget {
                 152 + MediaQuery.viewPaddingOf(context).bottom,
               ),
               children: [
-                Text(
+                WrappingTitle(
                   'Катэгорыі',
-                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: UiTypography.pageTitle(context),
+                  compactFontSize: 20,
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'Стандартныя можна схаваць, асабістыя — змяняць і выдаляць.',
-                  style: TextStyle(color: cs.onSurfaceVariant),
+                  style: UiTypography.metadata(context),
                 ),
                 const ProtectedCatalogControl(),
                 const SizedBox(height: 24),
@@ -617,6 +619,27 @@ class PrayerListRow extends ConsumerWidget {
         .favoriteIds
         .contains(prayer.id);
     final cs = Theme.of(context).colorScheme;
+    final titleStyle = UiTypography.title(
+      context,
+    ).copyWith(color: cs.onSurface);
+    final title = WrappingTitle(prayer.displayTitle, style: titleStyle);
+    final actions = [
+      if (showFavorite)
+        IconButton(
+          key: ValueKey('favorite-${prayer.id}'),
+          tooltip: favorite ? 'Выдаліць з абраных' : 'Дадаць у абраныя',
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            ref.read(settingsProvider.notifier).toggleFavorite(prayer.id);
+          },
+          icon: PhosphorIcon(
+            favorite ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
+            color: favorite ? cs.error : cs.onSurfaceVariant,
+            size: 21,
+          ),
+        ),
+      Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
+    ];
     return Semantics(
       button: true,
       label: prayer.displayTitle,
@@ -628,39 +651,42 @@ class PrayerListRow extends ConsumerWidget {
         },
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 62),
-          child: Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Text(
-                    prayer.displayTitle,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleMedium?.copyWith(height: 1.3),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final titleWidth =
+                  constraints.maxWidth - 24 - (showFavorite ? 48 : 0);
+              if (!WrappingTitle.wordsFit(
+                context,
+                prayer.displayTitle,
+                titleStyle,
+                titleWidth,
+              )) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: title,
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: actions,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: title,
+                    ),
                   ),
-                ),
-              ),
-              if (showFavorite)
-                IconButton(
-                  key: ValueKey('favorite-${prayer.id}'),
-                  tooltip: favorite ? 'Выдаліць з абраных' : 'Дадаць у абраныя',
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    ref
-                        .read(settingsProvider.notifier)
-                        .toggleFavorite(prayer.id);
-                  },
-                  icon: PhosphorIcon(
-                    favorite
-                        ? PhosphorIconsFill.heart
-                        : PhosphorIconsRegular.heart,
-                    color: favorite ? cs.error : cs.onSurfaceVariant,
-                    size: 21,
-                  ),
-                ),
-              Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            ],
+                  ...actions,
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -713,15 +739,14 @@ class _PrayerListPage extends StatelessWidget {
                     MediaQuery.viewPaddingOf(context).bottom,
               ),
               children: [
-                Text(
+                WrappingTitle(
                   title,
-                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: UiTypography.pageTitle(context),
+                  compactFontSize: 20,
                 ),
                 if (subtitle case final subtitle?) ...[
                   const SizedBox(height: 6),
-                  Text(subtitle, style: TextStyle(color: cs.onSurfaceVariant)),
+                  Text(subtitle, style: UiTypography.metadata(context)),
                 ],
                 if (commentSection case final comment?) ...[
                   const SizedBox(height: 8),
@@ -1036,11 +1061,15 @@ class _DestinationRow extends StatelessWidget {
     contentPadding: EdgeInsets.zero,
     minTileHeight: 58,
     leading: leading ?? Icon(icon),
-    title: Text(
+    title: WrappingTitle(
       title,
-      style: titleColor == null ? null : TextStyle(color: titleColor),
+      style: UiTypography.title(
+        context,
+      ).copyWith(color: titleColor ?? Theme.of(context).colorScheme.onSurface),
     ),
-    subtitle: subtitle == null ? null : Text(subtitle!),
+    subtitle: subtitle == null
+        ? null
+        : Text(subtitle!, style: UiTypography.metadata(context)),
     trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
     onTap: onTap,
   );
@@ -1065,9 +1094,13 @@ class _ManageCategoryRow extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
     contentPadding: EdgeInsets.zero,
     leading: CategoryIcon(category.displayIconKey),
-    title: Text(category.readerName),
+    title: WrappingTitle(
+      category.readerName,
+      style: UiTypography.title(context),
+    ),
     subtitle: Text(
       category.isGlobal ? 'Стандартная катэгорыя' : 'Ваша катэгорыя',
+      style: UiTypography.metadata(context),
     ),
     trailing: Row(
       mainAxisSize: MainAxisSize.min,

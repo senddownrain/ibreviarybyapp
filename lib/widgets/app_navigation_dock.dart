@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'package:mybrev_flutter/navigation/app_navigation.dart';
 import 'package:mybrev_flutter/theme/platform_design.dart';
+import 'package:mybrev_flutter/theme/ui_typography.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
 
 class AppNavigationDock extends StatelessWidget {
@@ -57,26 +56,11 @@ class AppNavigationDock extends StatelessWidget {
     final ios = usesCupertinoGlass(context);
     final platformKey = Key(ios ? 'app-dock-ios' : 'app-dock-android');
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
-    final labelLineHeight = MediaQuery.textScalerOf(context).scale(10.5);
-    final labelLines = labelLineHeight >= 17
-        ? 4
-        : labelLineHeight >= 13
-        ? 3
-        : 2;
-    final expandedFullDockHeight = math.max(
-      ios ? 62.0 : 60.0,
-      22 + 2 + labelLineHeight * labelLines + 12,
-    );
     final systemNavigationStripColor = Theme.of(
       context,
     ).colorScheme.surface.withValues(alpha: 0.72);
     return Container(
       key: platformKey,
-      height:
-          (mode == ReaderChromeMode.full
-              ? math.max(78, expandedFullDockHeight + 16)
-              : 72) +
-          bottom,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -90,27 +74,20 @@ class AppNavigationDock extends StatelessWidget {
         ),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: mode == ReaderChromeMode.full
-                    ? _FullDock(
-                        height: expandedFullDockHeight,
-                        labelLines: labelLines,
-                        activeBranch: activeBranch,
-                        items: _items,
-                        onSelect: onSelect,
-                      )
-                    : _CompactDock(
-                        branch: activeBranch,
-                        item: _items[activeBranch.index],
-                        onExpand: onExpand,
-                      ),
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+            child: mode == ReaderChromeMode.full
+                ? _FullDock(
+                    activeBranch: activeBranch,
+                    items: _items,
+                    onSelect: onSelect,
+                  )
+                : _CompactDock(
+                    item: _items[activeBranch.index],
+                    onExpand: onExpand,
+                  ),
           ),
           SizedBox(
             key: const Key('app-dock-system-navigation-strip'),
@@ -125,15 +102,11 @@ class AppNavigationDock extends StatelessWidget {
 
 class _FullDock extends StatelessWidget {
   const _FullDock({
-    required this.height,
-    required this.labelLines,
     required this.activeBranch,
     required this.items,
     required this.onSelect,
   });
 
-  final double height;
-  final int labelLines;
   final AppBranch activeBranch;
   final List<({String label, PhosphorIconData icon, PhosphorIconData selected})>
   items;
@@ -142,30 +115,64 @@ class _FullDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ios = usesCupertinoGlass(context);
-    final cs = Theme.of(context).colorScheme;
+    final style = UiTypography.dockLabel(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 480),
       child: AdaptiveChromeSurface(
         key: const Key('app-dock-full'),
         role: ChromeSurfaceRole.navigation,
         borderRadius: BorderRadius.circular(ios ? 30 : 24),
-        child: SizedBox(
-          height: height,
-          child: Row(
-            children: [
-              for (var index = 0; index < items.length; index++)
-                Expanded(
-                  child: _DockDestination(
-                    item: items[index],
-                    labelLines: labelLines,
-                    selected: index == activeBranch.index,
-                    colorScheme: cs,
-                    ios: ios,
-                    onTap: () => onSelect(AppBranch.values[index]),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final painter = TextPainter(
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              locale: Localizations.maybeLocaleOf(context),
+            );
+            // Measure the selected weight for every label so branch changes
+            // cannot reflow the dock.
+            final selectedStyle = style.copyWith(fontWeight: FontWeight.w700);
+            var minColumnWidth = 48.0;
+            for (final item in items) {
+              painter.text = TextSpan(text: item.label, style: selectedStyle);
+              painter.layout();
+              final width =
+                  painter.width + _DockDestination.horizontalPadding * 2;
+              if (width > minColumnWidth) minColumnWidth = width;
+            }
+            painter.dispose();
+            final columns = switch (constraints.maxWidth / minColumnWidth) {
+              >= 4 => 4,
+              >= 2 => 2,
+              _ => 1,
+            };
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var start = 0; start < items.length; start += columns)
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (
+                          var index = start;
+                          index < start + columns;
+                          index++
+                        )
+                          Expanded(
+                            child: _DockDestination(
+                              item: items[index],
+                              labelStyle: style,
+                              selected: index == activeBranch.index,
+                              onTap: () => onSelect(AppBranch.values[index]),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -175,84 +182,87 @@ class _FullDock extends StatelessWidget {
 class _DockDestination extends StatelessWidget {
   const _DockDestination({
     required this.item,
-    required this.labelLines,
+    required this.labelStyle,
     required this.selected,
-    required this.colorScheme,
-    required this.ios,
     required this.onTap,
   });
 
   final ({String label, PhosphorIconData icon, PhosphorIconData selected}) item;
-  final int labelLines;
+  final TextStyle labelStyle;
   final bool selected;
-  final ColorScheme colorScheme;
-  final bool ios;
   final VoidCallback onTap;
 
+  static const horizontalPadding = 4.0;
+
   @override
-  Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    button: true,
-    label: item.label,
-    child: InkResponse(
-      key: Key('app-destination-${item.label}'),
-      onTap: onTap,
-      containedInkWell: true,
-      highlightShape: BoxShape.rectangle,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
-        child: DecoratedBox(
-          decoration: selected
-              ? BoxDecoration(
-                  color: ios
-                      ? colorScheme.primary.withValues(alpha: 0.13)
-                      : colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(18),
-                )
-              : const BoxDecoration(),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              PhosphorIcon(
-                selected ? item.selected : item.icon,
-                size: 22,
-                color: selected
-                    ? (ios
-                          ? colorScheme.primary
-                          : colorScheme.onSecondaryContainer)
-                    : colorScheme.onSurfaceVariant,
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final ios = usesCupertinoGlass(context);
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: item.label,
+      child: InkResponse(
+        key: Key('app-destination-${item.label}'),
+        onTap: onTap,
+        containedInkWell: true,
+        highlightShape: BoxShape.rectangle,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: 5,
+            ),
+            child: DecoratedBox(
+              decoration: selected
+                  ? BoxDecoration(
+                      color: ios
+                          ? colorScheme.primary.withValues(alpha: 0.13)
+                          : colorScheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(18),
+                    )
+                  : const BoxDecoration(),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  PhosphorIcon(
+                    selected ? item.selected : item.icon,
+                    size: 22,
+                    color: selected
+                        ? (ios
+                              ? colorScheme.primary
+                              : colorScheme.onSecondaryContainer)
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: 2),
+                  ExcludeSemantics(
+                    child: Text(
+                      item.label,
+                      textAlign: TextAlign.center,
+                      style: labelStyle.copyWith(
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : labelStyle.fontWeight,
+                        color: selected
+                            ? colorScheme.onSurface
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                item.label,
-                textAlign: TextAlign.center,
-                maxLines: labelLines,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  height: 1,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected
-                      ? colorScheme.onSurface
-                      : colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _CompactDock extends StatelessWidget {
-  const _CompactDock({
-    required this.branch,
-    required this.item,
-    required this.onExpand,
-  });
+  const _CompactDock({required this.item, required this.onExpand});
 
-  final AppBranch branch;
   final ({String label, PhosphorIconData icon, PhosphorIconData selected}) item;
   final VoidCallback onExpand;
 
@@ -270,18 +280,24 @@ class _CompactDock extends StatelessWidget {
           key: const Key('app-dock-expand'),
           onTap: onExpand,
           borderRadius: BorderRadius.circular(28),
-          child: SizedBox(
-            height: 54,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 54),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   PhosphorIcon(item.selected, size: 23, color: cs.primary),
                   const SizedBox(width: 9),
-                  Text(
-                    item.label,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  Flexible(
+                    child: ExcludeSemantics(
+                      child: Text(
+                        item.label,
+                        style: UiTypography.button(
+                          context,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 7),
                   const Icon(Icons.keyboard_arrow_up_rounded, size: 20),

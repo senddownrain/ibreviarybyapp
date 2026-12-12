@@ -14,6 +14,7 @@ import 'package:mybrev_flutter/providers/content_updates_provider.dart';
 import 'package:mybrev_flutter/providers/priest_access_provider.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/screens/settings_screen.dart';
+import 'package:mybrev_flutter/theme/app_theme_preference.dart';
 import 'package:mybrev_flutter/widgets/data_settings_section.dart';
 import 'package:mybrev_flutter/widgets/reader_icon_segments.dart';
 import 'package:mybrev_flutter/widgets/settings_reader_controls.dart';
@@ -263,6 +264,40 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Theme choices remain selectable at 320 dp and 200%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    AppThemePreference? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(28),
+            child: SettingsThemeControl(
+              value: AppThemePreference.system,
+              onChanged: (value) => selected = value,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text(AppThemePreference.system.label));
+    await tester.pumpAndSettle();
+    final marian = find.text(AppThemePreference.marian.label).hitTestable();
+    expect(marian, findsOneWidget);
+    await tester.tap(marian);
+    await tester.pumpAndSettle();
+    expect(selected, AppThemePreference.marian);
+    expect(tester.takeException(), isNull);
   });
 
   test(

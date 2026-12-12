@@ -187,10 +187,14 @@ void main() {
         expectIcon(root, 'virgin-mary');
         final router = GoRouter.of(tester.element(root));
         bool rootFocused() {
-          final title = FocusManager.instance.primaryFocus?.context
-              ?.findAncestorWidgetOfExactType<ListTile>()
-              ?.title;
-          return title is Text && title.data == 'Fixture root';
+          var focused = false;
+          FocusManager.instance.primaryFocus?.context?.visitAncestorElements((
+            element,
+          ) {
+            focused = element.widget.key == const ValueKey('category-root');
+            return !focused;
+          });
+          return focused;
         }
 
         for (var i = 0; i < 30 && !rootFocused(); i++) {
@@ -334,7 +338,10 @@ void main() {
       );
       expect(lock.icon, PhosphorIconsRegular.lockSimple);
       expect(tile.minTileHeight, 58);
-      expect((tile.title! as Text).style?.color, lock.color);
+      final title = tester.widget<Text>(
+        find.descendant(of: marian, matching: find.text('Для марыянаў')),
+      );
+      expect(title.style?.color, lock.color);
 
       await tester.tap(find.byTooltip('Меню'));
       await tester.pumpAndSettle();

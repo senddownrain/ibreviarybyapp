@@ -11,6 +11,7 @@ void main() {
     ReaderChromeMode mode, {
     double width = 320,
     double textScale = 2,
+    ValueChanged<AppBranch>? onSelect,
   }) => MaterialApp(
     key: ValueKey((platform, mode)),
     theme: ThemeData(useMaterial3: true, platform: platform),
@@ -25,7 +26,7 @@ void main() {
           activeBranch: AppBranch.readings,
           mode: mode,
           seasonColor: Colors.green,
-          onSelect: (_) {},
+          onSelect: onSelect ?? (_) {},
           onExpand: () {},
         ),
       ),
@@ -39,8 +40,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    final semantics = tester.ensureSemantics();
+    final selected = <AppBranch>[];
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      await tester.pumpWidget(app(platform, ReaderChromeMode.full));
+      await tester.pumpWidget(
+        app(platform, ReaderChromeMode.full, onSelect: selected.add),
+      );
       await tester.pump();
       expect(find.byKey(const Key('app-dock-full')), findsOneWidget);
       expect(
@@ -94,22 +99,25 @@ void main() {
           (backing.decoration! as BoxDecoration).gradient! as LinearGradient;
       expect(gradient.colors.first.a, 0);
       expect(gradient.colors[1].a, greaterThan(0));
+      final prayerbook = find.bySemanticsLabel('Малітоўнік');
+      expect(prayerbook, findsOneWidget);
       expect(
         tester
-            .getSize(
-              find.byKey(
-                Key(
-                  platform == TargetPlatform.iOS
-                      ? 'app-dock-ios'
-                      : 'app-dock-android',
-                ),
-              ),
-            )
-            .height,
-        160,
+            .getSemantics(prayerbook)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
       );
+      expect(tester.widget<Text>(find.text('Малітоўнік')).style?.fontSize, 12);
+      expect(
+        tester.getCenter(find.text('Малітоўнік')).dy,
+        greaterThan(tester.getCenter(find.text('Літургія')).dy),
+      );
+      await tester.tap(prayerbook);
+      expect(selected.last, AppBranch.prayerbook);
       expect(tester.takeException(), isNull);
     }
+    semantics.dispose();
   });
 
   testWidgets('dock labels stay complete across widths and text scales', (

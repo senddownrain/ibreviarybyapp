@@ -19,14 +19,11 @@ void main() {
 
             await tester.pumpWidget(
               MaterialApp(
-                theme: ThemeData(
-                  useMaterial3: true,
-                  brightness: brightness,
-                ),
+                theme: ThemeData(useMaterial3: true, brightness: brightness),
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: TextScaler.linear(scale),
-                  ),
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(scale)),
                   child: child!,
                 ),
                 home: Scaffold(
@@ -39,7 +36,8 @@ void main() {
                             keyPrefix: 'test',
                             onDateTap: () => calendarOpens++,
                             onPrevious: () => refresh(
-                              () => date = date.subtract(const Duration(days: 1)),
+                              () =>
+                                  date = date.subtract(const Duration(days: 1)),
                             ),
                             onNext: () => refresh(
                               () => date = date.add(const Duration(days: 1)),
@@ -72,10 +70,7 @@ void main() {
               todayButton.style?.backgroundColor?.resolve({}),
               Colors.transparent,
             );
-            expect(
-              todayButton.style?.side?.resolve({}),
-              isNull,
-            );
+            expect(todayButton.style?.side?.resolve({}), isNull);
             expect(find.text('Сёння'), findsNothing);
             expect(tester.getCenter(action).dx, closeTo(originalX, 0.1));
 
@@ -93,4 +88,39 @@ void main() {
       }
     }
   }
+
+  testWidgets('a long date keeps its system text size above the controls', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    var calendarOpens = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LiturgicalDateNavigationRow(
+            date: DateTime(2026, 10, 28),
+            keyPrefix: 'test',
+            onDateTap: () => calendarOpens++,
+            onPrevious: () {},
+            onNext: () {},
+            onToday: () {},
+          ),
+        ),
+      ),
+    );
+    final date = find.text('28 кастрычніка 2026');
+    final previous = find.byKey(const Key('test-previous-day'));
+    final label = tester.widget<Text>(date);
+    expect(label.textScaler, isNull);
+    expect(MediaQuery.textScalerOf(tester.element(date)).scale(17), 34);
+    expect(tester.getRect(date).bottom, lessThan(tester.getRect(previous).top));
+    await tester.tap(date);
+    expect(calendarOpens, 1);
+    expect(tester.takeException(), isNull);
+  });
 }

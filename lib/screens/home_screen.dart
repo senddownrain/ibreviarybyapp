@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:mybrev_flutter/providers/liturgical_day_presentation_provider.dart';
 import 'package:mybrev_flutter/widgets/liturgical_day_header.dart';
 import 'package:mybrev_flutter/widgets/liturgical_calendar_sheet.dart';
@@ -36,7 +38,12 @@ class HomeScreen extends ConsumerWidget {
     final navigationDirection = ref.watch(homeNavDirectionProvider);
     final dayNavigation = ref.read(liturgicalNavigationControllerProvider);
     final presentation = ref.watch(liturgicalDayPresentationProvider);
-    final top = MediaQuery.paddingOf(context).top + 78;
+    final padding = MediaQuery.paddingOf(context);
+    final top = padding.top + 78;
+    final bottom = math.max(
+      116 + MediaQuery.viewPaddingOf(context).bottom,
+      padding.bottom + 16,
+    );
 
     return Stack(
       children: [
@@ -59,12 +66,7 @@ class HomeScreen extends ConsumerWidget {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 720),
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          14,
-                          top + 8,
-                          14,
-                          116 + MediaQuery.viewPaddingOf(context).bottom,
-                        ),
+                        padding: EdgeInsets.fromLTRB(14, top + 8, 14, bottom),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
