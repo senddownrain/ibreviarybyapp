@@ -99,6 +99,10 @@ Future<void> persistPublicPrayerContent(PrayerAccessContent content) async {
       content.categories.keys.any(policy.categoryRestricted)) {
     throw const FormatException('Protected content in public snapshot');
   }
+  // Content Release V1: the updater alone writes these collections, as one
+  // generation. This catalogue was read from it; a late write of release N
+  // after N+1 was activated would mix two generations.
+  if (store.releaseV1Mode) return;
   final version = DateTime.now().millisecondsSinceEpoch;
   final ops = <String, Map<String, Map<String, dynamic>?>>{};
   var removedPrayers = false;

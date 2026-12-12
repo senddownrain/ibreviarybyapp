@@ -14,8 +14,10 @@ import 'package:mybrev_flutter/content/release_v1/format.dart';
 import 'package:mybrev_flutter/content/release_v1/object_cache.dart';
 import 'package:mybrev_flutter/content/release_v1/release_v1_updater.dart';
 import 'package:mybrev_flutter/content/release_v1/transport.dart';
+import 'package:mybrev_flutter/providers/priest_access_provider.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
 
+import 'support/release_v1_access.dart';
 import 'support/release_v1_builder.dart';
 
 void main() {
@@ -236,6 +238,42 @@ void main() {
       throwsA(isA<ReleaseV1Error>()),
     );
   });
+
+  test('a late catalogue of N is never written over generation N+1', () async {
+    final one = build(corpus(), seq: 1)..publish(transport);
+    final shared = updater();
+    final old = await shared.prayerCatalog();
+    build(corpus(withPrayer: false), seq: 2, parent: one).publish(transport);
+    await shared.update();
+    // The Prayers refresh that started on N finishes after the install.
+    await persistPublicPrayerContent(
+      PrayerAccessContent(old.prayers, old.categories).publicOnly,
+    );
+    expect(store.activeGeneration!['releaseSeq'], 2);
+    expect(store.collection('prayers').keys, ['pr-1']);
+  });
+
+  test(
+    'Access Sets revocation in V1 mode: private gone, public stays',
+    () async {
+      build(corpus(), seq: 1, tagRevision: 1).publish(transport);
+      final result = await runAccessRevocation(updater());
+      expect(result['guest'], ['pr-1', 'pr-2']);
+      expect(result['granted'], containsAll(['marian-one', 'pr-1', 'shared']));
+      expect(result['grantedPrivate'], isTrue);
+      expect(result['registeredAfter'], isFalse);
+      expect(result['privateAfter'], isFalse);
+      expect(result['contentAfter'], isNot(contains('marian-one')));
+      expect(result['publicAfter'], ['pr-1', 'pr-2']);
+      expect(result['readerAfter'], isFalse);
+      expect(result['legacyProtectedReads'], 0);
+      expect(result['storage'], isFalse);
+      expect(
+        store.collection('prayers').keys,
+        unorderedEquals(['pr-1', 'pr-2']),
+      );
+    },
+  );
 
   test(
     'READY generation interrupted before the overlays finishes at restart',
