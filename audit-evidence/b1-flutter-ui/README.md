@@ -14,4 +14,6 @@ Flutter 3.41.4, Dart 3.11.1, Google Chrome 159.0.8154.58 в headless-режим�
 
 Для воспроизведения подходят существующие `tool/approved_calendar_smoke.dart`, `tool/settings_smoke.dart` и `tool/prayer_categories_smoke.dart`. Каждый entrypoint можно собрать через `flutter build web --debug --no-wasm-dry-run --no-web-resources-cdn --dart-define=IBREVIARY_PLATFORM=android -t <entrypoint>` и обслужить локально из `build/web`. Для даты введите `?view=hours&scale=2&theme=dark&date=2026-10-28`. Для настроек используйте `?scale=2`. Для молитв используйте `?scale=2&theme=marian#/prayers/category/root` и `?scale=2&theme=dark#/prayers/category/leaf`. Съёмка использует локальные ресурсы и синтетические записи молитв, с блокировкой внешних запросов.
 
-Доработка категорий и списка молитв зависит от согласования #186 и #187. Заголовок «Камплета» в читалке при 200% по-прежнему разбивается внутри слова. Проверку формата и элементов читалки нужно повторить после #188. Нативная приёмка S23, Android TalkBack, iOS Larger Text и VoiceOver отложена.
+Длинные заголовки категорий и читалки доработаны после интеграции #186–188. [Финальная сравнительная приёмка](final/README.md)
+
+Нативная приёмка S23, Android TalkBack, iOS Larger Text и VoiceOver отложена.
