@@ -179,3 +179,28 @@ workflows:
         # External groups and Beta App Review are chosen in App Store
         # Connect → TestFlight; the App Store version is never submitted.
         submit_to_testflight: false
+
+  ios-production-build:
+    name: iOS production IPA (build only)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.41.4
+      xcode: latest
+      cocoapods: default
+      groups:
+        - mybrev-ios-production
+      ios_signing:
+        # References in Codemagic. Select the existing team certificate and the
+        # separate production profile explicitly so this workflow cannot mint identities.
+        certificates:
+          - mybrev-existing-distribution
+        provisioning_profiles:
+          - profile: malitounik-ios-production-app-store
+            environment_variable: PROD_IOS_PROFILE_PATH
+    scripts:
+      - name: Build and verify the approved production IPA
+        script: python3 tool/release/mobile_production.py build-codemagic-ios
+    artifacts:
+      - build/production-ios/*.ipa
+      - build/production-ios/release-evidence.json
