@@ -438,11 +438,41 @@ void main() {
       );
     }
 
-    test('an unknown manifest field is rejected, not ignored', () {
+    test('only top-level manifest metadata is extensible', () {
       final (pointer, bytes) = resealed((m) => m['futureHint'] = 1);
       expect(
+        readManifest(
+          bytes,
+          pointer,
+          expectedCollections: _a1Collections,
+        ).releaseSeq,
+        1,
+      );
+      for (final nested in ['lookup', 'requires']) {
+        final (pointer, bytes) = resealed(
+          (m) => (m[nested] as Map)['futureHint'] = 1,
+        );
+        expect(
+          () =>
+              readManifest(bytes, pointer, expectedCollections: _a1Collections),
+          _rejects('schema'),
+          reason: nested,
+        );
+      }
+    });
+
+    test('compatibility is decided before the rest of the shape', () {
+      final (pointer, bytes) = resealed((m) {
+        (m['requires'] as Map)['minReaderVersion'] = 2;
+        m.remove('lookup'); // a future shape this reader cannot know
+      });
+      expect(
         () => readManifest(bytes, pointer, expectedCollections: _a1Collections),
-        _rejects('schema'),
+        throwsA(isA<ReleaseV1Incompatible>()),
+      );
+      expect(
+        () => readPointer(jcsBytes({'schemaVersion': 2, 'next': true})),
+        throwsA(isA<ReleaseV1Incompatible>()),
       );
     });
 

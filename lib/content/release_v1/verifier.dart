@@ -55,18 +55,16 @@ ReleasePointer readPointer(Uint8List bytes) {
     'Invalid pointer bytes',
   );
   final pointer = parseCanonical(bytes);
-  requireValid(
-    hasKeys(pointer, const ['schemaVersion', 'releaseSeq', 'manifest']),
-    'schema',
-    'Invalid pointer schema or sequence',
-  );
+  requireValid(pointer is Map, 'schema', 'Invalid pointer');
   final map = pointer as Map;
   final schema = map['schemaVersion'];
   if (isPositive(schema) && schema != kReleaseV1SchemaVersion) {
     throw ReleaseV1Incompatible('Unsupported pointer schema $schema');
   }
   requireValid(
-    schema == kReleaseV1SchemaVersion && isPositive(map['releaseSeq']),
+    hasKeys(map, const ['schemaVersion', 'releaseSeq', 'manifest']) &&
+        schema == kReleaseV1SchemaVersion &&
+        isPositive(map['releaseSeq']),
     'schema',
     'Invalid pointer schema or sequence',
   );
@@ -141,12 +139,13 @@ const _manifestRequired = [
 ];
 
 /// Checks the manifest bytes against the pointer, then its schema and
-/// compatibility before any object is requested (A1, Wave 2 decision 7,
-/// one semantics with C3 and Web C4):
+/// compatibility before any object is requested, then the rest of its shape
+/// (G1 `CLIENT_CONTRACT.md`, shared with Web C4):
 ///
-/// * the manifest has exactly the A1 fields (`catalogTagRevision` and
-///   `restoresReleaseSeq` optional); a field this reader cannot prove
-///   compatible is rejected, never ignored;
+/// * an unknown TOP-LEVEL key is compatible metadata: ignored, its value is
+///   never used. A publisher that changes a required field or its meaning
+///   raises `requires` or `schemaVersion` instead. Everything nested
+///   (`requires`, `parent`, descriptors) has exactly its known keys;
 /// * `requires` has exactly its three fields; support is explicit
 ///   membership — reader version ≥ `minReaderVersion`, every codec in
 ///   [kReleaseV1CodecVersions], `liturgyDataVersion` in
@@ -171,16 +170,17 @@ ReleaseManifest readManifest(
     throw ReleaseV1Incompatible('Unsupported manifest schema $schema');
   }
   requireValid(
-    hasKeys(manifest, _manifestRequired, const [
-          'catalogTagRevision',
-          'restoresReleaseSeq',
-        ]) &&
-        schema == kReleaseV1SchemaVersion &&
-        manifest['releaseSeq'] == pointer.releaseSeq,
+    schema == kReleaseV1SchemaVersion,
     'schema',
-    'Invalid manifest schema or sequence',
+    'Invalid manifest schema',
   );
   _checkRequires(manifest['requires']);
+  requireValid(
+    _manifestRequired.every(manifest.containsKey) &&
+        manifest['releaseSeq'] == pointer.releaseSeq,
+    'schema',
+    'Invalid manifest shape or sequence',
+  );
   requireValid(
     isSha(manifest['contentVersion']),
     'schema',

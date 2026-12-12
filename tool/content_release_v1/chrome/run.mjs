@@ -14,7 +14,7 @@ import path from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)(path.resolve(process.env.PLAYWRIGHT_CORE ?? 'playwright-core'));
 const [build, reportFile] = process.argv.slice(2);
-const chain = path.resolve('test/fixtures/content_release_v1/g1-136eac8c/coverage-v1/profile-a');
+const chain = path.resolve('test/fixtures/content_release_v1/g1/coverage-v1/profile-a');
 const base = '/content-release/v1/';
 const ORIGIN = 'http://127.0.0.1:8391';
 
@@ -179,7 +179,7 @@ try {
   cdn.seq = 2;
   const outcomes = { 1: 0, 2: 0, mixed: 0 };
   const trials = [];
-  const delays = Array.from({ length: 60 }, (_, i) => i * 8);
+  const delays = Array.from({ length: 60 }, (_, i) => i * 14);
   for (const delay of delays) {
     dir = profile(seed);
     app = await open(dir);
@@ -221,6 +221,6 @@ try {
   server.closeAllConnections();
   for (const dir of profiles) rmSync(dir, { recursive: true, force: true });
 }
-writeFileSync(reportFile, `${JSON.stringify({ scope: 'LOCAL ONLY, SYNTHETIC G1 fixture mybrev@136eac8c', browser: version, blockedOrigins: [...blocked], steps, failures }, null, 2)}\n`);
+writeFileSync(reportFile, `${JSON.stringify({ scope: 'LOCAL ONLY, SYNTHETIC G1 fixture mybrev@e82e29ef', browser: version, blockedOrigins: [...blocked], steps, failures }, null, 2)}\n`);
 console.log(failures.length ? `FAILED ${failures.length}` : 'ALL PASS', version);
 process.exitCode = failures.length ? 1 : 0;

@@ -1,6 +1,6 @@
-// The shared G1 wire fixture (senddownrain/mybrev@136eac8c, the same SHA
+// The shared G1 wire fixture (senddownrain/mybrev@e82e29ef, the same SHA
 // as Web C4): exact bytes of the C1.2a Publisher chain N → N+1 → N+2, the
-// V1 coverage chain (profile A) and the 38 negative overlays, installed
+// V1 coverage chain (profile A) and the 51 negative overlays, installed
 // through the real updater into a temporary Hive store.
 import 'dart:convert';
 import 'dart:io';
@@ -15,7 +15,7 @@ import 'package:mybrev_flutter/content/release_v1/release_v1_updater.dart';
 import 'package:mybrev_flutter/content/release_v1/transport.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
 
-const _root = 'test/fixtures/content_release_v1/g1-136eac8c';
+const _root = 'test/fixtures/content_release_v1/g1';
 
 /// The Flutter client does not read the legacy alias (a Web/old-client
 /// artifact); these overlays only change the alias.
@@ -187,7 +187,9 @@ void main() {
               : '$_root/$base/content-release/v1/current.json',
         )..removed.addAll((cases['removed'] as List).cast<String>());
         final run = updater(transport).update();
-        switch (item['client']) {
+        final expected = cases['expect'] as Map;
+        expect(item['client'], expected['client']);
+        switch (expected['client']) {
           case 'reject':
             await expectLater(run, throwsA(isA<ReleaseV1Error>()));
           case 'keep-previous':
@@ -198,9 +200,49 @@ void main() {
           case 'accept':
             expect((await run).status, ReleaseV1Status.installed);
             return;
+          default:
+            fail('Unknown expectation ${expected['client']}');
         }
+        if (expected['fetchObjects'] == false) expect(transport.objects, 0);
         expect(store.activeGeneration?['manifestSha'], headSha);
       },
     );
   }
+
+  test(
+    'lookup-missing with the verified objects of N stored → accept',
+    () async {
+      final cases = _json('negative/lookup-missing/case.json');
+      expect((cases['expect'] as Map)['byStoredObjects'], {
+        'none': 'reject', // the vector above
+        'release-1': 'accept',
+      });
+      const hosting = '$_root/synthetic-c12a/hosting';
+      final cache = MemoryReleaseV1ObjectCache();
+      ContentReleaseV1Updater updater(ReleaseV1Transport transport) =>
+          ContentReleaseV1Updater(
+            transport: transport,
+            cache: cache,
+            checkPeriodKeys: _wireOnly,
+          );
+      await updater(
+        DirectoryTransport([hosting], _state('synthetic-c12a', 1)),
+      ).update();
+      final removed = (cases['removed'] as List).cast<String>();
+      final transport = DirectoryTransport(
+        ['$_root/negative/lookup-missing/hosting', hosting],
+        '$_root/${cases['base']}/content-release/v1/current.json',
+      )..removed.addAll(removed);
+      final result = await updater(transport).update();
+      expect(result.status, ReleaseV1Status.installed);
+      expect(store.activeGeneration!['releaseSeq'], 2);
+      expect(removed, isNotEmpty);
+      for (final path in removed) {
+        expect(
+          transport.requests,
+          isNot(contains(path.replaceFirst('content-release/v1/', ''))),
+        );
+      }
+    },
+  );
 }

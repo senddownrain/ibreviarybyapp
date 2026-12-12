@@ -13,6 +13,7 @@ import 'package:mybrev_flutter/content/release_v1/errors.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 import 'package:mybrev_flutter/content/release_v1/object_cache.dart';
 import 'package:mybrev_flutter/content/release_v1/release_v1_updater.dart';
+import 'package:mybrev_flutter/content/release_v1/verifier.dart';
 import 'package:mybrev_flutter/ordo/readings_runtime.dart';
 import 'package:mybrev_flutter/ordo/runtime.dart';
 import 'package:mybrev_flutter/services/days_index.dart';
@@ -22,7 +23,7 @@ import 'package:mybrev_flutter/utils/readings_index.dart';
 
 import 'support/release_v1_builder.dart';
 
-const _g1 = 'test/fixtures/content_release_v1/g1-136eac8c';
+const _g1 = 'test/fixtures/content_release_v1/g1';
 const _root = '$_g1/coverage-v1/profile-a';
 const _dioceses = ['minsk-mohilev', 'pinsk', 'grodno', 'vitebsk'];
 
@@ -113,7 +114,7 @@ void main() {
       }
       expect(found, ids, reason: key);
     }
-    expect([strings, numbers, nulls], [1, 4, 2]);
+    expect([strings, numbers, nulls], [1, 4, 1]);
   });
 
   test(
@@ -183,11 +184,9 @@ void main() {
           'advent-w2-d4', // 2/4
           'lent-w0-d4', // week 0
           'r-lent-w0-d4', // week null
+          'r-palm-sunday', // holyweek/1/1
         ]),
       );
-      // The synthetic fixture keys Palm Sunday holyweek/null/1; the engine
-      // (like the Web) asks holyweek/1/1, so no null/0 rule may surface it.
-      expect(hit, isNot(contains('r-palm-sunday')));
     },
   );
 
@@ -214,6 +213,85 @@ void main() {
     expect(ash['_periodWeekNumber'], isNull);
   });
 
+  test('G1 edge cases: the real Dart indexes and the guard', () async {
+    final cases =
+        (jsonDecode(File('$_g1/edge-cases-v1/CASES.json').readAsStringSync())
+                as Map)['cases']
+            as Map;
+    var compared = 0;
+    for (final MapEntry(key: name, value: item) in cases.entries) {
+      final records = <String, Map<String, Map<String, dynamic>>>{};
+      for (final MapEntry(:key, :value) in (item['rows'] as Map).entries) {
+        final [collection, id] = (key as String).split('/');
+        (records[collection] ??= {})[id] = {
+          ...(value as Map).cast<String, dynamic>(),
+          'id': id,
+        };
+      }
+      final version = compared + 1;
+      await store.commit({
+        for (final box in ['days', 'readings'])
+          box: store
+              .collection(box)
+              .planReplaceAll(records[box] ?? const {}, version),
+      }, version);
+      for (final plan in item['plans'] as List) {
+        final found = <String>{};
+        for (final query in plan['queries'] as List) {
+          final selector = query['selector'] as List;
+          found.addAll(switch (plan['type']) {
+            'days/date' => DaysIndex.idsByDate([selector[2] as String]),
+            'days/period' => [
+              ?DaysIndex.idByPeriod(
+                selector[2] as String,
+                int.parse('${selector[3]}'),
+                int.parse('${selector[4]}'),
+              ),
+            ],
+            'readings/date' => ReadingsIndex.lookupByDate(
+              selector[2] as String,
+            ),
+            'readings/period' => ReadingsIndex.lookupByPeriod(
+              selector[2] as String,
+              (selector[3] as int?) ?? 0,
+              selector[4] as int,
+            ),
+            final other => fail('Unknown plan $other'),
+          });
+        }
+        // executeReadingQuery drops retired readings after the index.
+        found.removeWhere(
+          (id) => records['readings']?[id]?['_obsolete'] == true,
+        );
+        expect(
+          found,
+          {...(plan['flutter'] as List).cast<String>()},
+          reason: '$name ${plan['diocese']} ${plan['date']} ${plan['type']}',
+        );
+        compared++;
+      }
+      // The guard names exactly the `days` shapes G1 marks fail-closed
+      // (a retired reading is refused earlier, by the field allowlist).
+      final conflicts = periodKeyConflicts(records);
+      final failClosed = [
+        for (final finding in item['diagnostics']['findings'] as List)
+          if (finding['status'] == 'fail-closed' &&
+              (finding['path'] as String).startsWith('days/'))
+            finding['path'] as String,
+      ];
+      for (final path in failClosed) {
+        expect(conflicts.join(';'), contains(path), reason: name as String);
+      }
+      if (failClosed.isEmpty) expect(conflicts, isEmpty, reason: '$name');
+    }
+    expect(compared, greaterThan(0));
+    expect(
+      () =>
+          requirePublicFields('readings', 'r', {'id': 'r', '_obsolete': true}),
+      throwsA(isA<ReleaseV1Error>()),
+    );
+  });
+
   group('conflicts fail closed with a diagnosis', () {
     Map<String, dynamic> period(String id, Object? week, Object? day) => {
       'id': id,
@@ -228,8 +306,7 @@ void main() {
           'days': {
             'a': period('a', 2, 4),
             'b': period('b', '2', '5'),
-            // A feast document is never a period day in DaysIndex.
-            'f': {...period('f', '2', '4'), '_feast': 'feast-x'},
+            'f': {'id': 'f', '_feast': 'feast-x'},
           },
           'readings': {
             'r0': period('r0', 0, 4),
@@ -247,10 +324,12 @@ void main() {
           'a': period('a', 2, 4),
           'b': period('b', '2', '4'),
           'c': period('c', 3, '1'),
+          'f': {...period('f', 2, 6), '_feast': 'feast-x'},
         },
         'readings': {'r': period('r', '2', 4)},
       });
-      expect(conflicts, hasLength(3));
+      expect(conflicts, hasLength(4));
+      expect(conflicts.join('\n'), contains('days/f has a feast'));
       expect(
         conflicts.join('\n'),
         contains("a (advent|2|4), b (advent|'2'|'4')"),

@@ -14,6 +14,8 @@ import 'package:mybrev_flutter/content/release_v1/errors.dart';
 /// release lookup, so the release is rejected with these diagnostics:
 ///
 /// * `days` with a week and a day of different types (no Web query finds it);
+/// * `days` with a feast AND a full period key (the Web finds it by period,
+///   `DaysIndex` does not);
 /// * two `days` under one coerced key (the engines would pick by their own
 ///   order, not by the data);
 /// * `readings` with a string week or day (the Web asks for numbers only).
@@ -30,11 +32,15 @@ List<String> periodKeyConflicts(
   final byKey = <String, List<String>>{};
   for (final id in days.keys.toList()..sort()) {
     final row = days[id]!;
-    // DaysIndex: a feast document is never a period day.
-    if ((row['_feast']?.toString().trim() ?? '').isNotEmpty) continue;
+    // Retired documents have no selectors in either engine.
+    if (row['_obsolete'] == true) continue;
     final week = row['_periodWeekNumber'];
     final day = row['_dayOfWeek'];
     if (row['_periodType'] == null || week == null || day == null) continue;
+    if ((row['_feast']?.toString().trim() ?? '').isNotEmpty) {
+      conflicts.add('days/$id has a feast and a period key (${tuple(row)})');
+      continue;
+    }
     if ((week is String) != (day is String)) {
       conflicts.add('days/$id mixes week and day types (${tuple(row)})');
     }

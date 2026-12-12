@@ -109,13 +109,18 @@ class ContentReleaseV1Updater {
       _running ??= _update().whenComplete(() => _running = null);
 
   Future<ReleaseV1Result> _update() async {
-    final pointer = readPointer(
-      await _transport.fetch(
-        'current.json',
-        maxBytes: ReleaseV1Limits.pointer,
-        revalidate: true,
-      ),
+    final current = await _transport.fetch(
+      'current.json',
+      maxBytes: ReleaseV1Limits.pointer,
+      revalidate: true,
     );
+    final ReleasePointer pointer;
+    try {
+      pointer = readPointer(current);
+    } on ReleaseV1Incompatible {
+      // A future pointer: nothing else of it is read or requested.
+      return const ReleaseV1Result(ReleaseV1Status.appReleaseRequired);
+    }
     final active = _store.activeGeneration;
     if (active != null) {
       final seq = (active['releaseSeq'] as num?)?.toInt() ?? 0;
