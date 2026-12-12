@@ -63,7 +63,7 @@ val productionFirebase = file(
         ?: "src/production/google-services.json",
 )
 val productionFirebaseAppId = "1:344097781816:android:0abc7ca8ffe10c33fd8ecd"
-val productionUploadSha256 = "4A5B3048D778944807C0B0C15A99B5B4DD0EFA16C27BABF5A0E47EFBBA038929"
+val productionUploadSha256 = "29DA49911FAEC031ADFC22F057512694E79CECFDC5F64B6A99AC138916261D6E"
 val productionSourceSha = System.getenv("MYBREV_RELEASE_SHA").orEmpty()
 
 afterEvaluate {
