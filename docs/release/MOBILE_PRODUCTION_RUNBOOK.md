@@ -33,7 +33,7 @@
 ## iOS archive и IPA
 
 1. Владелец подтвердил явный App ID `com.prayerbook.app` в команде `QYGFV6QH5U`, capability App Attest и новую запись App Store Connect. Для production App Store provisioning profile выбрать этот App ID и действующий Apple Distribution сертификат команды из текущей TestFlight-инфраструктуры. У сертификата должен быть доступный приватный ключ на подписывающем Mac. Отдельный профиль production позволяет использовать ту же подписывающую identity с другой записью. [Сертификаты Apple Developer](https://developer.apple.com/help/account/certificates/certificates-overview) · [Создание App Store-профиля](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile)
-2. В Firebase подтвердить production App ID, включённые провайдеры App Attest и DeviceCheck для fallback и соответствие Team ID. Экспортировать plist той же регистрации. Сохранить файл как игнорируемый `ios/Runner/GoogleService-Info-Production.plist` либо задать `PROD_IOS_FIREBASE_PLIST` с абсолютным локальным путём.
+2. Использовать production plist регистрации `1:344097781816:ios:f87b56afc388c0e2fd8ecd`. Сохранить его как игнорируемый `ios/Runner/GoogleService-Info-Production.plist` либо задать `PROD_IOS_FIREBASE_PLIST` с абсолютным локальным путём. Для команды `QYGFV6QH5U` владелец подтвердил регистрацию App Attest и DeviceCheck. Flutter сохраняет App Attest с fallback на DeviceCheck.
 3. На Mac задать `PROD_IOS_PROFILE_PATH` (абсолютный путь к скачанному production `.mobileprovision`), `PROD_IOS_PROFILE_NAME` и `PROD_IOS_SIGNER_SHA256` существующего одобренного сертификата. Импортировать этот профиль в Xcode. Проверить локальный профиль и наличие соответствующей пары сертификат/приватный ключ в keychain ещё до получения Firebase plist.
 
    ```bash
@@ -42,7 +42,7 @@
 
    При отсутствии Bundler ту же проверку выполняет `python3 tool/release/mobile_production.py check-ios-signing`. Если identity доступна только в Codemagic, сверить её в **Team settings → Code signing identities** и подготовить отдельный production profile для этой identity. Повторно использовать существующий сертификат только после сверки отпечатка и подписывающей среды. Локальный signing lane использует уже установленную identity. [Codemagic iOS code signing](https://docs.codemagic.io/yaml-code-signing/signing-ios/)
 
-4. Для сборки использовать Mac с Xcode 26+ и iOS SDK 26+, задать `PROD_IOS_FIREBASE_APP_ID`. Для Xcode создать игнорируемый `ios/Flutter/ProductionSigning.local.xcconfig` либо передать его абсолютный путь через `PROD_IOS_SIGNING_XCCONFIG`. Добавить:
+4. Для сборки использовать Mac с Xcode 26+ и iOS SDK 26+. Создать игнорируемый `ios/Flutter/ProductionSigning.local.xcconfig` либо передать его абсолютный путь через `PROD_IOS_SIGNING_XCCONFIG`. Добавить:
 
    ```xcconfig
    MYBREV_PROD_PROFILE = <имя production App Store profile>
@@ -70,4 +70,4 @@
 
 ## Production TestFlight
 
-После разрешения загрузить проверенный IPA в новую запись App Store Connect `com.prayerbook.app` и выбрать её отдельную внутреннюю группу. Проверить на физическом iPhone, что установлена версия утверждённого кандидата и имя приложения корректно, открыть приложение offline и online, проверить чтение общих данных и App Check metrics для production Firebase App ID. Проверить App Attest и провести отдельную проверку fallback на устройстве, где он нужен, при подтверждённой регистрации DeviceCheck. Подтвердить совместную установку с MyBrev Test. После успешного native smoke и остальных проверок владелец отдельно утверждает отправку на review. [Apple TestFlight](https://developer.apple.com/testflight/)
+После разрешения загрузить проверенный IPA в новую запись App Store Connect `com.prayerbook.app` и выбрать её отдельную внутреннюю группу. На реальном iPhone подтвердить версию кандидата и имя приложения, запуск offline и online и получение действительного Firebase App Check токена. Для проверки выполнить read-only запрос из приложения и зафиксировать проверенный запрос в App Check metrics для production Firebase App ID. Сохранить время, номер сборки и результат без самого токена. Если доступно устройство, где App Attest не поддерживается, повторить сценарий для DeviceCheck fallback. Подтвердить совместную установку с MyBrev Test. После успешного native smoke и остальных проверок владелец отдельно утверждает отправку на review. [Apple TestFlight](https://developer.apple.com/testflight/) · [Firebase App Check metrics](https://firebase.google.com/docs/app-check/monitor-metrics)

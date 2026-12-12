@@ -5,17 +5,15 @@ import 'package:flutter/foundation.dart';
 Future<void> ensureProductionFirebaseInitialized({
   Future<FirebaseApp> Function()? initialize,
 }) async {
-  const iosAppId = String.fromEnvironment('MYBREV_IOS_FIREBASE_APP_ID');
   const transport = String.fromEnvironment('MYBREV_MOBILE_TRANSPORT');
   if (kIsWeb || !kReleaseMode || transport != 'legacy') {
     throw StateError('Production Firebase requires a native Legacy release.');
   }
   final appId = switch (defaultTargetPlatform) {
     TargetPlatform.android => '1:344097781816:android:0abc7ca8ffe10c33fd8ecd',
-    TargetPlatform.iOS => iosAppId,
+    TargetPlatform.iOS => '1:344097781816:ios:f87b56afc388c0e2fd8ecd',
     _ => throw UnsupportedError('Production Firebase requires Android or iOS.'),
   };
-  if (appId.isEmpty) throw StateError('Missing production Firebase App ID.');
   final app = await (initialize ?? Firebase.initializeApp)();
   final options = app.options;
   if (options.appId != appId ||

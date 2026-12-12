@@ -4,8 +4,8 @@
 
 | Платформа | Статус для store review | Блокеры |
 |---|---|---|
-| Android | **BLOCKED** | Production signing **NOT FOUND** в проверенной инфраструктуре, отсутствует production Firebase JSON, подтверждение диагностического сообщения Play и in-place smoke |
-| iOS | **BLOCKED** | Production Firebase App ID и plist, Firebase App Check, проверка действующей Distribution identity и provisioning profile на Mac, подписанная сборка и production TestFlight smoke |
+| Android | **BLOCKED** | Production signing **NOT FOUND** в проверенной инфраструктуре, подтверждение диагностического сообщения Play и in-place smoke |
+| iOS | **BLOCKED** | Проверка действующей Distribution identity и provisioning profile на Mac, подписанная сборка и получение App Check токена на реальном iPhone через production TestFlight |
 
 Рабочие даты владельца — freeze 13–14 декабря, Android review с 14 декабря при готовности, iOS review 14–15 декабря, целевой релиз 21 декабря. Блокеры и сроки модерации определяют фактическую дату.
 
@@ -22,10 +22,12 @@
 |---|---|---|---|
 | Android production | `1:344097781816:android:0abc7ca8ffe10c33fd8ecd` | Отдельный JSON, Dart читает native default app и сверяет ID | Play Integrity, зарегистрирован по данным владельца |
 | Android test | `1:344097781816:android:92f6c24311cce114fd8ecd` | Штатный JSON и Dart options | Play Integrity |
-| iOS production | OWNER ACTION | Отдельный plist, Dart сверяет native ID с подтверждённым build input | App Attest с fallback на DeviceCheck, подтвердить обе регистрации и entitlement в профиле |
+| iOS production | `1:344097781816:ios:f87b56afc388c0e2fd8ecd` | Отдельный plist, Dart читает native default app и сверяет ID | Владелец подтвердил App Attest и DeviceCheck для `QYGFV6QH5U.com.prayerbook.app`. Flutter использует App Attest с fallback на DeviceCheck |
 | iOS test | `1:344097781816:ios:e3feba9d3a782b7dfd8ecd` | Штатный plist и Dart options | Существующий App Attest / DeviceCheck |
 
 Все четыре регистрации используют проект `ibreviaryby` (`344097781816`) и общую базу. Play Integrity связан с этим проектом. Указанная владельцем квота — 10 000 запросов в сутки. Проверка production требует физического устройства с соответствующим магазинным каналом. [Firebase App Attest](https://firebase.google.com/docs/app-check/ios/app-attest-provider) · [Firebase DeviceCheck](https://firebase.google.com/docs/app-check/ios/devicecheck-provider)
+
+Production JSON и plist скачаны на рабочий хост через Firebase CLI в игнорируемые Git пути. Проверены project ID, project number, package или bundle ID и Firebase App ID каждого файла. Подписывающие хосты должны использовать те же регистрации.
 
 ## iOS signing
 
@@ -67,6 +69,6 @@
 
 ## OWNER ACTION перед review
 
-1. **Android.** Передать локально production Firebase JSON и указать известный signing host или резервную копию. Сверить запись Play, максимальный versionCode, текст предупреждения и публичный сертификат. Если приватный legacy upload key утрачен, согласовать сброс Upload Key у администратора. Затем собрать подписанный AAB и получить разрешение на Internal Testing.
-2. **iOS.** Подтвердить Firebase registration ID и оба App Check провайдера. Предоставить production plist и production App Store profile для действующего Distribution сертификата команды. Проверить профиль и keychain на подписывающем Mac. Согласовать IPA и отдельно разрешить загрузку в production TestFlight новой записи.
+1. **Android.** Указать известный signing host или резервную копию. Сверить запись Play, максимальный versionCode, текст предупреждения и публичный сертификат. Если приватный legacy upload key утрачен, согласовать сброс Upload Key у администратора. Затем собрать подписанный AAB и получить разрешение на Internal Testing.
+2. **iOS.** Предоставить production App Store profile для действующего Distribution сертификата команды. Проверить профиль и keychain на подписывающем Mac. Согласовать IPA и отдельно разрешить загрузку в production TestFlight новой записи. Подтвердить получение действительного App Check токена на реальном iPhone.
 3. **Обе платформы.** После артефактной проверки пройти native smoke и подтвердить store readiness: заполненность существующей Android карточки и новой iOS записи на стороне владельца, возрастной рейтинг, privacy/data declarations, обязательные скриншоты, контакты review и доступ ревьюера, если он необходим. При разрешённой отправке выбирать утверждённый SHA, платформу и build number из проверенного отчёта. [App Store Connect upload](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) · [App Review](https://developer.apple.com/app-store/review/)

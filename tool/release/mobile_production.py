@@ -26,7 +26,7 @@ PROJECT = "ibreviaryby"
 SENDER = "344097781816"
 ANDROID_APP = "1:344097781816:android:0abc7ca8ffe10c33fd8ecd"
 UPLOAD_SHA256 = "4A5B3048D778944807C0B0C15A99B5B4DD0EFA16C27BABF5A0E47EFBBA038929"
-TEST_IOS_APP = "1:344097781816:ios:e3feba9d3a782b7dfd8ecd"
+IOS_APP = "1:344097781816:ios:f87b56afc388c0e2fd8ecd"
 IOS_TEAM = "QYGFV6QH5U"
 ANDROID_XML = "{http://schemas.android.com/apk/res/android}"
 TRANSPORT_DEFINE = "MYBREV_MOBILE_TRANSPORT=legacy"
@@ -81,15 +81,8 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def ios_firebase_id():
-    app_id = setting("PROD_IOS_FIREBASE_APP_ID")
-    require(app_id != TEST_IOS_APP and re.fullmatch(rf"1:{SENDER}:ios:[0-9a-f]+", app_id),
-            "Expected the confirmed production iOS Firebase App ID.")
-    return app_id
-
-
-def validate_ios_firebase(config, app_id):
-    expected = {"BUNDLE_ID": PACKAGE, "GOOGLE_APP_ID": app_id,
+def validate_ios_firebase(config):
+    expected = {"BUNDLE_ID": PACKAGE, "GOOGLE_APP_ID": IOS_APP,
                 "PROJECT_ID": PROJECT, "GCM_SENDER_ID": SENDER}
     require(all(config.get(key) == value for key, value in expected.items())
             and config.get("API_KEY"), "iOS Firebase plist does not match the production registration.")
@@ -103,7 +96,6 @@ def valid_version(version, number, platform):
 
 def stage_ios(destination):
     """Run inside the production Xcode target before the app is signed."""
-    app_id = ios_firebase_id()
     sha = setting("MYBREV_RELEASE_SHA")
     require(re.fullmatch(r"[0-9a-f]{40}", sha), "iOS production requires an approved source SHA.")
     require(setting("CONFIGURATION") == "Release-production"
@@ -121,14 +113,14 @@ def stage_ios(destination):
     require((ROOT / target).resolve() == ROOT / "lib/main.dart", "Production requires lib/main.dart.")
     defines = {base64.b64decode(item, validate=True).decode("utf-8")
                for item in setting("DART_DEFINES").split(",")}
-    expected = {"FLUTTER_APP_FLAVOR=production", TRANSPORT_DEFINE, f"MYBREV_IOS_FIREBASE_APP_ID={app_id}"}
+    expected = {"FLUTTER_APP_FLAVOR=production", TRANSPORT_DEFINE}
     require(expected <= defines and all(item.startswith("FLUTTER_") for item in defines - expected),
             "Production requires the production flavor and Legacy transport without QA Dart defines.")
     source = Path(os.environ.get("PROD_IOS_FIREBASE_PLIST")
                   or ROOT / "ios" / setting("MYBREV_FIREBASE_PLIST"))
     require(source.is_file(),
             "Place the production Firebase plist in ios/Runner/GoogleService-Info-Production.plist.")
-    validate_ios_firebase(plistlib.loads(source.read_bytes()), app_id)
+    validate_ios_firebase(plistlib.loads(source.read_bytes()))
     shutil.copyfile(source, destination / "GoogleService-Info.plist")
     (destination / "MobileProduction.plist").write_bytes(plistlib.dumps({
         "configuration": "Release-production", "transport": "legacy",
@@ -239,7 +231,6 @@ def check_ios_signing():
 
 
 def verify_ios(artifact, version, number, sha):
-    app_id = ios_firebase_id()
     expected_signer = fingerprint(setting("PROD_IOS_SIGNER_SHA256"))
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
@@ -254,7 +245,7 @@ def verify_ios(artifact, version, number, sha):
         sdk = re.fullmatch(r"iphoneos(\d+)(?:\.\d+)*", info.get("DTSDKName", ""))
         require(sdk and int(sdk[1]) >= 26 and info.get("MinimumOSVersion") == "16.0",
                 "IPA uses an unexpected iOS SDK or deployment target.")
-        validate_ios_firebase(plistlib.loads((app / "GoogleService-Info.plist").read_bytes()), app_id)
+        validate_ios_firebase(plistlib.loads((app / "GoogleService-Info.plist").read_bytes()))
         require(plistlib.loads((app / "MobileProduction.plist").read_bytes()) == {
             "configuration": "Release-production", "transport": "legacy",
             "appCheck": "appAttestWithDeviceCheckFallback", "sourceSha": sha,
@@ -269,7 +260,7 @@ def verify_ios(artifact, version, number, sha):
         entitlements = plistlib.loads(run("codesign", "-d", "--entitlements", "-", "--xml", app).stdout)
         check_ios_entitlements(entitlements)
         check_ios_profile(app / "embedded.mobileprovision", expected_signer)
-    return {"firebaseAppId": app_id, "signerSha256": expected_signer,
+    return {"firebaseAppId": IOS_APP, "signerSha256": expected_signer,
             "appCheck": "appAttestWithDeviceCheckFallback"}
 
 
@@ -298,7 +289,6 @@ def build(args):
         sdk = output("xcrun", "--sdk", "iphoneos", "--show-sdk-version")
         require(xcode and int(xcode[1]) >= 26 and int(sdk.split(".")[0]) >= 26,
                 "App Store production requires Xcode 26+ and the iOS 26+ SDK.")
-        app_id = ios_firebase_id()
         check_ios_signing()
         export = Path(setting("PROD_IOS_EXPORT_OPTIONS")).resolve(strict=True)
         options = plistlib.loads(export.read_bytes())
@@ -309,8 +299,7 @@ def build(args):
                 "ExportOptions must select local App Store export with the approved manual signing profile.")
         if env.get("PROD_IOS_SIGNING_XCCONFIG"):
             env["XCODE_XCCONFIG_FILE"] = str(Path(env["PROD_IOS_SIGNING_XCCONFIG"]).resolve(strict=True))
-        command = ["ipa", *flags, "--export-options-plist", export,
-                   "--dart-define", f"MYBREV_IOS_FIREBASE_APP_ID={app_id}"]
+        command = ["ipa", *flags, "--export-options-plist", export]
         ipa_folder = ROOT / "build/ios/ipa"
         previous = {path: path.stat().st_mtime_ns for path in ipa_folder.glob("*.ipa")}
 
