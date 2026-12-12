@@ -116,6 +116,75 @@ void main() {
     });
   }
 
+  testWidgets('opening marker wraps with its word at 390 dp', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = ValueNotifier<int?>(null);
+    addTearDown(controller.dispose);
+
+    for (final brightness in Brightness.values) {
+      final ink = brightness == Brightness.light ? Colors.black : Colors.white;
+      final rubric = brightness == Brightness.light
+          ? Colors.red.shade900
+          : Colors.red.shade200;
+      for (final mode in PsalmodyMode.values) {
+        for (final size in [16.0, 24.0, 32.0]) {
+          final leading = List.filled((340 / size).floor() - 5, 'x').join();
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(brightness: brightness),
+              home: PsalmodyScope(
+                controller: controller,
+                mode: mode,
+                child: Scaffold(
+                  body: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: PsalmChoirHtml(
+                      block: PsalmodyBlock.opening,
+                      html: formatLiturgicalHtml(
+                        '<p>Prelude.</p><p>$leading word, * response.</p>',
+                      ),
+                      style: {
+                        'body': Style(
+                          fontSize: FontSize(size),
+                          margin: Margins.zero,
+                        ),
+                        '.psalm-marker': Style(color: rubric),
+                      },
+                      textColor: ink,
+                      rubricColor: rubric,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final withStar = find.byWidgetPredicate(
+            (widget) =>
+                widget is RichText &&
+                widget.text.toPlainText().contains('word,'),
+          );
+          final paragraph = tester.renderObject<RenderParagraph>(withStar);
+          final span = paragraph.text as TextSpan;
+          final text = span.toPlainText();
+          final word = text.indexOf('word,');
+          final star = text.indexOf('*');
+          double lineOf(int index) => paragraph
+              .getBoxesForSelection(
+                TextSelection(baseOffset: index, extentOffset: index + 1),
+              )
+              .single
+              .top;
+          expect(lineOf(word), lineOf(star));
+          expect(_colorOfCadence(span), rubric);
+        }
+      }
+    }
+  });
+
   testWidgets('tap selects a choir and a second tap clears it', (tester) async {
     final html = formatPsalmHtml(
       '<p>Першы радок *<br>другі радок</p>'

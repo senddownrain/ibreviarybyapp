@@ -18,6 +18,8 @@ import 'prayer_category_contract_test.dart' show fixtureContent;
 final root = find.byKey(const ValueKey('category-root'));
 final middle = find.byKey(const ValueKey('category-middle'));
 final leaf = find.byKey(const ValueKey('category-leaf'));
+final categorySearch = find.byKey(const Key('prayer-category-search-action'));
+final searchField = find.byKey(const Key('prayer-search-field'));
 Future<void> reveal(WidgetTester tester, Finder finder) async {
   await tester.scrollUntilVisible(
     finder,
@@ -245,9 +247,7 @@ void main() {
     },
   );
 
-  testWidgets('category scroll survives child page and prayer reader Back', (
-    tester,
-  ) async {
+  testWidgets('category scroll survives search and navigation', (tester) async {
     final content = fixtureContent();
     for (var i = 0; i < 30; i++) {
       content.categories['child-$i'] = {
@@ -271,6 +271,14 @@ void main() {
         .pixels;
     final beforeChild = offset();
     expect(beforeChild, greaterThan(300));
+    await tester.tap(categorySearch);
+    await tester.pumpAndSettle();
+    await tester.enterText(searchField, 'missing');
+    await tester.pumpAndSettle();
+    expect(find.text('Нічога не знойдзена'), findsOneWidget);
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(beforeChild, 1));
     await tester.tap(last);
     await tester.pumpAndSettle();
     router.pop();
@@ -360,6 +368,115 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'category search matches descendants and keeps global search independent',
+    (tester) async {
+      final content = fixtureContent();
+      content.prayers['leaf-prayer']!['text'] = 'Synthetic reader text';
+      content.categories['leaf']!['prayerIds'] = ['leaf-prayer', 'both'];
+      await tester.pumpWidget(PrayerCategoriesHarness(content: content));
+      await tester.pumpAndSettle();
+      await reveal(tester, root);
+      final router = GoRouter.of(tester.element(root));
+      final scope = ProviderScope.containerOf(tester.element(root));
+      final globalFilter = scope.read(prayersFilterProvider.notifier);
+      globalFilter.setSearch('legacy');
+      globalFilter.toggleTag('legacy-tag');
+
+      await tester.tap(root);
+      await tester.pumpAndSettle();
+      await tester.tap(categorySearch);
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(searchField);
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.controller!.text, isEmpty);
+      expect(field.decoration!.hintText, 'Пошук у катэгорыі');
+      expect(find.text('Fixture both'), findsOneWidget);
+      expect(find.text('Fixture manual'), findsOneWidget);
+      expect(find.text('Fixture legacy tagged'), findsNothing);
+      expect(find.text('PRIVATE SHARED FIXTURE'), findsNothing);
+
+      final access =
+          scope.read(priestAccessProvider.notifier) as CategorySmokeAccess;
+      final catalogLoads = access.catalogLoadRequests;
+      await tester.enterText(searchField, '  SYNTHETIC reader  ');
+      await tester.pumpAndSettle();
+      expect(access.catalogLoadRequests, catalogLoads);
+      expect(find.text('Fixture manual'), findsNothing);
+      final result = find.text('Fixture leaf prayer');
+      await tester.tap(result);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Synthetic reader text', findRichText: true),
+        findsWidgets,
+      );
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(result, findsOneWidget);
+      await tester.enterText(searchField, 'legacy');
+      await tester.pumpAndSettle();
+      expect(find.text('Нічога не знойдзена'), findsOneWidget);
+      await tester.tap(find.byTooltip('Назад'));
+      await tester.pumpAndSettle();
+      expect(middle, findsOneWidget);
+      expect(result, findsNothing);
+      expect(find.text('Fixture manual'), findsOneWidget);
+
+      await tester.tap(middle);
+      await tester.pumpAndSettle();
+      await tester.tap(categorySearch);
+      await tester.pumpAndSettle();
+      await tester.enterText(searchField, 'fixture');
+      await tester.pumpAndSettle();
+      expect(result, findsOneWidget);
+      expect(find.text('Fixture both'), findsOneWidget);
+      expect(find.text('Fixture manual'), findsNothing);
+      expect(find.text('Fixture legacy tagged'), findsNothing);
+      await tester.tap(find.byTooltip('Ачысціць пошук'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(searchField).controller!.text, isEmpty);
+      expect(result, findsOneWidget);
+      expect(scope.read(prayersFilterProvider).searchQuery, 'legacy');
+      expect(scope.read(prayersFilterProvider).selectedTags, {'legacy-tag'});
+
+      router.go('/prayers/search');
+      await tester.pumpAndSettle();
+      expect(find.text('Fixture legacy tagged'), findsOneWidget);
+      expect(result, findsNothing);
+    },
+  );
+
+  testWidgets('category search follows access changes while open', (
+    tester,
+  ) async {
+    final content = fixtureContent();
+    content.categories['closed']!['parentId'] = 'root';
+    await tester.pumpWidget(PrayerCategoriesHarness(content: content));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Grant'));
+    await tester.pumpAndSettle();
+    await reveal(tester, root);
+    final router = GoRouter.of(tester.element(root));
+    await tester.tap(root);
+    await tester.pumpAndSettle();
+    await tester.tap(categorySearch);
+    await tester.pumpAndSettle();
+    await tester.enterText(searchField, 'private');
+    await tester.pumpAndSettle();
+    expect(find.text('PRIVATE INHERITED FIXTURE'), findsOneWidget);
+    expect(find.text('PRIVATE SHARED FIXTURE'), findsOneWidget);
+    await tester.tap(find.byTooltip('Grant'));
+    await tester.pumpAndSettle();
+    expect(find.text('PRIVATE INHERITED FIXTURE'), findsNothing);
+    expect(find.text('PRIVATE SHARED FIXTURE'), findsNothing);
+    expect(find.text('Нічога не знойдзена'), findsOneWidget);
+
+    router.go('/prayers/category/closed/search');
+    await tester.pumpAndSettle();
+    expect(find.text('Катэгорыя не знойдзена'), findsOneWidget);
+    expect(searchField, findsNothing);
+  });
 
   testWidgets(
     'revoke removes private lists, favorites/search, category management and deep links immediately',

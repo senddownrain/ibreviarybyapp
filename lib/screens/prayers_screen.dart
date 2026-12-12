@@ -29,6 +29,7 @@ import 'package:mybrev_flutter/widgets/loading/app_load_states.dart';
 import 'package:mybrev_flutter/widgets/protected_catalog_control.dart';
 
 const _kMassOrderPrayerId = 'eMmCtxwyJ75ogmL5rwye';
+const _categorySearchHint = 'Пошук у катэгорыі';
 
 class PrayersScreen extends ConsumerWidget {
   const PrayersScreen({super.key});
@@ -173,7 +174,7 @@ class PrayersScreen extends ConsumerWidget {
                 const _SectionTitle(title: 'Усе малітвы'),
                 _DestinationRow(
                   key: const Key('all-prayers-destination'),
-                  title: 'Адкрыць увесь малітоўнік',
+                  title: 'Адчыніць увесь малітоўнік',
                   subtitle: content.hasValue
                       ? '${catalog.length} малітваў'
                       : content.hasError && !content.isLoading
@@ -185,8 +186,8 @@ class PrayersScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 _DestinationRow(
                   key: const Key('my-prayers-destination'),
-                  title: 'Мае малітвы',
-                  subtitle: 'Стварыць або змяніць асабістую малітву',
+                  title: 'Уласныя малітвы',
+                  subtitle: 'Стварыць або змяніць уласную малітву',
                   icon: PhosphorIconsRegular.notepad,
                   onTap: () => context.push('/prayers/my'),
                 ),
@@ -214,9 +215,16 @@ class PrayersScreen extends ConsumerWidget {
 }
 
 class PrayerCatalogScreen extends ConsumerStatefulWidget {
-  const PrayerCatalogScreen({super.key, this.searchInitially = false});
+  const PrayerCatalogScreen({super.key, this.searchInitially = false})
+    : categoryId = null;
+
+  const PrayerCatalogScreen.categorySearch({
+    super.key,
+    required String this.categoryId,
+  }) : searchInitially = true;
 
   final bool searchInitially;
+  final String? categoryId;
 
   @override
   ConsumerState<PrayerCatalogScreen> createState() =>
@@ -233,13 +241,16 @@ class _PrayerCatalogScreenState extends ConsumerState<PrayerCatalogScreen> {
   @override
   void initState() {
     super.initState();
-    final filter = ref.read(prayersFilterProvider);
-    _query = TextEditingController(text: filter.searchQuery);
+    _query = TextEditingController(
+      text: widget.categoryId == null
+          ? ref.read(prayersFilterProvider).searchQuery
+          : null,
+    );
     _focus = FocusNode();
     if (widget.searchInitially) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _focus.requestFocus(),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
     }
   }
 
@@ -267,42 +278,71 @@ class _PrayerCatalogScreenState extends ConsumerState<PrayerCatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final categoryId = widget.categoryId;
+    final category = categoryId == null
+        ? null
+        : _watchPrayerCategory(ref, categoryId);
+    if (categoryId != null && category == null) {
+      return const _MissingPrayerbookPage(title: 'Катэгорыя не знойдзена');
+    }
+
     final catalog = ref.watch(prayerCatalogProvider);
-    final filter = ref.watch(prayersFilterProvider);
+    final settings = ref.watch(settingsProvider);
+    final filter = category == null
+        ? ref.watch(prayersFilterProvider)
+        : PrayersFilter(searchQuery: _query.text);
+    final searchCatalog = category == null
+        ? catalog
+        : _prayersInCategoryTree(catalog, category, settings);
     final visible = filterAndSortPrayers(
-      catalog,
+      searchCatalog,
       filter,
-      ref.watch(settingsProvider).favoriteIds,
+      settings.favoriteIds,
     );
+    final setGlobalSearch = category == null
+        ? ref.read(prayersFilterProvider.notifier).setSearch
+        : null;
+
     return _PrayerListPage(
-      title: widget.searchInitially ? 'Пошук' : 'Усе малітвы',
+      title:
+          category?.category.readerName ??
+          (widget.searchInitially ? 'Пошук' : 'Усе малітвы'),
       subtitle: widget.searchInitially
           ? 'Назва або тэкст малітвы'
           : 'Увесь малітоўнік адным спісам',
       scrollController: _scrollController,
-      scrollKey: widget.searchInitially
-          ? const PageStorageKey('prayer-search-scroll')
-          : const PageStorageKey('all-prayers-scroll'),
+      scrollKey: PageStorageKey(
+        categoryId != null
+            ? 'prayer-category-$categoryId-search-scroll'
+            : widget.searchInitially
+            ? 'prayer-search-scroll'
+            : 'all-prayers-scroll',
+      ),
       searchDock: PrayerSearchDock(
+        hintText: category == null ? 'Пошук малітваў' : _categorySearchHint,
         controller: _query,
         focusNode: _focus,
         selectedFilterCount: filter.selectedTags.length,
         onChanged: (value) {
-          ref.read(prayersFilterProvider.notifier).setSearch(value);
-          unawaited(ref.read(priestAccessProvider.notifier).loadCatalog());
+          if (setGlobalSearch != null) {
+            setGlobalSearch(value);
+            unawaited(ref.read(priestAccessProvider.notifier).loadCatalog());
+          }
           setState(() {});
         },
-        onSubmitted: ref.read(prayersFilterProvider.notifier).setSearch,
+        onSubmitted: setGlobalSearch ?? (_) {},
         onClear: () {
           _query.clear();
-          ref.read(prayersFilterProvider.notifier).setSearch('');
+          setGlobalSearch?.call('');
           setState(() {});
           _focus.requestFocus();
         },
-        onFilter: () => _showTagFilter(context),
+        onFilter: category == null ? () => _showTagFilter(context) : null,
       ),
       prayers: visible,
-      emptyTitle: filter.isActive
+      emptyTitle: category != null
+          ? 'Нічога не знойдзена'
+          : filter.isActive
           ? 'Малітваў не знойдзена'
           : 'Малітоўнік пакуль пусты',
     );
@@ -319,6 +359,29 @@ class _PrayerCatalogScreenState extends ConsumerState<PrayerCatalogScreen> {
       builder: (_) => _PrayerTagsSheet(bottomSystemInset: bottomSystemInset),
     );
   }
+}
+
+PrayerCategoryNode? _watchPrayerCategory(WidgetRef ref, String id) =>
+    findPrayerCategoryNode(
+      buildPrayerCategoryTree(ref.watch(prayerMenuCategoriesProvider)),
+      id,
+    );
+
+List<Prayer> _prayersInCategoryTree(
+  List<Prayer> catalog,
+  PrayerCategoryNode root,
+  SettingsState settings,
+) {
+  final prayersById = <String, Prayer>{};
+  void collect(PrayerCategoryNode node) {
+    for (final prayer in prayersForCategory(catalog, node.category, settings)) {
+      prayersById[prayer.id] = prayer;
+    }
+    node.children.forEach(collect);
+  }
+
+  collect(root);
+  return prayersById.values.toList(growable: false);
 }
 
 class PrayerCategoryScreen extends ConsumerStatefulWidget {
@@ -342,10 +405,7 @@ class _PrayerCategoryScreenState extends ConsumerState<PrayerCategoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final node = findPrayerCategoryNode(
-      buildPrayerCategoryTree(ref.watch(prayerMenuCategoriesProvider)),
-      widget.categoryId,
-    );
+    final node = _watchPrayerCategory(ref, widget.categoryId);
     if (node == null) {
       return const _MissingPrayerbookPage(title: 'Катэгорыя не знойдзена');
     }
@@ -374,6 +434,9 @@ class _PrayerCategoryScreenState extends ConsumerState<PrayerCategoryScreen> {
                   : null,
               onOpenPrayer: (location) => context.push(location),
             ),
+      onSearch: () => context.push(
+        '/prayers/category/${Uri.encodeComponent(category.id)}/search',
+      ),
     );
   }
 }
@@ -616,6 +679,7 @@ class _PrayerListPage extends StatelessWidget {
     this.searchDock,
     this.categories = const [],
     this.commentSection,
+    this.onSearch,
   });
 
   final String title;
@@ -627,6 +691,7 @@ class _PrayerListPage extends StatelessWidget {
   final Widget? searchDock;
   final List<PrayerMenuCategory> categories;
   final Widget? commentSection;
+  final VoidCallback? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -680,7 +745,22 @@ class _PrayerListPage extends StatelessWidget {
               ],
             ),
           ),
-          FloatingTopActions(showBack: true, seasonColor: cs.tertiary),
+          FloatingTopActions(
+            showBack: true,
+            seasonColor: cs.tertiary,
+            actions: [
+              if (onSearch != null)
+                IconButton(
+                  key: const Key('prayer-category-search-action'),
+                  tooltip: _categorySearchHint,
+                  onPressed: onSearch,
+                  icon: const PhosphorIcon(
+                    PhosphorIconsRegular.magnifyingGlass,
+                    size: 22,
+                  ),
+                ),
+            ],
+          ),
           if (searchDock != null)
             FloatingOverlayPositioned(
               gap: 12,

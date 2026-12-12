@@ -27,7 +27,7 @@ class MyPrayersScreen extends ConsumerWidget {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AdaptiveAppBar.text('Мае малітвы', showOverflow: true),
+      appBar: AdaptiveAppBar.text('Уласныя малітвы', showOverflow: true),
       // The app dock belongs to the parent Scaffold. With extendBody enabled,
       // its height is exposed here as MediaQuery.padding.bottom, but a nested
       // Scaffold does not apply that padding to its FAB automatically.
@@ -36,9 +36,9 @@ class MyPrayersScreen extends ConsumerWidget {
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         child: FloatingActionButton.extended(
           onPressed: () => context.push('/prayers/prayer/add'),
-          tooltip: 'Новая малітва',
+          tooltip: 'Стварыць уласную малітву',
           icon: const PhosphorIcon(PhosphorIconsRegular.plus, size: 21),
-          label: const Text('Новая малітва'),
+          label: const Text('Уласная малітва'),
         ),
       ),
       body: AmbientWash(
@@ -80,7 +80,7 @@ class MyPrayersScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 20),
                           Text(
-                            'Вашы асабістыя малітвы',
+                            'Вашы ўласныя малітвы',
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(fontWeight: FontWeight.w700),
@@ -104,7 +104,7 @@ class MyPrayersScreen extends ConsumerWidget {
                               PhosphorIconsRegular.plus,
                               size: 19,
                             ),
-                            label: const Text('Стварыць малітву'),
+                            label: const Text('Стварыць уласную малітву'),
                           ),
                         ],
                       ),
@@ -266,7 +266,7 @@ class _MyPrayerTile extends ConsumerWidget {
                             .toggleFavorite(prayer.id),
                       ),
                       IconButton(
-                        tooltip: 'Рэдагаваць',
+                        tooltip: 'Змяніць уласную малітву',
                         icon: PhosphorIcon(
                           PhosphorIconsRegular.pencilSimple,
                           size: 20,

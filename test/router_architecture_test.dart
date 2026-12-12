@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mybrev_flutter/navigation/app_navigation.dart';
 import 'package:mybrev_flutter/providers/liturgical_provider.dart';
+import 'package:mybrev_flutter/providers/prayers_provider.dart';
 import 'package:mybrev_flutter/providers/readings_navigation_provider.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/router/router.dart';
@@ -86,6 +90,7 @@ void main() {
       ('/hours/ora/2026-09-09/day-id/lauds', hoursNavigatorKey),
       ('/readings?date=2026-09-09&dayId=day-id', readingsNavigatorKey),
       ('/prayers/prayer/prayer-id', prayerbookNavigatorKey),
+      ('/prayers/category/category-id/search', prayerbookNavigatorKey),
       ('/prayers/songs', prayerbookNavigatorKey),
       ('/prayers/songs/song-id', prayerbookNavigatorKey),
       ('/prayers/catechism', prayerbookNavigatorKey),
@@ -106,6 +111,41 @@ void main() {
       final shell = match.matches.single as ShellRouteMatch;
       expect(shell.navigatorKey, same(expectedNavigator), reason: location);
     }
+  });
+
+  testWidgets('category search deep link waits for prayer content', (
+    tester,
+  ) async {
+    const location = '/prayers/category/fixture/search';
+    final match = router.configuration.findMatch(Uri.parse(location));
+    final routeMatch = match.last;
+    final pending = Completer<void>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prayersContentProvider.overrideWith((_) => pending.future)],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              final page =
+                  routeMatch.route.pageBuilder!(
+                        context,
+                        routeMatch.buildState(router.configuration, match),
+                      )
+                      as MaterialPage<void>;
+              return (page.child as AppRouteEntryAdapter).child;
+            },
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Адкрываем малітвы…'), findsOneWidget);
+    expect(find.text('Катэгорыя не знойдзена'), findsNothing);
+
+    pending.completeError(StateError('simulated read failure'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Не ўдалося адкрыць тэксты малітваў'), findsOneWidget);
+    expect(find.text('Паўтарыць'), findsOneWidget);
   });
 
   testWidgets('the former Катэхізіс route redirects to the Compendium', (

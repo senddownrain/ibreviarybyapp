@@ -749,14 +749,31 @@ String formatReadingPsalmHtml(String html) {
   return fragment.outerHtml;
 }
 
-/// The spoken text of a psalm body, one strophe per line.
+enum PsalmodyBlock { psalm, invitatoryPsalm, hymn, opening }
+
+/// The spoken text of a sung block, keeping authored verse lines for hymns
+/// and opening prayers and one line per strophe for psalms.
 ///
 /// The visible strophes are links (see [preparePsalmChoirHtml]); a link is its
 /// own accessibility node, and the reader drops such nodes while they are off
 /// screen, so TalkBack skipped the psalms inside the long hour. The same text
 /// as a plain label is part of the hour's text node instead.
-String psalmPlainText(String html) {
-  final fragment = parseFragment(html);
+String psalmPlainText(
+  String html, {
+  PsalmodyBlock block = PsalmodyBlock.psalm,
+}) {
+  final preserveLines =
+      block == PsalmodyBlock.hymn || block == PsalmodyBlock.opening;
+  final fragment = parseFragment(
+    preserveLines ? html.replaceAll('</p>', '</p>\n') : html,
+  );
+  if (preserveLines) {
+    return _textWithBreaks(fragment)
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .join('\n');
+  }
   final strophes = fragment.querySelectorAll('p');
   final blocks = strophes.isEmpty
       ? [fragment.text ?? '']
@@ -769,7 +786,12 @@ String psalmPlainText(String html) {
   ].join('\n');
 }
 
-/// Adds tap targets to the already formatted strophes of a psalm.
+String _choirLink(String html, int choir, int? mutedChoir) {
+  final muted = choir == mutedChoir ? ' psalm-choir-muted' : '';
+  return '<a href="psalm-choir:$choir" class="psalm-choir-strophe$muted">$html</a>';
+}
+
+/// Projects the choir onto the semantic units of each liturgical block.
 ///
 /// Odd and even strophes represent the two choirs. When [selectedChoir] is
 /// set, strophes belonging to that choir receive a muted style hook.
@@ -777,15 +799,28 @@ String preparePsalmChoirHtml(
   String html, {
   int? selectedChoir,
   PsalmodyMode mode = PsalmodyMode.leftBreak,
+  PsalmodyBlock block = PsalmodyBlock.psalm,
 }) {
+  final mutedChoir =
+      selectedChoir ??
+      (mode == PsalmodyMode.alternatingStanzas &&
+              (block == PsalmodyBlock.hymn || block == PsalmodyBlock.opening)
+          ? 2
+          : null);
+  if (block == PsalmodyBlock.hymn) return _prepareHymnChoirs(html, mutedChoir);
+
+  final opening = block == PsalmodyBlock.opening;
+  final hasChoirs = block != PsalmodyBlock.invitatoryPsalm;
   final breakAfterMarker = mode != PsalmodyMode.alternatingStanzas;
+  var openingStrophe = 0;
   return html.replaceAllMapped(_paragraphPattern, (match) {
     final attributes = match.group(1) ?? '';
     final content = match.group(2) ?? '';
-    if (!RegExp(
-      r'''\bclass\s*=\s*["'][^"']*\bpsalm-strophe\b''',
-      caseSensitive: false,
-    ).hasMatch(attributes)) {
+    if (!opening &&
+        !RegExp(
+          r'''\bclass\s*=\s*["'][^"']*\bpsalm-strophe\b''',
+          caseSensitive: false,
+        ).hasMatch(attributes)) {
       return match.group(0)!;
     }
 
@@ -793,15 +828,15 @@ String preparePsalmChoirHtml(
       RegExp(r'data-psalm-choir="([12])"').firstMatch(attributes)?.group(1) ??
           '',
     );
-    final choir =
-        semanticChoir ??
-        (RegExp(
-              r'\bpsalm-strophe-even\b',
-              caseSensitive: false,
-            ).hasMatch(attributes)
-            ? 2
-            : 1);
-    final mutedClass = selectedChoir == choir ? ' psalm-choir-muted' : '';
+    final choir = opening
+        ? (openingStrophe++ % 2) + 1
+        : semanticChoir ??
+              (RegExp(
+                    r'\bpsalm-strophe-even\b',
+                    caseSensitive: false,
+                  ).hasMatch(attributes)
+                  ? 2
+                  : 1);
 
     final fragment = parseFragment(content);
     // Keep an authored initial dagger with the following word even if the
@@ -812,7 +847,7 @@ String preparePsalmChoirHtml(
     }
     // Let the renderer decide where cadence signs break the line, including
     // when the legacy break and its sign sit under different inline elements.
-    _removePsalmLineBreaks(fragment, all: !breakAfterMarker);
+    _removePsalmLineBreaks(fragment, all: !opening && !breakAfterMarker);
     final pieces = fragment.nodes.expand(_choirPieces);
     final rendered = StringBuffer();
     final segments = <({String html, bool indent})>[];
@@ -826,10 +861,8 @@ String preparePsalmChoirHtml(
     final linked = StringBuffer();
     void flushLink() {
       if (linked.isEmpty) return;
-      rendered.write(
-        '<a href="psalm-choir:$choir" '
-        'class="psalm-choir-strophe$mutedClass">$linked</a>',
-      );
+      final text = linked.toString();
+      rendered.write(hasChoirs ? _choirLink(text, choir, mutedChoir) : text);
       linked.clear();
     }
 
@@ -879,6 +912,115 @@ String preparePsalmChoirHtml(
   });
 }
 
+/// Paragraphs and blank verse lines delimit hymn strophes. Leave the source
+/// breaks in place, including double breaks in older span-based hymns.
+String _prepareHymnChoirs(String html, int? mutedChoir) {
+  final root = parseFragment(html);
+  var choir = 2;
+  const breakMarker = '\u0000';
+  final blankLines = RegExp(
+    r'\x00[ \t\r\n\u00a0]*\x00(?:[ \t\r\n\u00a0]*\x00)*',
+  );
+
+  List<dom.Node> styleStrophe(List<dom.Node> nodes) {
+    if (nodes.every((node) => _textWithBreaks(node).trim().isEmpty)) {
+      return nodes;
+    }
+    choir = 3 - choir;
+    final result = StringBuffer();
+    final linked = StringBuffer();
+    void flush() {
+      if (linked.isEmpty) return;
+      result.write(_choirLink(linked.toString(), choir, mutedChoir));
+      linked.clear();
+    }
+
+    for (final piece in nodes.expand(
+      (node) => _choirPieces(node, keepLinks: true),
+    )) {
+      if (piece.isMarker) {
+        flush();
+        result.write(piece.html);
+      } else {
+        linked.write(piece.html);
+      }
+    }
+    flush();
+    return parseFragment(result.toString()).nodes.toList();
+  }
+
+  List<dom.Node> styleRun(List<dom.Node> nodes) {
+    if (nodes.isEmpty) return const [];
+    final content = dom.DocumentFragment()..nodes.addAll(nodes);
+    final text = _textWithBreaks(content, separator: breakMarker);
+    final gaps = blankLines.allMatches(text).toList();
+    if (gaps.isEmpty) return styleStrophe(content.nodes.toList());
+    final result = <dom.Node>[];
+    var start = 0;
+    for (final gap in gaps) {
+      result.addAll(styleStrophe(_copyTextRange(content, start, gap.start)));
+      result.addAll(_copyTextRange(content, gap.start, gap.end));
+      start = gap.end;
+    }
+    result.addAll(styleStrophe(_copyTextRange(content, start, text.length)));
+    return result;
+  }
+
+  void visit(dom.Node container) {
+    final result = <dom.Node>[];
+    final run = <dom.Node>[];
+    void flush() {
+      result.addAll(styleRun(run));
+      run.clear();
+    }
+
+    for (final node in container.nodes.toList()) {
+      if (node is dom.Element) {
+        final isDirection = node.classes.any(
+          (name) => const {
+            'liturgical-heading',
+            'liturgical-subheading',
+            'liturgical-rubric',
+            'hymn-direction',
+          }.contains(name),
+        );
+        if (isDirection ||
+            const {
+              'h1',
+              'h2',
+              'h3',
+              'h4',
+              'h5',
+              'h6',
+              'hr',
+            }.contains(node.localName)) {
+          flush();
+          result.add(node);
+          continue;
+        }
+        if (const {
+          'p',
+          'div',
+          'section',
+          'blockquote',
+        }.contains(node.localName)) {
+          flush();
+          visit(node);
+          result.add(node);
+          continue;
+        }
+      }
+      run.add(node);
+    }
+    flush();
+    container.nodes.clear();
+    container.nodes.addAll(result);
+  }
+
+  visit(root);
+  return root.outerHtml;
+}
+
 void _removePsalmLineBreaks(dom.Node root, {required bool all}) {
   var afterCadence = false;
   void visit(dom.Node node) {
@@ -901,16 +1043,21 @@ void _removePsalmLineBreaks(dom.Node root, {required bool all}) {
 
 /// Lift cadence marks out of the choir link while preserving their inline
 /// ancestors. flutter_html applies a link's color after descendant classes.
-Iterable<({String html, bool isMarker})> _choirPieces(dom.Node node) sync* {
+Iterable<({String html, bool isMarker})> _choirPieces(
+  dom.Node node, {
+  bool keepLinks = false,
+}) sync* {
   if (node is! dom.Element) {
     yield (html: htmlEscape.convert(node.text ?? ''), isMarker: false);
     return;
   }
   final rubric =
       node.classes.contains('liturgical-rubric-inline') ||
-      node.classes.contains('liturgical-rubric');
+      node.classes.contains('liturgical-rubric') ||
+      node.classes.contains('office-speaker');
   if (node.classes.contains('psalm-marker') ||
-      (rubric && node.querySelector('.psalm-marker') == null)) {
+      (rubric && node.querySelector('.psalm-marker') == null) ||
+      (keepLinks && node.localName == 'a')) {
     yield (html: node.outerHtml, isMarker: true);
     return;
   }
@@ -928,7 +1075,7 @@ Iterable<({String html, bool isMarker})> _choirPieces(dom.Node node) sync* {
   final opening = outer.substring(0, openEnd);
   final closing = outer.substring(closeStart);
   for (final child in node.nodes) {
-    for (final piece in _choirPieces(child)) {
+    for (final piece in _choirPieces(child, keepLinks: keepLinks)) {
       yield (
         html: '$opening${piece.html}$closing',
         isMarker: rubric || piece.isMarker,

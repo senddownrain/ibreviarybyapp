@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:mybrev_flutter/widgets/feast_comment_text.dart';
 import 'package:mybrev_flutter/widgets/hyphenated_prose.dart';
 import 'package:mybrev_flutter/utils/picked_feast_readings.dart';
@@ -58,8 +60,8 @@ const _kPaterNoster = 'Ойча наш.';
 const _kStandardIntro =
     '<p><span class="office-speaker">К.</span> Божа, прыйдзі мне на дапамогу.</p>'
     '<p><span class="office-speaker">Н.</span> Пане, паспяшы да мяне на паратунак.</p>'
-    '<p>Хвала Айцу і Сыну, * і Духу Святому.<br>'
-    'Як была спрадвеку, цяпер і заўсёды, *<br>'
+    '<p class="office-doxology-first">Хвала Айцу і Сыну, * і Духу Святому.</p>'
+    '<p>Як была спрадвеку, цяпер і заўсёды, *<br>'
     'і на векі вечныя. Амэн.<br>'
     'Аллелюя.</p>';
 
@@ -160,7 +162,7 @@ const _kTeDeum =
     '<p>Грэшным Ты не дай загінуць, –<br>Будзь нам Збаўцам, не Суддзёю</p>'
     '<p>І абмый нас ад правінаў<br>Дарагой сваёй крывёю.</p>'
     '<p>Са святымі, ў бляску моцы<br>Захавай Тваіх абраных.</p>'
-    '<p><em>Апошнюю частку гімна можна па жаданні прапусціць.</em></p>'
+    '<p class="hymn-direction"><em>Апошнюю частку гімна можна па жаданні прапусціць.</em></p>'
     '<p>Пане, збаў народ Твой, просім,<br>Благаслаў Тваіх падданых.</p>'
     '<p>Шляхам нас вядзі бяспечным<br>У нябесны Ерузалем.</p>'
     '<p>Цябе, Валадар адвечны,<br>Мы штодзённа праслаўляем.</p>'
@@ -738,11 +740,11 @@ class _OraScreenState extends ConsumerState<OraScreen> {
 
     // Variant selector when multiple invitatoriums exist
     if (allInvit.length > 1) {
-      final names = allInvit.map((m) => _invitName(m)).toList();
+      final psalms = allInvit.map(_invitatoryTitle).toList();
       items.add(
         _OraItem.custom(
           (ctx, _) => _InvitSelector(
-            names: names,
+            psalms: psalms,
             selectedIndex:
                 _selectedInvitIndex ??
                 _defaultInvitatoriumIndex(allInvit, day.periodType),
@@ -777,14 +779,14 @@ class _OraScreenState extends ConsumerState<OraScreen> {
       );
       items.add(_OraItem.psalmGap(LiturgicalSpacing.antiphonToPsalm));
       items.add(
-        _OraItem.psalm(
+        _OraItem.invitatoryPsalm(
           ps,
           externalAntiphon: ant,
           antiphonController: antController,
         ),
       );
     }
-    if (items.last.type == _OraItemType.psalm) {
+    if (items.last.type == _OraItemType.invitatoryPsalm) {
       items.add(_OraItem.psalmGap(LiturgicalSpacing.antiphonToPsalm));
     }
     items.add(
@@ -792,36 +794,52 @@ class _OraScreenState extends ConsumerState<OraScreen> {
     );
   }
 
-  String _invitName(Map<String, dynamic> m) {
-    final explicit = (m['title'] as String? ?? m['name'] as String? ?? '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    if (explicit.isNotEmpty && explicit.toLowerCase() != 'псальм запрашэння') {
-      return explicit;
-    }
-
-    final source = [
-      for (var i = 1; i <= 6; i++) m['invitatoriumPs$i'],
-    ].whereType<Object>().join(' ');
-    final plain = (parseFragment(source).text ?? '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    final psalm = RegExp(
-      r'Псал(?:ьм|ом)\s+\d+(?:\s*\(\d+\))?',
+  ({String number, String? title}) _invitatoryTitle(Map<String, dynamic> item) {
+    final numberPattern = RegExp(
+      r'^Псал(?:ьм|ом)\s+\d+(?:\s*\(\d+\))?',
       caseSensitive: false,
-    ).firstMatch(plain);
-    if (psalm == null) {
-      return explicit.isNotEmpty ? explicit : 'Псальм запрашэння';
+    );
+    String plain(String html) => (parseFragment(html).text ?? '')
+        .replaceAll(RegExp(r'[\s\u00a0]+'), ' ')
+        .trim();
+
+    // The psalm heading owns its liturgical title. The following
+    // commentary is a separate paragraph and does not belong to the choice.
+    final source = parseFragment(item['invitatoriumPs1']?.toString() ?? '');
+    for (final paragraph in source.querySelectorAll('p')) {
+      final lines = paragraph.innerHtml
+          .split(RegExp(r'<br\s*/?>', caseSensitive: false))
+          .map(plain)
+          .where((line) => line.isNotEmpty)
+          .toList();
+      if (lines.isEmpty) continue;
+      final number = numberPattern.firstMatch(lines.first);
+      if (number == null) continue;
+      final inlineTitle = lines.first
+          .substring(number.end)
+          .replaceFirst(RegExp(r'^[—–:.,\s]+'), '');
+      return (
+        number: number.group(0)!,
+        title: inlineTitle.isNotEmpty
+            ? inlineTitle
+            : lines.length > 1
+            ? lines[1]
+            : null,
+      );
     }
 
-    final number = psalm.group(0)!;
-    var subtitle = plain.substring(psalm.end).trim();
-    subtitle = subtitle.replaceFirst(RegExp(r'^[—–:.,\s]+'), '');
-    if (subtitle.isEmpty) return number;
-    final sentenceEnd = subtitle.indexOf(RegExp(r'[.!?]'));
-    if (sentenceEnd > 12) subtitle = subtitle.substring(0, sentenceEnd + 1);
-    if (subtitle.length > 64) subtitle = '${subtitle.substring(0, 61).trim()}…';
-    return '$number — $subtitle';
+    final explicit = plain((item['title'] ?? item['name'] ?? '').toString());
+    final number = numberPattern.firstMatch(explicit);
+    if (number == null) {
+      return (
+        number: explicit.isEmpty ? 'Псальм закліку' : explicit,
+        title: null,
+      );
+    }
+    final title = explicit
+        .substring(number.end)
+        .replaceFirst(RegExp(r'^[—–:.,\s]+'), '');
+    return (number: number.group(0)!, title: title.isEmpty ? null : title);
   }
 
   int _defaultInvitatoriumIndex(
@@ -1206,7 +1224,7 @@ class _OraScreenState extends ConsumerState<OraScreen> {
   // ─── Helpers ──────────────────────────────────────────────────────────────────
 
   void _addIntro(List<_OraItem> items) {
-    items.add(_OraItem.html(_kStandardIntro));
+    items.add(_OraItem.html(_kStandardIntro, kind: 'office-opening'));
   }
 
   void _addGospelCanticle(
@@ -1473,7 +1491,7 @@ enum _OraItemType {
   antiphon,
   labeled,
   html,
-  psalm,
+  invitatoryPsalm,
   plain,
   custom,
 }
@@ -1681,12 +1699,12 @@ class _OraItem {
     followsReading: followsReading,
   );
 
-  factory _OraItem.psalm(
+  factory _OraItem.invitatoryPsalm(
     String html, {
     String? externalAntiphon,
     ValueNotifier<int>? antiphonController,
   }) => _OraItem._(
-    _OraItemType.psalm,
+    _OraItemType.invitatoryPsalm,
     html,
     alternativeKind: 'psalm',
     externalAntiphon: externalAntiphon,
@@ -1779,13 +1797,13 @@ class _OraItem {
           ),
         );
 
-      case _OraItemType.psalm:
+      case _OraItemType.invitatoryPsalm:
         return Padding(
           padding: EdgeInsets.zero,
           child: _HtmlOrText(
             content: content,
             textStyle: textStyle,
-            isPsalm: true,
+            isInvitatoryPsalm: true,
             externalAntiphon: externalAntiphon,
             psalmAntiphonController: antiphonController,
           ),
@@ -2146,7 +2164,7 @@ Widget officeDocument({
 class _HtmlOrText extends ConsumerWidget {
   final String content;
   final TextStyle textStyle;
-  final bool isPsalm;
+  final bool isInvitatoryPsalm;
   final String alternativeKind;
   final ValueNotifier<int>? alternativeController;
   final bool showPicker;
@@ -2161,7 +2179,7 @@ class _HtmlOrText extends ConsumerWidget {
   const _HtmlOrText({
     required this.content,
     required this.textStyle,
-    this.isPsalm = false,
+    this.isInvitatoryPsalm = false,
     this.alternativeKind = 'generic',
     this.alternativeController,
     this.showPicker = true,
@@ -2242,7 +2260,12 @@ class _HtmlOrText extends ConsumerWidget {
         ),
       );
     }
-    if (alternativeKind == 'responsory' || alternativeKind == 'versicle') {
+    if (const {
+      'responsory',
+      'versicle',
+      'hymn',
+      'office-opening',
+    }.contains(alternativeKind)) {
       return _renderHtml(context, content, textAlignment);
     }
     return _LiturgicalSelectableText(
@@ -2261,6 +2284,11 @@ class _HtmlOrText extends ConsumerWidget {
     final textColor =
         textStyle.color ?? Theme.of(context).colorScheme.onSurface;
     final reader = ReaderTheme.of(context);
+    final psalmodyBlock = switch (alternativeKind) {
+      'hymn' => PsalmodyBlock.hymn,
+      'office-opening' => PsalmodyBlock.opening,
+      _ => null,
+    };
     final paragraphSpacing = alternativeKind == 'hymn'
         ? LiturgicalSpacing.hymnStropheAfter
         : alternativeKind == 'psalm-antiphon' ||
@@ -2280,7 +2308,7 @@ class _HtmlOrText extends ConsumerWidget {
         body: alternativeKind == 'hymn'
             ? textStyle.copyWith(height: ReaderTheme.hymnHeight)
             : textStyle,
-        paragraphAfter: isPsalm ? psalmStropheGap : paragraphSpacing,
+        paragraphAfter: isInvitatoryPsalm ? psalmStropheGap : paragraphSpacing,
       ),
       '.psalm-strophe': Style(margin: Margins.only(bottom: psalmStropheGap)),
       '.psalm-strophe-even': Style(
@@ -2292,6 +2320,8 @@ class _HtmlOrText extends ConsumerWidget {
         margin: Margins.zero,
       ),
       '.psalm-antiphon-flexa': Style(color: reader.rubric),
+      if (psalmodyBlock == PsalmodyBlock.opening)
+        '.office-doxology-first': Style(margin: Margins.zero),
     };
     // Only Scripture/Office readings and the final prayer are prose.
     // In particular, responsory turns, headings and rubrics stay left aligned.
@@ -2314,7 +2344,7 @@ class _HtmlOrText extends ConsumerWidget {
           ..textAlign = TextAlign.left;
       }
     }
-    if (isPsalm) {
+    if (isInvitatoryPsalm) {
       Widget render(int selectedAntiphon) {
         var displayed = formatPsalmHtml(
           stripEmbeddedAntiphon(html, externalAntiphon: externalAntiphon),
@@ -2333,6 +2363,7 @@ class _HtmlOrText extends ConsumerWidget {
         }
         return PsalmChoirHtml(
           html: normalizeSemanticBody(displayed),
+          block: PsalmodyBlock.invitatoryPsalm,
           style: styles,
           textColor: textColor,
           rubricColor: reader.rubric,
@@ -2348,10 +2379,12 @@ class _HtmlOrText extends ConsumerWidget {
             );
     }
     final officeHtml =
-        alternativeKind == 'reading' ||
-            alternativeKind == 'office-reading' ||
-            alternativeKind == 'responsory' ||
-            alternativeKind == 'versicle'
+        psalmodyBlock == PsalmodyBlock.hymn && !html.contains('<')
+        ? const HtmlEscape().convert(html).replaceAll(RegExp(r'\r?\n'), '<br>')
+        : alternativeKind == 'reading' ||
+              alternativeKind == 'office-reading' ||
+              alternativeKind == 'responsory' ||
+              alternativeKind == 'versicle'
         ? normalizeOfficeHtml(
             html,
             officeReading: alternativeKind == 'office-reading',
@@ -2373,6 +2406,15 @@ class _HtmlOrText extends ConsumerWidget {
       return _renderOfficeHtml(context, semanticBody, styles, textAlignment);
     }
     final formatted = formatLiturgicalHtml(semanticBody);
+    if (psalmodyBlock != null) {
+      return PsalmChoirHtml(
+        html: formatted,
+        block: psalmodyBlock,
+        style: styles,
+        textColor: textColor,
+        rubricColor: reader.rubric,
+      );
+    }
     // Only the final prayer is prose here; hymns, antiphons, intercessions,
     // psalmody and responsories keep the stock renderer.
     if (alternativeKind == 'prayer') {
@@ -2591,12 +2633,12 @@ class _LiturgicalSelectableText extends StatelessWidget {
 }
 
 class _InvitSelector extends StatelessWidget {
-  final List<String> names;
+  final List<({String number, String? title})> psalms;
   final int selectedIndex;
   final ValueChanged<int> onSelect;
 
   const _InvitSelector({
-    required this.names,
+    required this.psalms,
     required this.selectedIndex,
     required this.onSelect,
   });
@@ -2604,7 +2646,8 @@ class _InvitSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reader = ReaderTheme.of(context);
-    final activeIndex = selectedIndex.clamp(0, names.length - 1);
+    final activeIndex = selectedIndex.clamp(0, psalms.length - 1);
+    final active = psalms[activeIndex];
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Align(
@@ -2615,13 +2658,14 @@ class _InvitSelector extends StatelessWidget {
             final selected = await showReaderChoiceSheet<int>(
               context: context,
               title: 'Псальм закліку',
+              compact: true,
               selectedValue: activeIndex,
               choices: [
-                for (var i = 0; i < names.length; i++)
+                for (var i = 0; i < psalms.length; i++)
                   ReaderChoice(
                     value: i,
-                    label: names[i],
-                    subtitle: 'Варыянт ${i + 1} з ${names.length}',
+                    label: psalms[i].number,
+                    subtitle: psalms[i].title,
                     icon: Icons.menu_book_rounded,
                   ),
               ],
@@ -2629,7 +2673,7 @@ class _InvitSelector extends StatelessWidget {
             if (selected != null) onSelect(selected);
           },
           icon: const PhosphorIcon(PhosphorIconsRegular.listChecks, size: 19),
-          label: Text(names[activeIndex]),
+          label: Text([active.number, ?active.title].join(' — ')),
           style: TextButton.styleFrom(
             foregroundColor: reader.rubric,
             minimumSize: const Size(48, 48),
