@@ -26,7 +26,24 @@
      --transport legacy --destination play-internal --out "$RELEASE_OUTPUT/android"
    ```
 
-При отсутствии production-ключа владелец или администратор открывает **Play Console → App integrity / Play App Signing → Upload key** и подтверждает процедуру сброса upload key. После отдельного согласования он предоставляет Google публичный сертификат нового upload key. После подтверждения сброса сверить новый SHA-256 и обновить pin в Gradle и верификаторе артефакта одним PR. Pin относится к upload key. Сертификат APK, выдаваемого Google Play, сверяется отдельно с App Signing Key.
+### Восстановление Android Upload Key
+
+1. После согласования на локальной машине владельца запустить следующую команду. Указать новый каталог в уже существующей приватной папке вне checkout, сетевой папки и облачной синхронизации. На Windows использовать папку с доступом только владельца. Сценарий требует терминал и ввод `com.prayerbook.app` для подтверждения. JDK keytool интерактивно запрашивает пароль PKCS12. Он же используется для private key entry.
+
+   ```bash
+   python3 tool/release/mobile_production.py generate-android-upload "/private/local/path/malitounik-upload"
+   ```
+
+   Сценарий создаёт RSA-3072 `upload-keystore.p12` с alias `upload`, экспортирует `upload-certificate.pem` и показывает отпечатки сертификата. Сохранить keystore и пароль в резервном хранилище владельца. Если экспорт прервётся после создания keystore, повторить только экспорт:
+
+   ```bash
+   keytool -exportcert -rfc -storetype PKCS12 -keystore /private/path/upload-keystore.p12 \
+     -alias upload -file /private/path/upload-certificate.pem
+   ```
+
+2. Администратор открывает запись `com.prayerbook.app` → **Play App Signing → Upload key certificate → Request upload key reset**. Причина — существующий upload private key недоступен. Приложить только `upload-certificate.pem`. Дождаться подтверждения Google и даты активации. **App signing key certificate** остаётся привязкой для APK, которые Play отдаёт пользователям. [Play App Signing и сброс Upload Key](https://support.google.com/googleplay/android-developer/answer/9842756)
+3. Скачать публичный сертификат из секции **App signing key certificate** и получить точный текст предупреждения и дату, если она указана. Для PEM или DER подходит `keytool -printcert -v -file app-signing-certificate.der`. Сверить SHA-1/SHA-256 с [отчётом](MOBILE_RELEASE_READINESS.md), записать алгоритм подписи сертификата, алгоритм и длину публичного ключа и срок действия. Возможную причину предупреждения оценить по этим данным и тексту Play Console.
+4. Когда новый Upload Key активен, сверить опубликованный Google SHA-256 с локальным PEM. В одном изменении обновить `productionUploadSha256` в `android/app/build.gradle.kts`, `UPLOAD_SHA256` в `tool/release/mobile_production.py` и строку Upload SHA-256 в отчёте. Хранить App Signing fingerprints отдельно. Повторить проверку fail-closed со старым или неподходящим ключом и проверку подписи нового AAB. Для команд сборки указать `PROD_ANDROID_KEY_ALIAS=upload` и заполнить обе переменные паролей из локального хранилища.
 
 Прямой production APK в R3 не предусмотрен. Перед отдельной доставкой APK требуются подтверждение сертификата для обновления старой установки, совместимости канала с Play Integrity и успешный smoke обновления на реальном устройстве.
 
@@ -40,7 +57,7 @@
    bundle exec fastlane ios check_production_signing
    ```
 
-   При отсутствии Bundler ту же проверку выполняет `python3 tool/release/mobile_production.py check-ios-signing`. Если identity доступна только в Codemagic, сверить её в **Team settings → Code signing identities** и подготовить отдельный production profile для этой identity. Повторно использовать существующий сертификат только после сверки отпечатка и подписывающей среды. Локальный signing lane использует уже установленную identity. [Codemagic iOS code signing](https://docs.codemagic.io/yaml-code-signing/signing-ios/)
+   При отсутствии Bundler ту же проверку выполняет `python3 tool/release/mobile_production.py check-ios-signing`. Локальный signing lane использует установленную identity. Для проверки выбора схемы на Mac с установленными Pod dependencies выполнить `xcodebuild -list -workspace ios/Runner.xcworkspace`, затем `xcodebuild -showBuildSettings -workspace ios/Runner.xcworkspace -scheme production -configuration Release-production -sdk iphoneos`. Для цели Runner сверить `PRODUCT_BUNDLE_IDENTIFIER`, `DEVELOPMENT_TEAM`, `CODE_SIGN_STYLE`, `CODE_SIGN_ENTITLEMENTS` и имя профиля.
 
 4. Для сборки использовать Mac с Xcode 26+ и iOS SDK 26+. Создать игнорируемый `ios/Flutter/ProductionSigning.local.xcconfig` либо передать его абсолютный путь через `PROD_IOS_SIGNING_XCCONFIG`. Добавить:
 
@@ -56,6 +73,14 @@
      --transport legacy --destination app-store-connect --out "$RELEASE_OUTPUT/ios"
    ```
 
+## Ручная iOS-сборка в Codemagic
+
+Если действующий Apple Distribution сертификат с приватным ключом уже доступен в Codemagic, используйте его из **Team settings → Code signing identities**. В Apple Developer **Profiles → App Store Connect** создать отдельный профиль для явного `com.prayerbook.app` команды `QYGFV6QH5U`, выбрав этот сертификат. Загрузить или получить этот готовый профиль в Codemagic. Если для получения профиля нужна интеграция, использовать существующую **MyBrev App Store Connect** после проверки доступа к новой записи. Локальный экспорт IPA использует signing identity и профиль. API-ключ в production build workflow не передаётся.
+
+В настройках signing identities сопоставить существующему сертификату reference `mybrev-existing-distribution` и production-профилю reference `malitounik-ios-production-app-store`. Если существующую identity нельзя переименовать без последствий, подставить её текущий reference в YAML, сохранив настройки MyBrev Test. В группе `mybrev-ios-production` задать `APPROVED_SHA`, `PROD_IOS_VERSION`, `PROD_IOS_BUILD`, `PROD_IOS_PROFILE_NAME` (внутреннее имя из Apple, допустимы латиница, цифры, пробелы, точка, дефис и подчёркивание), `PROD_IOS_SIGNER_SHA256` и `PROD_IOS_FIREBASE_PLIST_BASE64` как Secret. Последний параметр содержит base64 production plist без переносов строк.
+
+После отдельного разрешения запустить **iOS production IPA (build only)** вручную для утверждённого коммита. Скрипт проверяет SHA, команду, App Store profile, сертификат в keychain и production plist, затем вызывает штатную команду R3 с `--flavor production`. Сохранить прошедшие проверку IPA и `release-evidence.json` из артефактов сборки. Решение о доставке в TestFlight принять отдельно. Если действующая identity с приватным ключом есть только на Mac, локальная команда выше является самым коротким путём. [Codemagic iOS signing](https://docs.codemagic.io/yaml-code-signing/signing-ios/) · [Профиль App Store Connect](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile)
+
 ## Ручной workflow GitHub
 
 После вливания PR выбрать **Build mobile production artifact** на `main`, платформу и полный утверждённый SHA из истории `main`. Назначение — `play-internal` или `app-store-connect` соответственно. Linux preflight проверяет, что замороженный коммит есть в истории `main` и содержит инструмент сборки. Подписывающая машина должна принадлежать владельцу и иметь Bash, Python, Flutter и инструменты выбранной платформы. Настроить одноимённые GitHub Environments `mobile-production-android` и `mobile-production-ios` с доступом из `main` и ручным подтверждением. Использовать одноразовый runner, допущенный только к доверенному release workflow, с меткой `mobile-production-<platform>-<run_id>`. У этого публичного репозитория не должно быть постоянно доступного signing runner с ключами. Если инфраструктура не позволяет ограничить доступ к runner, использовать локальные команды выше. [Рекомендации GitHub для self-hosted runners](https://docs.github.com/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners)
@@ -66,8 +91,13 @@
 
 Проверяемый файл можно передать команде `verify` вместо `build`, сохранив параметры кандидата и заменив `--out` на `--artifact /path/to/candidate.aab` или `--artifact /path/to/candidate.ipa`. Сверить SHA-256 с `release-evidence.json`. Провайдеры подтверждаются дополнительно на реальных устройствах. Метаданные AAB и IPA подтверждают конфигурацию сборки.
 
-После разрешения владельца использовать **Internal Testing существующей записи `com.prayerbook.app`**. На устройстве изначально установить публичную `4.5.2+71` через Google Play. Перед обновлением создать синтетические настройки, избранное, собственную молитву, категорию и данные остальных доступных персональных функций. Записать версию и состояние, проверить их после повторного запуска. Обновить через Play без удаления или очистки данных. Сверить версию, установленный сертификат App Signing с Play Console, launch/upgrade offline и online, сохранность данных, повторный запуск и токен Play Integrity. Проверить устройство с 16 KB страницами, доступ к общим данным чтением и отсутствие непредусмотренных записей. Сбой миграции блокирует rollout до решения владельца. Для исправления уже установленной версии понадобится новый повышенный versionCode. [Google Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
+- [ ] До обновления установить публичную `4.5.2+71` из Play на тестовое устройство. Для полученного из этой установки базового APK выполнить `apkanalyzer manifest application-id old-base.apk`, `apkanalyzer manifest version-code old-base.apk` и `apkanalyzer manifest min-sdk old-base.apk`. Для кандидата взять `minSdkVersion` из `java -jar "$BUNDLETOOL_JAR" dump manifest --bundle=candidate.aab`. Записать оба значения и изменение охвата в Device Catalog, если старый минимум ниже 24. [apkanalyzer](https://developer.android.com/tools/apkanalyzer)
+- [ ] Подготовить на `4.5.2+71` синтетические настройки, избранное, собственную молитву, категорию и данные других используемых персональных функций. Записать ожидаемое состояние после перезапуска.
+- [ ] После разрешения обновить через **Internal Testing существующей записи `com.prayerbook.app`** до `5.0.0+72` или выше без удаления приложения или очистки данных. Сверить фактическую версию и сертификат Play App Signing установленного APK. [Google Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
+- [ ] Первый запуск после обновления проверить offline, затем online и после перезапуска. Сверить каждую подготовленную запись и настройки. Проверить чтение общих данных и валидный токен Play Integrity по App Check metrics для production-регистрации. Повторить smoke на устройстве с размером страниц 16 KB. Сбой сохранения данных блокирует rollout до решения владельца. Для исправления установленной версии потребуется больший versionCode.
 
 ## Production TestFlight
 
-После разрешения загрузить проверенный IPA в новую запись App Store Connect `com.prayerbook.app` и выбрать её отдельную внутреннюю группу. На реальном iPhone подтвердить версию кандидата и имя приложения, запуск offline и online и получение действительного Firebase App Check токена. Для проверки выполнить read-only запрос из приложения и зафиксировать проверенный запрос в App Check metrics для production Firebase App ID. Сохранить время, номер сборки и результат без самого токена. Если доступно устройство, где App Attest не поддерживается, повторить сценарий для DeviceCheck fallback. Подтвердить совместную установку с MyBrev Test. После успешного native smoke и остальных проверок владелец отдельно утверждает отправку на review. [Apple TestFlight](https://developer.apple.com/testflight/) · [Firebase App Check metrics](https://firebase.google.com/docs/app-check/monitor-metrics)
+- [ ] После разрешения загрузить проверенный IPA в новую запись App Store Connect `com.prayerbook.app` и выбрать её отдельную внутреннюю группу.
+- [ ] Установить кандидат через TestFlight на реальный iPhone. Сверить имя и сборку. Проверить совместную установку с MyBrev Test, холодный запуск offline и запуск online.
+- [ ] Выполнить read-only запрос из приложения. Подтвердить действительный App Check токен по проверенному запросу для production Firebase App ID и сохранить время, номер сборки и результат без самого токена. При наличии подходящего устройства проверить DeviceCheck fallback. После native smoke отдельно согласовать отправку на review. [Apple TestFlight](https://developer.apple.com/testflight/) · [Firebase App Check metrics](https://firebase.google.com/docs/app-check/monitor-metrics)

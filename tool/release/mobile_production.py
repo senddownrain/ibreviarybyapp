@@ -88,6 +88,62 @@ def validate_ios_firebase(config):
             and config.get("API_KEY"), "iOS Firebase plist does not match the production registration.")
 
 
+def generate_android_upload(directory):
+    """Create an independent upload identity in an owner-controlled local folder."""
+    directory = directory.resolve()
+    require(not directory.is_relative_to(ROOT), "Use a signing directory outside the checkout.")
+    require(sys.stdin.isatty(), "Upload-key generation requires an interactive terminal.")
+    require(directory.parent.is_dir() and not directory.exists(),
+            "Choose a new directory under an existing private local directory.")
+    require(shutil.which("keytool"), "JDK keytool is required.")
+    require(input(f"Type {PACKAGE} to create a new Upload Key in {directory}: ").strip() == PACKAGE,
+            "Upload-key generation cancelled.")
+
+    directory.mkdir(mode=0o700)
+    keystore = directory / "upload-keystore.p12"
+    certificate = directory / "upload-certificate.pem"
+    key = ["-storetype", "PKCS12", "-keystore", keystore, "-alias", "upload"]
+    # keytool reads passwords interactively. PKCS12 uses the store password for the key.
+    run("keytool", "-genkeypair", *key, "-keyalg", "RSA", "-keysize", "3072",
+        "-sigalg", "SHA256withRSA", "-validity", "10000", "-dname", f"CN={PACKAGE} Upload",
+        capture=False)
+    print(f"Private keystore saved in {directory}. Keep it local and back it up securely.", flush=True)
+    run("keytool", "-exportcert", "-rfc", *key, "-file", certificate, capture=False)
+    run("keytool", "-printcert", "-file", certificate, capture=False)
+    print("Share only upload-certificate.pem with the Play Console administrator.")
+
+
+def build_codemagic_ios():
+    sha = setting("APPROVED_SHA")
+    require(os.environ.get("CM_PULL_REQUEST") != "true" and setting("CM_COMMIT") == sha,
+            "Start a manual build of the exact approved production commit.")
+    args = argparse.Namespace(command="build", platform="ios", sha=sha,
+                              flavor="production", transport="legacy", destination=DESTINATIONS["ios"],
+                              version=setting("PROD_IOS_VERSION"), build_number=setting("PROD_IOS_BUILD"),
+                              out=ROOT / "build/production-ios")
+    profile = setting("PROD_IOS_PROFILE_NAME")
+    require(re.fullmatch(r"[a-zA-Z0-9._ -]+", profile), "Use a plain production profile name.")
+    config = base64.b64decode(setting("PROD_IOS_FIREBASE_PLIST_BASE64"), validate=True)
+    os.environ.pop("PROD_IOS_FIREBASE_PLIST_BASE64")
+    validate_ios_firebase(plistlib.loads(config))
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(temporary)
+        firebase = directory / "GoogleService-Info.plist"
+        signing = directory / "Signing.xcconfig"
+        export = directory / "ExportOptions.plist"
+        firebase.write_bytes(config)
+        signing.write_text(f"MYBREV_PROD_PROFILE = {profile}\n", encoding="utf-8")
+        export.write_bytes(plistlib.dumps({
+            "method": "app-store-connect", "destination": "export", "signingStyle": "manual",
+            "teamID": IOS_TEAM, "signingCertificate": "Apple Distribution",
+            "provisioningProfiles": {PACKAGE: profile},
+        }))
+        os.environ.update(PROD_IOS_FIREBASE_PLIST=str(firebase),
+                          PROD_IOS_SIGNING_XCCONFIG=str(signing),
+                          PROD_IOS_EXPORT_OPTIONS=str(export))
+        release(args)
+
+
 def valid_version(version, number, platform):
     return (re.fullmatch(r"[1-9][0-9]*\.[0-9]+\.[0-9]+", version)
             and re.fullmatch(r"[1-9][0-9]{0,9}", number)
@@ -316,28 +372,7 @@ def build(args):
     return artifact
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("stage-ios").add_argument("directory", type=Path)
-    commands.add_parser("check-ios-signing")
-    for command in ("build", "verify"):
-        sub = commands.add_parser(command)
-        sub.add_argument("platform", choices=DESTINATIONS)
-        sub.add_argument("--sha", required=True)
-        sub.add_argument("--flavor", required=True, choices=["production"])
-        sub.add_argument("--version", required=True)
-        sub.add_argument("--build-number", required=True)
-        sub.add_argument("--transport", default="legacy", choices=["legacy"])
-        sub.add_argument("--destination", required=True, choices=DESTINATIONS.values())
-        sub.add_argument("--artifact" if command == "verify" else "--out", required=True, type=Path)
-    args = parser.parse_args()
-    if args.command == "stage-ios":
-        stage_ios(args.directory)
-        return
-    if args.command == "check-ios-signing":
-        check_ios_signing()
-        return
+def release(args):
     require(re.fullmatch(r"[0-9a-f]{40}", args.sha), "Approved SHA must be a full lowercase Git SHA.")
     require(DESTINATIONS[args.platform] == args.destination, "Destination does not match the platform.")
     require(valid_version(args.version, args.build_number, args.platform), "Invalid version or build number.")
@@ -363,8 +398,38 @@ def main():
     print(json.dumps(report, indent=2))
 
 
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("stage-ios").add_argument("directory", type=Path)
+    commands.add_parser("check-ios-signing")
+    commands.add_parser("build-codemagic-ios")
+    commands.add_parser("generate-android-upload").add_argument("directory", type=Path)
+    for command in ("build", "verify"):
+        sub = commands.add_parser(command)
+        sub.add_argument("platform", choices=DESTINATIONS)
+        sub.add_argument("--sha", required=True)
+        sub.add_argument("--flavor", required=True, choices=["production"])
+        sub.add_argument("--version", required=True)
+        sub.add_argument("--build-number", required=True)
+        sub.add_argument("--transport", default="legacy", choices=["legacy"])
+        sub.add_argument("--destination", required=True, choices=DESTINATIONS.values())
+        sub.add_argument("--artifact" if command == "verify" else "--out", required=True, type=Path)
+    args = parser.parse_args()
+    if args.command == "stage-ios":
+        stage_ios(args.directory)
+    elif args.command == "check-ios-signing":
+        check_ios_signing()
+    elif args.command == "build-codemagic-ios":
+        build_codemagic_ios()
+    elif args.command == "generate-android-upload":
+        generate_android_upload(args.directory)
+    else:
+        release(args)
+
+
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, KeyError, struct.error, ET.ParseError, zipfile.BadZipFile) as error:
+    except (ValueError, OSError, EOFError, KeyError, struct.error, ET.ParseError, zipfile.BadZipFile) as error:
         sys.exit(f"Production release: {error}")

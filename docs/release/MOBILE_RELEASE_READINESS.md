@@ -37,10 +37,12 @@ Production JSON и plist скачаны на рабочий хост через 
 
 Проверены известные локальные Flutter и Web checkout в `Documents/GitHub`, рабочие копии проекта Codex, `StudioProjects`, известные проектные backups, ожидаемый каталог `~/.mybrev-release`, ссылки Gradle/Fastlane/Codemagic и имена GitHub Actions secrets. Репозиторий `senddownrain/ibrevapp` содержит Flutter-прототип с идентификатором `com.example.ibrevapp`. Имеющийся beta workflow относится к `by.mybrev.playtest2026`. Найден локальный стандартный debug keystore. Production keystore, доступный приватный ключ и публичный сертификат production для анализа алгоритма и срока действия на хосте отсутствовали.
 
-Подтверждённые в Play Console владельцем SHA-256 и SHA-1 совпадают у текущих App Signing и Upload сертификатов:
+Подтверждённые владельцем отпечатки из Play Console на 12 декабря 2026 г.
 
-- SHA-256 `4A:5B:30:48:D7:78:94:48:07:C0:B0:C1:5A:99:B5:B4:DD:0E:FA:16:C2:7B:AB:F5:A0:E4:7E:FB:BA:03:89:29`
-- SHA-1 `65:17:8B:9A:C4:18:B6:10:A2:57:CB:50:68:B3:C1:62:20:D0:D7:51`
+| Сертификат | SHA-256 | SHA-1 |
+|---|---|---|
+| App Signing, APK для пользователей | `4A:5B:30:48:D7:78:94:48:07:C0:B0:C1:5A:99:B5:B4:DD:0E:FA:16:C2:7B:AB:F5:A0:E4:7E:FB:BA:03:89:29` | `65:17:8B:9A:C4:18:B6:10:A2:57:CB:50:68:B3:C1:62:20:D0:D7:51` |
+| Upload, AAB для Play Console | `4A:5B:30:48:D7:78:94:48:07:C0:B0:C1:5A:99:B5:B4:DD:0E:FA:16:C2:7B:AB:F5:A0:E4:7E:FB:BA:03:89:29` | `65:17:8B:9A:C4:18:B6:10:A2:57:CB:50:68:B3:C1:62:20:D0:D7:51` |
 
 Точный текст и срок предупреждения доступны владельцу. По отпечатку нельзя определить длину ключа, алгоритм сертификата, тип рекомендации Play или блокирует ли она именно этот релиз. Google указывает RSA ≥ 2048 для upload/custom signing key, 4096 бит для классических ключей Google и описывает отдельный переход на hybrid signing. Нужны экран предупреждения в Play Console и публичный DER/PEM текущего App Signing сертификата. Сброс Upload Key и upgrade App Signing Key — разные операции с разными последствиями для установленных приложений. [Google Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
 
@@ -66,6 +68,14 @@ Production JSON и plist скачаны на рабочий хост через 
 - Gradle собрал ресурсы Google Services для штатных debug/release и явных playtest debug/release. Production отклонил отсутствующие credentials и доступный debug private key с чужим сертификатом.
 - Новый GitHub workflow прошёл `actionlint`. Статически проверены Xcode project, схемы и checksum Podfile. Синтетические проверки подтвердили выбор production iOS plist, отклонение test plist и неподходящего сертификата профиля, а также различение ELF alignment 16 KB и 4 KB.
 - Chrome visual smoke для R3 не требуется. Изменения касаются metadata launcher, сборки и Firebase bootstrap. Подписанные production AAB и IPA и фактический native smoke пока ожидают signing inputs. iOS provisioning, archive и export не проверялись на текущем Windows-хосте.
+
+## Готовность инфраструктуры к merge
+
+- Исходный R3 HEAD `67f9d407e305c29508f1b3ddc83b29e31c1e8e13` прошёл семь проверок GitHub, включая полный Flutter suite и неподписанную iOS-сборку схемы `Runner`. Его база `534f04c3c0584ac4693bd86f09b0b96b02078f2d` совпала с актуальным `main` при проверке R3.1. У B1 (#190) и C5 (#191) нет общих изменённых файлов с R3. У открытых #71 и #144 общий путь `lib/main.dart`. Если один из них войдёт первым, перепроверить startup Firebase при обновлении базы.
+- Android production signing требует утверждённый Upload SHA-256 и доступный private key entry, а production Firebase подбирается по package и App ID. iOS production получает отдельный plist, сверяет App ID, использует ручную подпись и entitlement App Attest `production`. TestFlight, Android alpha и Debug остаются на своих entry points. Новый Codemagic workflow добавляет ручную сборку с проверкой SHA и существующей identity, используя тот же verifier и отдельный production profile.
+- Статически проверены связь production scheme → Archive → `Release-production`, цель Runner, production bundle ID, signing settings и ресурсная фаза. Flutter 3.41.4 сопоставляет эту схему с `--flavor production`, который передаёт R3.1. Реальный `xcodebuild -showBuildSettings` и подписанный export ещё предстоят на Mac.
+- Codemagic YAML проверен официальной схемой. Синтетически проверены параметры экспорта, отклонение чужого SHA и тестового plist, очистка временных файлов и команды keytool без фактической генерации. Существующие блоки Codemagic совпадают со штатными.
+- Отсутствие credentials само по себе не блокирует merge инфраструктуры после обычного review. Без них production-сборка останавливается. Подписанный кандидат и store review зависят от действий владельца ниже. Первый build-only запуск с реальными credentials по-прежнему требует отдельного разрешения.
 
 ## OWNER ACTION перед review
 
