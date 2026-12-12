@@ -1,0 +1,919 @@
+{
+ "source": {
+  "repository": "senddownrain/mybrev",
+  "sha": "cb93f7b49edea7398bd1728acdd0953bce70c68d",
+  "modules": [
+   "scripts/content/publisher/canonical.mjs",
+   "scripts/content/release-builder/codec.mjs",
+   "scripts/content/release-builder/lookup.mjs",
+   "scripts/content/release-builder/builder.mjs",
+   "scripts/content/release-builder/format.mjs"
+  ]
+ },
+ "numbers": [
+  {
+   "bits": "0000000000000000",
+   "canonical": "0"
+  },
+  {
+   "bits": "8000000000000000",
+   "canonical": "0"
+  },
+  {
+   "bits": "3ff0000000000000",
+   "canonical": "1"
+  },
+  {
+   "bits": "bff0000000000000",
+   "canonical": "-1"
+  },
+  {
+   "bits": "4000000000000000",
+   "canonical": "2"
+  },
+  {
+   "bits": "4024000000000000",
+   "canonical": "10"
+  },
+  {
+   "bits": "4059000000000000",
+   "canonical": "100"
+  },
+  {
+   "bits": "433fffffffffffff",
+   "canonical": "9007199254740991"
+  },
+  {
+   "bits": "c33fffffffffffff",
+   "canonical": "-9007199254740991"
+  },
+  {
+   "bits": "3fb999999999999a",
+   "canonical": "0.1"
+  },
+  {
+   "bits": "3fc999999999999a",
+   "canonical": "0.2"
+  },
+  {
+   "bits": "3fd3333333333334",
+   "canonical": "0.30000000000000004"
+  },
+  {
+   "bits": "3fd5555555555555",
+   "canonical": "0.3333333333333333"
+  },
+  {
+   "bits": "3fe5555555555555",
+   "canonical": "0.6666666666666666"
+  },
+  {
+   "bits": "3ff8000000000000",
+   "canonical": "1.5"
+  },
+  {
+   "bits": "bff8000000000000",
+   "canonical": "-1.5"
+  },
+  {
+   "bits": "4011666666666666",
+   "canonical": "4.35"
+  },
+  {
+   "bits": "40934a456d5cfaad",
+   "canonical": "1234.5678"
+  },
+  {
+   "bits": "3eb0c6f7a0b5ed8d",
+   "canonical": "0.000001"
+  },
+  {
+   "bits": "3e7ad7f29abcaf48",
+   "canonical": "1e-7"
+  },
+  {
+   "bits": "3e801b2b29a4692b",
+   "canonical": "1.2e-7"
+  },
+  {
+   "bits": "3c36b082c2148b8e",
+   "canonical": "1.23e-18"
+  },
+  {
+   "bits": "0000000000000001",
+   "canonical": "5e-324"
+  },
+  {
+   "bits": "0010000000000000",
+   "canonical": "2.2250738585072014e-308"
+  },
+  {
+   "bits": "3ea0c6f7a0b5ed8d",
+   "canonical": "5e-7"
+  },
+  {
+   "bits": "3eafe07017c01026",
+   "canonical": "9.5e-7"
+  },
+  {
+   "bits": "0000000000000064",
+   "canonical": "4.94e-322"
+  },
+  {
+   "bits": "01a56e1fc2f8f359",
+   "canonical": "1e-300"
+  },
+  {
+   "bits": "41b3de4355555555",
+   "canonical": "333333333.3333333"
+  }
+ ],
+ "rejectedNumbers": [
+  "4340000000000000",
+  "c340000000000000",
+  "444b1ae4d6e2ef50",
+  "7e6ddd4baa009303",
+  "7fefffffffffffff"
+ ],
+ "strings": [
+  {
+   "units": [],
+   "canonicalHex": "2222"
+  },
+  {
+   "units": [
+    97
+   ],
+   "canonicalHex": "226122"
+  },
+  {
+   "units": [
+    34
+   ],
+   "canonicalHex": "225c2222"
+  },
+  {
+   "units": [
+    92
+   ],
+   "canonicalHex": "225c5c22"
+  },
+  {
+   "units": [
+    47
+   ],
+   "canonicalHex": "222f22"
+  },
+  {
+   "units": [
+    8,
+    12,
+    10,
+    13,
+    9
+   ],
+   "canonicalHex": "225c625c665c6e5c725c7422"
+  },
+  {
+   "units": [
+    0,
+    1,
+    31
+   ],
+   "canonicalHex": "225c75303030305c75303030315c753030316622"
+  },
+  {
+   "units": [
+    127
+   ],
+   "canonicalHex": "227f22"
+  },
+  {
+   "units": [
+    128
+   ],
+   "canonicalHex": "22c28022"
+  },
+  {
+   "units": [
+    8232,
+    8233
+   ],
+   "canonicalHex": "22e280a8e280a922"
+  },
+  {
+   "units": [
+    65279
+   ],
+   "canonicalHex": "22efbbbf22"
+  },
+  {
+   "units": [
+    1118,
+    32,
+    1038,
+    32,
+    1110,
+    32,
+    1030,
+    32,
+    1105
+   ],
+   "canonicalHex": "22d19e20d08e20d19620d08620d19122"
+  },
+  {
+   "units": [
+    1061,
+    1074,
+    1072,
+    1083,
+    1072,
+    32,
+    1040,
+    1081,
+    1094,
+    1091,
+    32,
+    1110,
+    32,
+    1057,
+    1099,
+    1085,
+    1091
+   ],
+   "canonicalHex": "22d0a5d0b2d0b0d0bbd0b020d090d0b9d186d18320d19620d0a1d18bd0bdd18322"
+  },
+  {
+   "units": [
+    101,
+    769,
+    32,
+    118,
+    115,
+    32,
+    233
+   ],
+   "canonicalHex": "2265cc8120767320c3a922"
+  },
+  {
+   "units": [
+    55357,
+    56832
+   ],
+   "canonicalHex": "22f09f988022"
+  },
+  {
+   "units": [
+    97,
+    55357,
+    56832,
+    98
+   ],
+   "canonicalHex": "2261f09f98806222"
+  },
+  {
+   "units": [
+    65535
+   ],
+   "canonicalHex": "22efbfbf22"
+  },
+  {
+   "units": [
+    60,
+    115,
+    99,
+    114,
+    105,
+    112,
+    116,
+    62,
+    38,
+    97,
+    109,
+    112,
+    59,
+    60,
+    47,
+    115,
+    99,
+    114,
+    105,
+    112,
+    116,
+    62
+   ],
+   "canonicalHex": "223c7363726970743e26616d703b3c2f7363726970743e22"
+  },
+  {
+   "units": [
+    1,
+    110,
+    111,
+    116,
+    45,
+    97,
+    45,
+    114,
+    101,
+    102
+   ],
+   "canonicalHex": "225c75303030316e6f742d612d72656622"
+  },
+  {
+   "units": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "canonicalHex": "227878787878787878787878787878787878787878787878787878787878787822"
+  },
+  {
+   "units": [
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121,
+    121
+   ],
+   "canonicalHex": "22797979797979797979797979797979797979797979797979797979797979797922"
+  }
+ ],
+ "loneSurrogates": [
+  [
+   55296
+  ],
+  [
+   56320
+  ],
+  [
+   97,
+   55357
+  ],
+  [
+   56832,
+   98
+  ]
+ ],
+ "keyOrder": {
+  "keys": [
+   [
+    98
+   ],
+   [
+    97
+   ],
+   [
+    233
+   ],
+   [
+    128
+   ],
+   [
+    55357,
+    56832
+   ],
+   [
+    64307
+   ],
+   [
+    49,
+    48
+   ],
+   [
+    57
+   ],
+   [
+    95
+   ],
+   [
+    65
+   ],
+   [
+    97,
+    97
+   ],
+   [
+    97,
+    98
+   ],
+   [],
+   [
+    255
+   ],
+   [
+    256
+   ],
+   [
+    95,
+    95,
+    112,
+    114,
+    111,
+    116,
+    111,
+    95,
+    95
+   ]
+  ],
+  "canonicalHex": "7b22223a31322c223130223a362c2239223a372c2241223a392c225f223a382c225f5f70726f746f5f5f223a31352c2261223a312c226161223a31302c226162223a31312c2262223a302c22c280223a332c22c3a9223a322c22c3bf223a31332c22c480223a31342c22f09f9880223a342c22efacb3223a357d"
+ },
+ "shard": {
+  "recordsJson": "{\"10\":{\"id\":\"10\",\"number\":-0.25,\"title\":\"C: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"unicode\":\"😀 ў\"},\"9\":{\"id\":\"9\",\"title\":\"A: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \"},\"day-01\":{\"ant\":\"C: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"empty\":[],\"flag\":true,\"id\":\"day-01\",\"none\":null,\"obj\":{},\"title\":\"B: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \"},\"day-02\":{\"id\":\"day-02\",\"parts\":[\"B: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"short\",{\"n\":1.5,\"nested\":\"A: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \"}],\"title\":\"A: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"week\":2}}",
+  "packetHex": "7b22636f64656356657273696f6e223a312c22636f6c6c656374696f6e223a2264617973222c22646f6373223a7b223130223a7b226964223a223130222c226e756d626572223a2d302e32352c227469746c65223a225c753030303130222c22756e69636f6465223a22f09f988020d19e227d2c2239223a7b226964223a2239222c227469746c65223a225c753030303131227d2c226461792d3031223a7b22616e74223a225c753030303130222c22656d707479223a5b5d2c22666c6167223a747275652c226964223a226461792d3031222c226e6f6e65223a6e756c6c2c226f626a223a7b7d2c227469746c65223a225c753030303132227d2c226461792d3032223a7b226964223a226461792d3032222c227061727473223a5b225c753030303132222c2273686f7274222c7b226e223a312e352c226e6573746564223a225c753030303131227d5d2c227469746c65223a225c753030303131222c227765656b223a327d7d2c22706172746974696f6e223a223030222c22737472696e6773223a5b22433a20d093d0bbd0bed180d18bd18f20d090d0b9d186d18320d19620d0a1d18bd0bdd18320d19620d094d183d185d18320d0a1d0b2d18fd182d0bed0bcd1832e20d093d0bbd0bed180d18bd18f20d090d0b9d186d18320d19620d0a1d18bd0bdd18320d19620d094d183d185d18320d0a1d0b2d18fd182d0bed0bcd1832e20222c22413a20d093d0bbd0bed180d18bd18f20d090d0b9d186d18320d19620d0a1d18bd0bdd18320d19620d094d183d185d18320d0a1d0b2d18fd182d0bed0bcd1832e20d093d0bbd0bed180d18bd18f20d090d0b9d186d18320d19620d0a1d18bd0bdd18320d19620d094d183d185d18320d0a1d0b2d18fd182d0bed0bcd1832e20222c22423a20d093d0bbd0bed180d18bd18f20d090d0b9d186d18320d19620d0a1d18bd0bdd18320d19620d094d183d185d18320d0a1d0b2d18fd182d0bed0bcd1832e20d093d0bbd0bed180d18bd18f20d090d0b9d186d18320d19620d0a1d18bd0bdd18320d19620d094d183d185d18320d0a1d0b2d18fd182d0bed0bcd1832e20225d7d",
+  "sha256": "ec60145cfb5b728514585e17462cc61d4dd14d2bf0012c1132b9ed133d53d8e5"
+ },
+ "lookup": {
+  "recordsJson": "{\"days\":{\"d-date\":{\"_date\":\"25.12\",\"_feast\":\"christmas\",\"id\":\"d-date\"},\"d-kept\":{\"_date\":\"26.12\",\"_obsolete\":false,\"id\":\"d-kept\"},\"d-partial\":{\"_date\":\"01.01\",\"_dayOfWeek\":\"3\",\"_periodType\":\"christmas\",\"id\":\"d-partial\"},\"d-period-num\":{\"_dayOfWeek\":0,\"_periodType\":\"ordinary\",\"_periodWeekNumber\":3,\"id\":\"d-period-num\"},\"d-period-str\":{\"_dayOfWeek\":\"5\",\"_periodType\":\"lent\",\"_periodWeekNumber\":\"2\",\"id\":\"d-period-str\"},\"d-retired\":{\"_date\":\"25.12\",\"_dayOfWeek\":\"5\",\"_feast\":\"christmas\",\"_obsolete\":true,\"_periodType\":\"lent\",\"_periodWeekNumber\":2,\"id\":\"d-retired\"},\"office-for-dead\":{\"id\":\"office-for-dead\"}},\"liturgicalProperTexts\":{\"p-1\":{\"_date\":\"08.12\",\"_feast\":\"ignored-for-proper\",\"id\":\"p-1\"},\"p-retired\":{\"_date\":\"08.12\",\"_obsolete\":true,\"id\":\"p-retired\"}},\"readings\":{\"r-1\":{\"_date\":\"25.12\",\"_dayId\":\"d-date\",\"_dayIds\":[\"d-date\",\"d-partial\"],\"id\":\"r-1\"},\"r-2\":{\"_dayOfWeek\":0,\"_periodType\":\"ordinary\",\"_periodWeekNumber\":null,\"id\":\"r-2\"},\"r-3\":{\"_dayId\":null,\"_feast\":\"christmas\",\"id\":\"r-3\"},\"r-4\":{\"_dayIds\":[],\"_dayOfWeek\":6,\"_periodType\":\"easter\",\"_periodWeekNumber\":2,\"id\":\"r-4\"},\"r-no-week\":{\"_dayId\":\"d-date\",\"_dayOfWeek\":5,\"_periodType\":\"lent\",\"id\":\"r-no-week\"}}}",
+  "lookupHex": "7b22636f64656356657273696f6e223a312c22656e7472696573223a5b5b5b2264617973222c2264617465222c2230312e3031225d2c5b22642d7061727469616c225d5d2c5b5b2264617973222c2264617465222c2232352e3132225d2c5b22642d64617465225d5d2c5b5b2264617973222c2264617465222c2232362e3132225d2c5b22642d6b657074225d5d2c5b5b2264617973222c226665617374222c226368726973746d6173225d2c5b22642d64617465225d5d2c5b5b2264617973222c22706572696f64222c226c656e74222c2232222c2235225d2c5b22642d706572696f642d737472225d5d2c5b5b2264617973222c22706572696f64222c226f7264696e617279222c332c305d2c5b22642d706572696f642d6e756d225d5d2c5b5b226c69747572676963616c50726f7065725465787473222c2264617465222c2230382e3132225d2c5b22702d31225d5d2c5b5b2272656164696e6773222c2264617465222c2232352e3132225d2c5b22722d31225d5d2c5b5b2272656164696e6773222c226461794964222c22642d64617465225d2c5b22722d31222c22722d6e6f2d7765656b225d5d2c5b5b2272656164696e6773222c226461794964222c22642d7061727469616c225d2c5b22722d31225d5d2c5b5b2272656164696e6773222c226461794964222c6e756c6c5d2c5b22722d33225d5d2c5b5b2272656164696e6773222c226665617374222c226368726973746d6173225d2c5b22722d33225d5d2c5b5b2272656164696e6773222c22706572696f64222c22656173746572222c322c365d2c5b22722d34225d5d2c5b5b2272656164696e6773222c22706572696f64222c226f7264696e617279222c6e756c6c2c305d2c5b22722d32225d5d5d2c226b696e64223a226c6f6f6b7570227d",
+  "sha256": "66831791073699d49741d9f6fe9dddd8ec2560b1d7e0c5699588ed28ecdb1246",
+  "rejected": [
+   {
+    "collection": "readings",
+    "row": {
+     "id": "x",
+     "_obsolete": true,
+     "_date": "08.12"
+    },
+    "message": "Obsolete readings have divergent client semantics"
+   },
+   {
+    "collection": "readings",
+    "row": {
+     "id": "x",
+     "_periodType": "lent",
+     "_dayOfWeek": 5
+    },
+    "message": "Record has no supported lookup selector"
+   },
+   {
+    "collection": "readings",
+    "row": {
+     "id": "x",
+     "_date": "08.12",
+     "_periodType": "lent",
+     "_periodWeekNumber": 2,
+     "_dayOfWeek": "5"
+    },
+    "message": "Incomplete or invalid period selector"
+   },
+   {
+    "collection": "days",
+    "row": {
+     "id": "x",
+     "_date": "01.01",
+     "_periodType": "christmas",
+     "_periodWeekNumber": 1,
+     "_dayOfWeek": "3"
+    },
+    "message": "Mixed day period types have divergent client semantics"
+   },
+   {
+    "collection": "days",
+    "row": {
+     "id": "x",
+     "_feast": "f",
+     "_periodType": "advent",
+     "_periodWeekNumber": 2,
+     "_dayOfWeek": 5
+    },
+    "message": "Day has divergent feast and period selectors"
+   },
+   {
+    "collection": "days",
+    "row": {
+     "id": "x",
+     "_periodType": "advent",
+     "_dayOfWeek": 5
+    },
+    "message": "Record has no supported lookup selector"
+   },
+   {
+    "collection": "days",
+    "row": {
+     "id": "x"
+    },
+    "message": "Record has no supported lookup selector"
+   },
+   {
+    "collection": "liturgicalProperTexts",
+    "row": {
+     "id": "x"
+    },
+    "message": "Record has no supported lookup selector"
+   }
+  ]
+ },
+ "digest": {
+  "recordsJson": "{\"10\":{\"id\":\"10\",\"number\":-0.25,\"title\":\"C: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"unicode\":\"😀 ў\"},\"9\":{\"id\":\"9\",\"title\":\"A: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \"},\"day-01\":{\"ant\":\"C: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"empty\":[],\"flag\":true,\"id\":\"day-01\",\"none\":null,\"obj\":{},\"title\":\"B: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \"},\"day-02\":{\"id\":\"day-02\",\"parts\":[\"B: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"short\",{\"n\":1.5,\"nested\":\"A: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \"}],\"title\":\"A: Глорыя Айцу і Сыну і Духу Святому. Глорыя Айцу і Сыну і Духу Святому. \",\"week\":2}}",
+  "collectionDigest": "830e4cad5002c036f17a35195924d2ab28f91bb51eedb259ea9f43a4bb2e1679",
+  "recordHashes": {
+   "9": "dd730fd2e6eeaf0f274341ed8f58e1062adf935c4cdbc0e14523dd0a30344e97",
+   "10": "f62085194b175e7fb17fe21c700e469005f083229d938e6aeb79b1d0da858811",
+   "day-02": "02654987ffa96e2d8f512258b6c955348077c6ed7f42db5d4ca60be7be9f6bc7",
+   "day-01": "c41fb5ad37abafe0d1cab1aa3e864bfe52a0c56df01a5a0632351505520dcb97"
+  },
+  "contentVersionWithTags": "97c7e045f0cdb841c49ea58ec82531d00216c62e00316de35977df5d0b06fed2",
+  "contentVersionWithoutTags": "c953eac0dbaec8af7af6ba957060f648b79b3f91753ee3cf3ca6c20255fc398d",
+  "collections": {
+   "days": "830e4cad5002c036f17a35195924d2ab28f91bb51eedb259ea9f43a4bb2e1679",
+   "prayers": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+  }
+ },
+ "partitions": [
+  {
+   "id": [
+    100,
+    97,
+    121,
+    45,
+    48,
+    49
+   ],
+   "bits": 0,
+   "partition": "00"
+  },
+  {
+   "id": [
+    100,
+    97,
+    121,
+    45,
+    48,
+    49
+   ],
+   "bits": 3,
+   "partition": "02"
+  },
+  {
+   "id": [
+    100,
+    97,
+    121,
+    45,
+    48,
+    49
+   ],
+   "bits": 4,
+   "partition": "05"
+  },
+  {
+   "id": [
+    100,
+    97,
+    121,
+    45,
+    48,
+    49
+   ],
+   "bits": 5,
+   "partition": "0b"
+  },
+  {
+   "id": [
+    100,
+    97,
+    121,
+    45,
+    48,
+    49
+   ],
+   "bits": 6,
+   "partition": "16"
+  },
+  {
+   "id": [
+    50,
+    53,
+    46,
+    49,
+    50
+   ],
+   "bits": 0,
+   "partition": "00"
+  },
+  {
+   "id": [
+    50,
+    53,
+    46,
+    49,
+    50
+   ],
+   "bits": 3,
+   "partition": "05"
+  },
+  {
+   "id": [
+    50,
+    53,
+    46,
+    49,
+    50
+   ],
+   "bits": 4,
+   "partition": "0b"
+  },
+  {
+   "id": [
+    50,
+    53,
+    46,
+    49,
+    50
+   ],
+   "bits": 5,
+   "partition": "16"
+  },
+  {
+   "id": [
+    50,
+    53,
+    46,
+    49,
+    50
+   ],
+   "bits": 6,
+   "partition": "2c"
+  },
+  {
+   "id": [
+    1118
+   ],
+   "bits": 0,
+   "partition": "00"
+  },
+  {
+   "id": [
+    1118
+   ],
+   "bits": 3,
+   "partition": "05"
+  },
+  {
+   "id": [
+    1118
+   ],
+   "bits": 4,
+   "partition": "0b"
+  },
+  {
+   "id": [
+    1118
+   ],
+   "bits": 5,
+   "partition": "16"
+  },
+  {
+   "id": [
+    1118
+   ],
+   "bits": 6,
+   "partition": "2d"
+  },
+  {
+   "id": [
+    55357,
+    56832
+   ],
+   "bits": 0,
+   "partition": "00"
+  },
+  {
+   "id": [
+    55357,
+    56832
+   ],
+   "bits": 3,
+   "partition": "07"
+  },
+  {
+   "id": [
+    55357,
+    56832
+   ],
+   "bits": 4,
+   "partition": "0f"
+  },
+  {
+   "id": [
+    55357,
+    56832
+   ],
+   "bits": 5,
+   "partition": "1e"
+  },
+  {
+   "id": [
+    55357,
+    56832
+   ],
+   "bits": 6,
+   "partition": "3c"
+  },
+  {
+   "id": [
+    111,
+    102,
+    102,
+    105,
+    99,
+    101,
+    45,
+    102,
+    111,
+    114,
+    45,
+    100,
+    101,
+    97,
+    100
+   ],
+   "bits": 0,
+   "partition": "00"
+  },
+  {
+   "id": [
+    111,
+    102,
+    102,
+    105,
+    99,
+    101,
+    45,
+    102,
+    111,
+    114,
+    45,
+    100,
+    101,
+    97,
+    100
+   ],
+   "bits": 3,
+   "partition": "01"
+  },
+  {
+   "id": [
+    111,
+    102,
+    102,
+    105,
+    99,
+    101,
+    45,
+    102,
+    111,
+    114,
+    45,
+    100,
+    101,
+    97,
+    100
+   ],
+   "bits": 4,
+   "partition": "03"
+  },
+  {
+   "id": [
+    111,
+    102,
+    102,
+    105,
+    99,
+    101,
+    45,
+    102,
+    111,
+    114,
+    45,
+    100,
+    101,
+    97,
+    100
+   ],
+   "bits": 5,
+   "partition": "06"
+  },
+  {
+   "id": [
+    111,
+    102,
+    102,
+    105,
+    99,
+    101,
+    45,
+    102,
+    111,
+    114,
+    45,
+    100,
+    101,
+    97,
+    100
+   ],
+   "bits": 6,
+   "partition": "0c"
+  },
+  {
+   "id": [
+    97,
+    45,
+    98
+   ],
+   "bits": 0,
+   "partition": "00"
+  },
+  {
+   "id": [
+    97,
+    45,
+    98
+   ],
+   "bits": 3,
+   "partition": "06"
+  },
+  {
+   "id": [
+    97,
+    45,
+    98
+   ],
+   "bits": 4,
+   "partition": "0d"
+  },
+  {
+   "id": [
+    97,
+    45,
+    98
+   ],
+   "bits": 5,
+   "partition": "1a"
+  },
+  {
+   "id": [
+    97,
+    45,
+    98
+   ],
+   "bits": 6,
+   "partition": "35"
+  }
+ ]
+}

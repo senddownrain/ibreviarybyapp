@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive/hive.dart';
 import 'package:mybrev_flutter/content/content_updater.dart';
+import 'package:mybrev_flutter/content/release_v1/mode.dart';
+import 'package:mybrev_flutter/content/release_v1/release_v1_updater.dart';
+import 'package:mybrev_flutter/content/release_v1/transport.dart';
 import 'package:mybrev_flutter/providers/connectivity_provider.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
 
@@ -90,9 +93,27 @@ DateTime? contentDate() {
 /// How often the app asks on its own.
 const kContentCheckInterval = Duration(hours: 24);
 
-final contentUpdaterProvider = Provider<ContentUpdater>(
-  (ref) => ContentUpdater(),
+final contentDeliveryModeProvider = Provider<ContentDeliveryMode>(
+  (ref) => kContentDeliveryMode,
 );
+
+final contentUpdaterProvider = Provider<ContentUpdater>(
+  (ref) => ContentUpdater(
+    collections: legacyPatchCollections(ref.watch(contentDeliveryModeProvider)),
+  ),
+);
+
+/// The V1 updater, only in the explicit V1 mode (null: legacy).
+final contentReleaseV1UpdaterProvider = Provider<ContentReleaseV1Updater?>((
+  ref,
+) {
+  if (ref.watch(contentDeliveryModeProvider) != ContentDeliveryMode.releaseV1) {
+    return null;
+  }
+  return ContentReleaseV1Updater(
+    transport: HttpReleaseV1Transport(root: kContentReleaseV1Root),
+  );
+});
 
 /// The one network activity of the content: a daily version check, and a
 /// download only when something changed.
@@ -147,6 +168,26 @@ class ContentUpdatesNotifier extends Notifier<ContentUpdateState> {
     // session and its version would not be recorded.
     if (HiveService.storageLimited) return;
     state = state.copyWith(phase: ContentUpdatePhase.checking, failed: false);
+    // V1 first (the thirteen public collections), then the legacy path for
+    // what V1 does not carry. A V1 failure keeps the previous generation
+    // and never falls back to Firestore for those collections.
+    var releaseV1Failed = false;
+    var releaseV1NeedsApp = false;
+    final releaseV1 = ref.read(contentReleaseV1UpdaterProvider);
+    if (releaseV1 != null) {
+      try {
+        final result = await releaseV1.update();
+        releaseV1NeedsApp = result.status == ReleaseV1Status.appReleaseRequired;
+        if (result.status == ReleaseV1Status.installed) {
+          final applied = DateTime.now();
+          await HiveService.setMetaTime(kContentLastUpdateKey, applied);
+          state = state.copyWith(lastUpdate: applied);
+        }
+      } catch (error) {
+        debugPrint('[ContentUpdates] V1 update failed: $error');
+        releaseV1Failed = true;
+      }
+    }
     try {
       final updater = ref.read(contentUpdaterProvider);
       final result = await updater.check();
@@ -155,8 +196,13 @@ class ContentUpdatesNotifier extends Notifier<ContentUpdateState> {
       state = state.copyWith(lastCheck: now);
       switch (result.kind) {
         case ContentCheckKind.current:
-          await _setAppRelease(null);
-          state = state.copyWith(phase: ContentUpdatePhase.idle);
+          await _setAppRelease(
+            releaseV1NeedsApp ? AppReleaseReason.schema : null,
+          );
+          state = state.copyWith(
+            phase: ContentUpdatePhase.idle,
+            failed: releaseV1Failed,
+          );
         case ContentCheckKind.appReleaseRequired:
           debugPrint(
             '[ContentUpdates] ${result.reason!.name}: content '
@@ -174,10 +220,13 @@ class ContentUpdatesNotifier extends Notifier<ContentUpdateState> {
             kContentUpdateVersionKey,
             plan.contentVersion,
           );
-          await _setAppRelease(null);
+          await _setAppRelease(
+            releaseV1NeedsApp ? AppReleaseReason.schema : null,
+          );
           state = state.copyWith(
             phase: ContentUpdatePhase.idle,
             lastUpdate: applied,
+            failed: releaseV1Failed,
           );
       }
     } catch (error) {
