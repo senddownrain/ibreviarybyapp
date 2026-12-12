@@ -21,6 +21,12 @@ const _root = 'test/fixtures/content_release_v1/g1-136eac8c';
 /// artifact); these overlays only change the alias.
 const _aliasOnly = {'alias-no-lf', 'alias-crlf', 'alias-diverges'};
 
+/// The C1.2a chain publishes `'2'/'3'` and `2/3` for one period day. The
+/// Web would show the string document, the Dart index the numeric one, so
+/// the app rejects it (see the period keys test). The vectors here check
+/// the WIRE contract and run without that engine guard.
+void _wireOnly(Map<String, Map<String, Map<String, dynamic>>> records) {}
+
 /// A Hosting root: `hosting/` (+ overlay) and the pointer of one state.
 class DirectoryTransport implements ReleaseV1Transport {
   DirectoryTransport(this.hosting, this.pointer);
@@ -111,6 +117,7 @@ void main() {
       final updater = ContentReleaseV1Updater(
         transport: transport,
         cache: MemoryReleaseV1ObjectCache(),
+        checkPeriodKeys: _wireOnly,
       );
       final downloaded = <int>[];
       for (final seq in [1, 2, 3]) {
@@ -161,6 +168,7 @@ void main() {
             ContentReleaseV1Updater(
               transport: transport,
               cache: MemoryReleaseV1ObjectCache(),
+              checkPeriodKeys: _wireOnly,
             );
         String? headSha;
         if (head != null) {

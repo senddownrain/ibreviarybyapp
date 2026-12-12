@@ -5,7 +5,8 @@ class ReleaseV1Error implements Exception {
 
   /// Stable machine code: `utf8`, `json`, `jcs`, `unicode`, `number`,
   /// `depth`, `type`, `schema`, `bytes`, `sha`, `limit`, `codec`, `digest`,
-  /// `lookup`, `partition`, `field`, `conflict`, `transport`, `origin`, `protected`.
+  /// `lookup`, `partition`, `field`, `selector`, `conflict`, `transport`,
+  /// `origin`, `protected`, `incompatible`.
   final String code;
   final String message;
 
