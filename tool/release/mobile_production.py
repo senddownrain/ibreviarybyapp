@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""Build and verify a local store artifact. No store API credentials are used."""
+
+import argparse
+import base64
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = "com.prayerbook.app"
+DISPLAY_NAME = "Каталіцкі малітоўнік"
+PROJECT = "ibreviaryby"
+SENDER = "344097781816"
+ANDROID_APP = "1:344097781816:android:0abc7ca8ffe10c33fd8ecd"
+UPLOAD_SHA256 = "4A5B3048D778944807C0B0C15A99B5B4DD0EFA16C27BABF5A0E47EFBBA038929"
+TEST_IOS_APP = "1:344097781816:ios:e3feba9d3a782b7dfd8ecd"
+IOS_TEAM = "QYGFV6QH5U"
+ANDROID_XML = "{http://schemas.android.com/apk/res/android}"
+TRANSPORT_DEFINE = "MYBREV_MOBILE_TRANSPORT=legacy"
+ATTEST = "com.apple.developer.devicecheck.appattest-environment"
+DESTINATIONS = {"android": "play-internal", "ios": "app-store-connect"}
+PLUGIN_REGISTRANTS = (
+    "ios/Runner/GeneratedPluginRegistrant.h",
+    "ios/Runner/GeneratedPluginRegistrant.m",
+    "linux/flutter/generated_plugin_registrant.cc",
+    "linux/flutter/generated_plugin_registrant.h",
+    "linux/flutter/generated_plugins.cmake",
+    "macos/Flutter/GeneratedPluginRegistrant.swift",
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def setting(name):
+    value = os.environ.get(name, "").strip()
+    require(value, f"Set {name} before building or verifying production.")
+    return value
+
+
+def run(*args, capture=True, accepted=(0,), cwd=ROOT, env=None):
+    executable = shutil.which(str(args[0]))
+    require(executable, f"Required tool is missing: {args[0]}")
+    result = subprocess.run(
+        [executable, *map(str, args[1:])],
+        cwd=cwd,
+        env=env,
+        capture_output=capture,
+    )
+    require(result.returncode in accepted, f"{args[0]} failed with exit code {result.returncode}.")
+    return result
+
+
+def output(*args, **kwargs):
+    return run(*args, **kwargs).stdout.decode("utf-8").strip()
+
+
+def fingerprint(value):
+    digest = value.replace(":", "").upper()
+    require(re.fullmatch(r"[0-9A-F]{64}", digest), "Expected a SHA-256 certificate fingerprint.")
+    return digest
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def ios_firebase_id():
+    app_id = setting("PROD_IOS_FIREBASE_APP_ID")
+    require(app_id != TEST_IOS_APP and re.fullmatch(rf"1:{SENDER}:ios:[0-9a-f]+", app_id),
+            "Expected the confirmed production iOS Firebase App ID.")
+    return app_id
+
+
+def validate_ios_firebase(config, app_id):
+    expected = {"BUNDLE_ID": PACKAGE, "GOOGLE_APP_ID": app_id,
+                "PROJECT_ID": PROJECT, "GCM_SENDER_ID": SENDER}
+    require(all(config.get(key) == value for key, value in expected.items())
+            and config.get("API_KEY"), "iOS Firebase plist does not match the production registration.")
+
+
+def valid_version(version, number, platform):
+    return (re.fullmatch(r"[1-9][0-9]*\.[0-9]+\.[0-9]+", version)
+            and re.fullmatch(r"[1-9][0-9]{0,9}", number)
+            and (platform != "android" or 72 <= int(number) <= 2_100_000_000))
+
+
+def stage_ios(destination):
+    """Run inside the production Xcode target before the app is signed."""
+    app_id = ios_firebase_id()
+    sha = setting("MYBREV_RELEASE_SHA")
+    require(re.fullmatch(r"[0-9a-f]{40}", sha), "iOS production requires an approved source SHA.")
+    require(setting("CONFIGURATION") == "Release-production"
+            and setting("PRODUCT_BUNDLE_IDENTIFIER") == PACKAGE
+            and setting("PLATFORM_NAME") == "iphoneos"
+            and setting("CODE_SIGNING_ALLOWED") == "YES"
+            and setting("CODE_SIGN_STYLE") == "Manual"
+            and setting("CODE_SIGN_IDENTITY") == "Apple Distribution"
+            and setting("DEVELOPMENT_TEAM") == IOS_TEAM
+            and setting("PROVISIONING_PROFILE_SPECIFIER") == setting("PROD_IOS_PROFILE_NAME"),
+            "iOS production requires the approved Apple Distribution profile and team.")
+    require(valid_version(setting("FLUTTER_BUILD_NAME"), setting("FLUTTER_BUILD_NUMBER"), "ios"),
+            "Set an explicit production iOS version and build number.")
+    target = Path(setting("FLUTTER_TARGET"))
+    require((ROOT / target).resolve() == ROOT / "lib/main.dart", "Production requires lib/main.dart.")
+    defines = {base64.b64decode(item, validate=True).decode("utf-8")
+               for item in setting("DART_DEFINES").split(",")}
+    expected = {"FLUTTER_APP_FLAVOR=production", TRANSPORT_DEFINE, f"MYBREV_IOS_FIREBASE_APP_ID={app_id}"}
+    require(expected <= defines and all(item.startswith("FLUTTER_") for item in defines - expected),
+            "Production requires the production flavor and Legacy transport without QA Dart defines.")
+    source = Path(os.environ.get("PROD_IOS_FIREBASE_PLIST")
+                  or ROOT / "ios" / setting("MYBREV_FIREBASE_PLIST"))
+    require(source.is_file(),
+            "Place the production Firebase plist in ios/Runner/GoogleService-Info-Production.plist.")
+    validate_ios_firebase(plistlib.loads(source.read_bytes()), app_id)
+    shutil.copyfile(source, destination / "GoogleService-Info.plist")
+    (destination / "MobileProduction.plist").write_bytes(plistlib.dumps({
+        "configuration": "Release-production", "transport": "legacy",
+        "appCheck": "appAttestWithDeviceCheckFallback", "sourceSha": sha,
+    }))
+
+
+def bundletool(*args, artifact):
+    return output("java", "-jar", setting("BUNDLETOOL_JAR"), *args, f"--bundle={artifact}")
+
+
+def check_elf_alignment(bundle):
+    names = [name for name in bundle.namelist()
+             if re.search(r"/lib/(arm64-v8a|x86_64)/[^/]+\.so$", name)]
+    require({"base/lib/arm64-v8a/libapp.so", "base/lib/arm64-v8a/libflutter.so"} <= set(names),
+            "AAB is missing the 64-bit Flutter release libraries.")
+    for name in names:
+        data = bundle.read(name)
+        require(data[:6] == b"\x7fELF\x02\x01", f"Expected a little-endian 64-bit ELF: {name}")
+        table, = struct.unpack_from("<Q", data, 32)
+        stride, entries = struct.unpack_from("<HH", data, 54)
+        require(stride >= 56 and entries > 0 and table + stride * entries <= len(data),
+                f"Invalid ELF program header table: {name}")
+        loads = [struct.unpack_from("<IIQQQQQQ", data, table + index * stride)
+                 for index in range(entries)]
+        loads = [segment for segment in loads if segment[0] == 1]  # PT_LOAD
+        require(loads and all(segment[-1] >= 16384 and (segment[2] - segment[3]) % 16384 == 0
+                              for segment in loads), f"ELF segment lacks 16 KB alignment: {name}")
+    return names
+
+
+def verify_android(artifact, version, number, sha):
+    bundletool("validate", artifact=artifact)
+    manifest = ET.fromstring(bundletool("dump", "manifest", artifact=artifact))
+    require(manifest.get("package") == PACKAGE and manifest.get(ANDROID_XML + "versionName") == version
+            and manifest.get(ANDROID_XML + "versionCode") == number, "AAB package or version differs.")
+    sdk = manifest.find("uses-sdk")
+    require(sdk is not None and int(sdk.get(ANDROID_XML + "targetSdkVersion", "0")) >= 36
+            and sdk.get(ANDROID_XML + "minSdkVersion") == "24", "Unexpected Android SDK levels.")
+    app = manifest.find("application")
+    require(app is not None and app.get(ANDROID_XML + "debuggable") in (None, "false")
+            and app.get(ANDROID_XML + "testOnly") in (None, "false")
+            and app.get(ANDROID_XML + "usesCleartextTraffic") in (None, "false"),
+            "AAB application contains a test or debug configuration.")
+    fields = {item.get(ANDROID_XML + "name"): item.get(ANDROID_XML + "value")
+              for item in app.findall("meta-data")}
+    require(fields.get("by.mybrev.release.transport") == "legacy"
+            and fields.get("by.mybrev.release.app_check") == "playIntegrity"
+            and fields.get("by.mybrev.release.source_sha") == f"sha:{sha}",
+            "AAB is missing the Legacy/Play Integrity release configuration.")
+    resources = bundletool("dump", "resources", "--resource=string/google_app_id", "--values", artifact=artifact)
+    require(re.findall(r"1:\d+:android:[0-9a-f]+", resources) == [ANDROID_APP], "Unexpected packaged Firebase App ID.")
+    label = app.get(ANDROID_XML + "label", "")
+    if label.startswith("@"):
+        resource = label[1:].rsplit(":", 1)[-1]
+        label = bundletool("dump", "resources", f"--resource={resource}", "--values", artifact=artifact)
+    require(DISPLAY_NAME in label, "AAB production display name is missing.")
+    require("PAGE_ALIGNMENT_16K" in bundletool("dump", "config", artifact=artifact),
+            "AAB does not request 16 KB ZIP alignment from bundletool.")
+    with zipfile.ZipFile(artifact) as bundle:
+        libraries = check_elf_alignment(bundle)
+
+    signature = output("jarsigner", "-J-Duser.language=en", "-J-Duser.country=US",
+                       "-verify", "-strict", str(artifact), accepted=(0, 4))
+    require("jar verified" in signature.lower(), "AAB JAR signature verification failed.")
+    certs = output("keytool", "-J-Duser.language=en", "-J-Duser.country=US",
+                   "-printcert", "-jarfile", artifact)
+    hashes = re.findall(r"^\s*SHA256:\s*([0-9A-F:]+)\s*$", certs, re.MULTILINE)
+    require(len(hashes) == 1 and fingerprint(hashes[0]) == UPLOAD_SHA256,
+            "AAB signer differs from the approved Play upload signer.")
+    return {"firebaseAppId": ANDROID_APP, "signerSha256": UPLOAD_SHA256,
+            "appCheck": "playIntegrity", "aligned64BitLibraries": libraries}
+
+
+def check_ios_entitlements(entitlements):
+    require(entitlements.get("application-identifier") == f"{IOS_TEAM}.{PACKAGE}"
+            and entitlements.get("com.apple.developer.team-identifier") == IOS_TEAM
+            and entitlements.get(ATTEST) == "production" and not entitlements.get("get-task-allow"),
+            "iOS signing requires production App Attest and the approved team and app identity.")
+
+
+def check_ios_profile(path, signer):
+    profile = plistlib.loads(run("security", "cms", "-D", "-i", path).stdout)
+    check_ios_entitlements(profile["Entitlements"])
+    require(IOS_TEAM in profile["TeamIdentifier"] and profile.get("ProvisionedDevices") is None
+            and not profile.get("ProvisionsAllDevices"), "An App Store distribution profile is required.")
+    expiry = profile["ExpirationDate"]
+    require((expiry if expiry.tzinfo else expiry.replace(tzinfo=timezone.utc)) > datetime.now(timezone.utc),
+            "The production App Store profile has expired.")
+    require(profile["Name"] == setting("PROD_IOS_PROFILE_NAME"), "Provisioning profile name differs.")
+    matches = [cert for cert in profile["DeveloperCertificates"]
+               if hashlib.sha256(cert).hexdigest().upper() == signer]
+    require(len(matches) == 1, "The profile does not include the approved Apple Distribution certificate.")
+    return matches[0]
+
+
+def check_ios_signing():
+    require(sys.platform == "darwin", "iOS signing preflight requires the signing Mac.")
+    signer = fingerprint(setting("PROD_IOS_SIGNER_SHA256"))
+    profile = Path(setting("PROD_IOS_PROFILE_PATH")).resolve(strict=True)
+    cert = check_ios_profile(profile, signer)
+    # security find-identity identifies certificate/private-key pairs by the certificate SHA-1.
+    identity = hashlib.sha1(cert).hexdigest().upper()
+    installed = output("security", "find-identity", "-v", "-p", "codesigning")
+    require(re.search(rf'^\s*\d+\) {identity} "Apple Distribution:', installed, re.MULTILINE),
+            "The approved Apple Distribution certificate and private key are not available in the keychain.")
+    print(f"Apple Distribution identity and production profile verified for {IOS_TEAM}.{PACKAGE}.")
+
+
+def verify_ios(artifact, version, number, sha):
+    app_id = ios_firebase_id()
+    expected_signer = fingerprint(setting("PROD_IOS_SIGNER_SHA256"))
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp)
+        run("ditto", "-x", "-k", artifact, folder)
+        apps = list((folder / "Payload").glob("*.app"))
+        require(len(apps) == 1, "IPA must have one main app.")
+        app = apps[0]
+        info = plistlib.loads((app / "Info.plist").read_bytes())
+        require(info.get("CFBundleIdentifier") == PACKAGE and info.get("CFBundleDisplayName") == DISPLAY_NAME
+                and info.get("CFBundleShortVersionString") == version and info.get("CFBundleVersion") == number,
+                "IPA bundle, display name or version differs.")
+        sdk = re.fullmatch(r"iphoneos(\d+)(?:\.\d+)*", info.get("DTSDKName", ""))
+        require(sdk and int(sdk[1]) >= 26 and info.get("MinimumOSVersion") == "16.0",
+                "IPA uses an unexpected iOS SDK or deployment target.")
+        validate_ios_firebase(plistlib.loads((app / "GoogleService-Info.plist").read_bytes()), app_id)
+        require(plistlib.loads((app / "MobileProduction.plist").read_bytes()) == {
+            "configuration": "Release-production", "transport": "legacy",
+            "appCheck": "appAttestWithDeviceCheckFallback", "sourceSha": sha,
+        }, "IPA is missing the expected release configuration.")
+        run("codesign", "--verify", "--deep", "--strict", app)
+        details = run("codesign", "-dv", "--verbose=4", app).stderr.decode()
+        require(f"TeamIdentifier={IOS_TEAM}" in details.splitlines()
+                and any(line.startswith("Authority=Apple Distribution:") for line in details.splitlines()),
+                "IPA is not signed with the approved Apple Distribution team.")
+        run("codesign", "-d", "--extract-certificates", app, cwd=folder)
+        require(digest(folder / "codesign0").upper() == expected_signer, "IPA signer fingerprint differs.")
+        entitlements = plistlib.loads(run("codesign", "-d", "--entitlements", "-", "--xml", app).stdout)
+        check_ios_entitlements(entitlements)
+        check_ios_profile(app / "embedded.mobileprovision", expected_signer)
+    return {"firebaseAppId": app_id, "signerSha256": expected_signer,
+            "appCheck": "appAttestWithDeviceCheckFallback"}
+
+
+def build(args):
+    require(output("git", "rev-parse", "HEAD") == args.sha, "HEAD differs from the approved SHA.")
+    require(not output("git", "status", "--porcelain"), "The release worktree must be clean.")
+    require(not args.out.exists(), "Use a new output directory for this build.")
+    expected_flutter = re.search(r'^  flutter: ">=([0-9.]+) ', (ROOT / "pubspec.yaml").read_text(), re.M)[1]
+    require(json.loads(output("flutter", "--version", "--machine"))["frameworkVersion"] == expected_flutter,
+            f"Production uses Flutter {expected_flutter}.")
+    flags = ["--release", "--flavor", args.flavor, "--target", "lib/main.dart",
+             "--build-name", args.version, "--build-number", args.build_number,
+             "--dart-define", TRANSPORT_DEFINE, "--no-pub"]
+    env = dict(os.environ, MYBREV_RELEASE_SHA=args.sha)
+    if args.platform == "android":
+        for name in ("PROD_ANDROID_KEYSTORE_PATH", "PROD_ANDROID_KEYSTORE_PASSWORD",
+                     "PROD_ANDROID_KEY_ALIAS", "PROD_ANDROID_KEY_PASSWORD"):
+            setting(name)
+        require(Path(setting("BUNDLETOOL_JAR")).is_file(), "BUNDLETOOL_JAR must point to a local jar.")
+        env["MYBREV_ANDROID_STORE_FLAVORS"] = "1"
+        command = ["appbundle", *flags]
+        artifact = ROOT / "build/app/outputs/bundle/productionRelease/app-production-release.aab"
+    else:
+        require(sys.platform == "darwin", "iOS production requires macOS and Xcode.")
+        xcode = re.match(r"Xcode (\d+)", output("xcodebuild", "-version"))
+        sdk = output("xcrun", "--sdk", "iphoneos", "--show-sdk-version")
+        require(xcode and int(xcode[1]) >= 26 and int(sdk.split(".")[0]) >= 26,
+                "App Store production requires Xcode 26+ and the iOS 26+ SDK.")
+        app_id = ios_firebase_id()
+        check_ios_signing()
+        export = Path(setting("PROD_IOS_EXPORT_OPTIONS")).resolve(strict=True)
+        options = plistlib.loads(export.read_bytes())
+        require(options.get("method") == "app-store-connect" and options.get("destination", "export") == "export"
+                and options.get("signingStyle") == "manual" and options.get("teamID") == IOS_TEAM
+                and options.get("provisioningProfiles", {}).get(PACKAGE) == setting("PROD_IOS_PROFILE_NAME")
+                and options.get("signingCertificate") == "Apple Distribution",
+                "ExportOptions must select local App Store export with the approved manual signing profile.")
+        if env.get("PROD_IOS_SIGNING_XCCONFIG"):
+            env["XCODE_XCCONFIG_FILE"] = str(Path(env["PROD_IOS_SIGNING_XCCONFIG"]).resolve(strict=True))
+        command = ["ipa", *flags, "--export-options-plist", export,
+                   "--dart-define", f"MYBREV_IOS_FIREBASE_APP_ID={app_id}"]
+        ipa_folder = ROOT / "build/ios/ipa"
+        previous = {path: path.stat().st_mtime_ns for path in ipa_folder.glob("*.ipa")}
+
+    run("flutter", "pub", "get", "--enforce-lockfile", capture=False)
+    run("flutter", "build", *command, capture=False, env=env)
+    if args.platform == "ios":
+        candidates = [path for path in ipa_folder.glob("*.ipa") if path.stat().st_mtime_ns != previous.get(path)]
+        require(len(candidates) == 1, "Expected exactly one newly exported IPA.")
+        artifact = candidates[0]
+    require(artifact.is_file(), "Flutter did not generate the expected store artifact.")
+    excludes = [f":(exclude){path}" for path in PLUGIN_REGISTRANTS]
+    require(not output("git", "status", "--porcelain", "--", ".", *excludes),
+            "The build changed the tracked source or lockfiles.")
+    return artifact
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("stage-ios").add_argument("directory", type=Path)
+    commands.add_parser("check-ios-signing")
+    for command in ("build", "verify"):
+        sub = commands.add_parser(command)
+        sub.add_argument("platform", choices=DESTINATIONS)
+        sub.add_argument("--sha", required=True)
+        sub.add_argument("--flavor", required=True, choices=["production"])
+        sub.add_argument("--version", required=True)
+        sub.add_argument("--build-number", required=True)
+        sub.add_argument("--transport", default="legacy", choices=["legacy"])
+        sub.add_argument("--destination", required=True, choices=DESTINATIONS.values())
+        sub.add_argument("--artifact" if command == "verify" else "--out", required=True, type=Path)
+    args = parser.parse_args()
+    if args.command == "stage-ios":
+        stage_ios(args.directory)
+        return
+    if args.command == "check-ios-signing":
+        check_ios_signing()
+        return
+    require(re.fullmatch(r"[0-9a-f]{40}", args.sha), "Approved SHA must be a full lowercase Git SHA.")
+    require(DESTINATIONS[args.platform] == args.destination, "Destination does not match the platform.")
+    require(valid_version(args.version, args.build_number, args.platform), "Invalid version or build number.")
+    artifact = build(args) if args.command == "build" else args.artifact.resolve(strict=True)
+    verifier = verify_android if args.platform == "android" else verify_ios
+    evidence = verifier(artifact, args.version, args.build_number, args.sha)
+    report = {
+        "approvedSourceSha": args.sha,
+        "flavor": args.flavor,
+        "releaseConfiguration": "productionRelease" if args.platform == "android" else "Release-production",
+        "destination": args.destination,
+        "version": args.version,
+        "buildNumber": args.build_number,
+        "transport": args.transport,
+        "package": PACKAGE,
+        "artifactSha256": digest(artifact),
+        **evidence,
+    }
+    if args.command == "build":
+        args.out.mkdir(parents=True, exist_ok=False)
+        shutil.copyfile(artifact, args.out / artifact.name)
+        (args.out / "release-evidence.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, KeyError, struct.error, ET.ParseError, zipfile.BadZipFile) as error:
+        sys.exit(f"Production release: {error}")

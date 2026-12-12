@@ -10,6 +10,15 @@ const _options = FirebaseOptions(
 );
 
 void main() {
+  test('refuses production bootstrap in a non-release build', () async {
+    await expectLater(
+      ensureProductionFirebaseInitialized(
+        initialize: () async => throw TestFailure('should not initialize'),
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('initializes with the given options', () async {
     FirebaseOptions? seen;
     await ensureFirebaseInitialized(

@@ -10,6 +10,7 @@ build/
 android/.gradle/
 android/local.properties
 android/key.properties
+android/app/src/production/google-services.json
 
 # iOS
 ios/Pods/
@@ -19,6 +20,8 @@ ios/Flutter/flutter_export_environment.sh
 ios/Flutter/App.framework
 ios/Flutter/Flutter.framework
 ios/Flutter/Flutter.podspec
+ios/Runner/GoogleService-Info-Production.plist
+ios/Flutter/ProductionSigning.local.xcconfig
 
 # IDE
 .idea/

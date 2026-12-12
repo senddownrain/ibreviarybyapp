@@ -1,0 +1,95 @@
+name: Build mobile production artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Android AAB or iOS archive and IPA
+        required: true
+        type: choice
+        options: [android, ios]
+      approved_sha:
+        description: Exact approved main SHA (40 lowercase hex characters)
+        required: true
+        type: string
+      flavor:
+        description: Store flavor
+        required: true
+        type: choice
+        options: [production]
+      version_name:
+        description: Store version, for example 5.0.0
+        required: true
+        type: string
+      build_number:
+        description: Approved Android versionCode or iOS build number
+        required: true
+        type: string
+      transport:
+        description: Content transport
+        required: true
+        type: choice
+        options: [legacy]
+        default: legacy
+      destination:
+        description: Intended store destination (recorded only)
+        required: true
+        type: choice
+        options: [play-internal, app-store-connect]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-production-${{ inputs.platform }}
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require the approved main commit and matching destination
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          PLATFORM: ${{ inputs.platform }}
+          DESTINATION: ${{ inputs.destination }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != refs/heads/main || ! "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ || "$GITHUB_SHA" != "$APPROVED_SHA" ]]; then
+            echo "::error::Select main and supply the full approved SHA of this dispatch."
+            exit 1
+          fi
+          case "$PLATFORM:$DESTINATION" in
+            android:play-internal|ios:app-store-connect) ;;
+            *) echo "::error::Destination does not match the platform."; exit 1 ;;
+          esac
+
+  build:
+    needs: authorize
+    environment: mobile-production-${{ inputs.platform }}
+    # Register an isolated runner for this approved run only. Signing material is local.
+    runs-on: [self-hosted, "mobile-production-${{ inputs.platform }}-${{ github.run_id }}"]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.approved_sha }}
+          persist-credentials: false
+      - name: Build and verify on the owner-controlled signing host
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          FLAVOR: ${{ inputs.flavor }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          TRANSPORT: ${{ inputs.transport }}
+          DESTINATION: ${{ inputs.destination }}
+        run: |
+          set -euo pipefail
+          : "${MOBILE_PRODUCTION_OUTPUT:?Set the local release output directory on the signing host}"
+          python3 tool/release/mobile_production.py build "$PLATFORM" --sha "$APPROVED_SHA" \
+            --flavor "$FLAVOR" --version "$VERSION_NAME" --build-number "$BUILD_NUMBER" \
+            --transport "$TRANSPORT" --destination "$DESTINATION" \
+            --out "$MOBILE_PRODUCTION_OUTPUT/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"

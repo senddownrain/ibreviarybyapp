@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <meta-data android:name="by.mybrev.release.transport" android:value="legacy" />
+        <meta-data android:name="by.mybrev.release.app_check" android:value="playIntegrity" />
+        <meta-data android:name="by.mybrev.release.source_sha" android:value="sha:${releaseSourceSha}" />
+    </application>
+</manifest>
