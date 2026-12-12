@@ -59,6 +59,7 @@ Release build(
   int? restores,
   int? tagRevision,
   Map<String, dynamic>? requires,
+  Records? lookupOf,
   String publishedAt = '2026-12-11T10:00:00.000Z',
 }) {
   final files = <String, Uint8List>{};
@@ -107,7 +108,7 @@ Release build(
           'liturgyDataVersion': 1,
         },
     'collections': collections,
-    'lookup': add(makeLookup(records)),
+    'lookup': add(makeLookup(lookupOf ?? records)),
     'contentVersion': contentVersionOf(digests, tagRevision),
     'catalogTagRevision': ?tagRevision,
     'restoresReleaseSeq': ?restores,

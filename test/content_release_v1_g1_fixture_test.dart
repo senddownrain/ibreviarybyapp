@@ -1,4 +1,4 @@
-// The shared G1 wire fixture (senddownrain/mybrev@b0283478, the same SHA
+// The shared G1 wire fixture (senddownrain/mybrev@44034a2a, the same SHA
 // as Web C4): exact bytes of the C1.2a Publisher chain N → N+1 → N+2, the
 // V1 coverage chain (profile A) and the 51 negative overlays, installed
 // through the real updater into a temporary Hive store.
@@ -10,10 +10,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/content/release_v1/errors.dart';
+import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 import 'package:mybrev_flutter/content/release_v1/object_cache.dart';
 import 'package:mybrev_flutter/content/release_v1/release_v1_updater.dart';
 import 'package:mybrev_flutter/content/release_v1/transport.dart';
+import 'package:mybrev_flutter/ordo/readings_runtime.dart';
+import 'package:mybrev_flutter/services/days_index.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
+import 'package:mybrev_flutter/services/liturgical_content_service.dart';
 
 const _root = 'test/fixtures/content_release_v1/g1';
 
@@ -245,4 +249,93 @@ void main() {
       }
     },
   );
+
+  test('positive-v1: installs with every record and lookup answer', () async {
+    final cache = MemoryReleaseV1ObjectCache();
+    // The production guard stays on.
+    final result = await ContentReleaseV1Updater(
+      transport: DirectoryTransport([
+        '$_root/positive-v1/hosting',
+      ], _state('positive-v1', 1)),
+      cache: cache,
+    ).update();
+    expect(result.status, ReleaseV1Status.installed);
+    final expected = _json('positive-v1/expected/1.json');
+    expect(
+      store.activeGeneration!['manifestSha'],
+      expected['manifest']['sha256'],
+    );
+    expect(
+      store.activeGeneration!['contentVersion'],
+      expected['contentVersion'],
+    );
+    expectRecords('positive-v1', 1);
+    bool has(String path) {
+      final [name, id] = path.split('/');
+      return store.collection(name).get(id) != null;
+    }
+
+    final retired = (expected['retired'] as List).cast<String>();
+    expect(retired, hasLength(5));
+    expect(retired.every(has), isTrue, reason: 'readable by ID');
+    expect((expected['absent'] as List).cast<String>().any(has), isFalse);
+
+    // The verified lookup object answers every query exactly.
+    final lookup =
+        parseCanonical((await cache.get(expected['lookup']['sha256']))!)!
+            as Map;
+    expect(lookup['entries'], expected['lookupEntries']);
+    final answers = {
+      for (final entry in lookup['entries'] as List)
+        jcsEncode((entry as List)[0]): entry[1],
+    };
+    final queries = (expected['lookupQueries'] as List).cast<Map>();
+    expect(queries, hasLength(14));
+    for (final query in queries) {
+      expect(
+        answers[jcsEncode(query['selector'])] ?? const [],
+        query['ids'],
+        reason: '${query['selector']}',
+      );
+    }
+
+    // The app's own indexes: one key per period day whatever the JSON type,
+    // so compare the union of the typed queries (as the Web does).
+    final wanted = <String, Set<String>>{};
+    final found = <String, Set<String>>{};
+    for (final query in queries) {
+      final [name, kind, ...key] = query['selector'] as List;
+      final id = '$name $kind ${key.map((v) => v ?? 0).join('|')}';
+      (wanted[id] ??= {}).addAll((query['ids'] as List).cast<String>());
+      int number(Object? value) => int.parse('${value ?? 0}');
+      found[id] = switch ('$name/$kind') {
+        'days/date' => DaysIndex.idsByDate(['${key[0]}']).toSet(),
+        'days/feast' => DaysIndex.idsByFeast(['${key[0]}']).toSet(),
+        'days/period' => {
+          ?DaysIndex.idByPeriod('${key[0]}', number(key[1]), number(key[2])),
+        },
+        'liturgicalProperTexts/date' => ProperTextsIndex.idsByDate([
+          '${key[0]}',
+        ]).toSet(),
+        'readings/date' => {
+          for (final doc in executeReadingQuery(
+            ReadingQuery('_date', '${key[0]}'),
+          ))
+            doc.id,
+        },
+        'readings/period' => {
+          for (final doc in executeReadingQuery(
+            ReadingQuery('period', (
+              '${key[0]}',
+              number(key[1]),
+              number(key[2]),
+            )),
+          ))
+            doc.id,
+        },
+        final other => fail('Unknown query $other'),
+      };
+    }
+    expect(found, wanted);
+  });
 }

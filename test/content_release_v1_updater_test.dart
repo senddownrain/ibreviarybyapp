@@ -185,6 +185,71 @@ void main() {
     );
   });
 
+  test('forms the #370 builder never publishes are rejected', () async {
+    final one = build(corpus(), seq: 1)..publish(transport);
+    await updater().update();
+    Future<void> rejects(
+      String name,
+      String id,
+      Map<String, dynamic> row,
+      String code,
+    ) async {
+      final records = corpus();
+      records[name]![id] = {'id': id, ...row};
+      // Everything else of the release is consistent.
+      build(
+        records,
+        seq: 2,
+        parent: one,
+        lookupOf: corpus(),
+      ).publish(transport);
+      await expectLater(
+        updater().update(),
+        throwsA(isA<ReleaseV1Error>().having((e) => e.code, 'code', code)),
+        reason: '$name/$id',
+      );
+      expect(store.activeGeneration!['releaseSeq'], 1);
+      expect(store.collection(name).get(id), isNull);
+    }
+
+    await rejects('readings', 'old', {
+      '_date': '08.12',
+      '_obsolete': true,
+    }, 'lookup');
+    for (final service in ['_obsoleteReason', '_supersededBy']) {
+      for (final name in ['days', 'liturgicalProperTexts']) {
+        await rejects(name, 'old', {
+          '_date': '08.12',
+          if (name == 'liturgicalProperTexts') ...{
+            '_schema': 2,
+            '_celebrationId': 'cel-1',
+          },
+          '_obsolete': true,
+          service: 'x',
+        }, 'field');
+      }
+    }
+    await rejects('liturgicalCelebrations', 'off', {
+      'rank': 'feast',
+      'scope': 'universal',
+      'title': 'x',
+      'dateRule': {'type': 'fixed', 'month': 1, 'day': 2},
+      'enabled': false,
+    }, 'field');
+    await rejects('liturgicalDioceseOverrides', 'off', {
+      'action': 'suppress',
+      'celebrationId': 'cel-1',
+      'dioceseId': 'pinsk',
+      'enabled': false,
+    }, 'field');
+    await rejects('liturgicalYearOverrides', 'off', {
+      'action': 'suppress',
+      'scope': 'universal',
+      'year': 2027,
+      'enabled': false,
+    }, 'field');
+  });
+
   test('protected prayers never enter the public cache', () async {
     final records = corpus();
     records['prayers']!['pr-2']!['priestOnly'] = true;
