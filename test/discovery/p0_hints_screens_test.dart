@@ -261,11 +261,13 @@ void main() {
     });
 
     testWidgets('date_navigation: three day arrows, once', (tester) async {
-      // 11-10..11-12 are ordinary weekdays (cycles I/II): the person has
-      // already met «other year», so only the date hint is left to show.
+      // This reader has finished the tour and learned about other years.
+      // Otherwise the invitation can take priority while the dates change.
       final learned = MemoryDiscoveryStorage()
-        ..value = DiscoveryState.empty.completedHint(_yearId).encode();
-      await start(
+        ..value = const DiscoveryState(
+          tourStatus: TourStatus.completed,
+        ).completedHint(_yearId).encode();
+      final container = await start(
         tester,
         location: '/readings?date=2026-11-09',
         selected: DateTime(2026, 11, 9),
@@ -276,10 +278,18 @@ void main() {
       for (var i = 0; i < 3; i++) {
         await tester.tap(find.byKey(const Key('readings-next-day')));
         await tester.pumpAndSettle();
+        if (i < 2) {
+          await settle(tester);
+          expect(_card(_dateId), findsNothing);
+        }
       }
       await settle(tester);
       expect(_card(_dateId), findsOneWidget);
       expect(_card('readings.other_date'), findsNothing);
+      final coordinator = await container.read(
+        discoveryCoordinatorProvider.future,
+      );
+      expect(coordinator.repository.state.record(_dateId).seenCount, 1);
     });
 
     testWidgets('hints off globally: nothing, but the controls work', (

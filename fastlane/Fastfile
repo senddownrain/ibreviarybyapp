@@ -173,6 +173,11 @@ platform :ios do
     UI.success("App Store Connect: latest TestFlight build #{latest_build(api_key)} of #{IOS_BUNDLE_ID}")
   end
 
+  desc "Check the existing production Apple Distribution identity and App Store profile locally"
+  lane :check_production_signing do
+    sh("python3", File.join(ROOT, "tool/release/mobile_production.py"), "check-ios-signing")
+  end
+
   desc "Signed IPA → App Store Connect → TestFlight (never App Store review)"
   lane :beta do
     require_clean_tree
