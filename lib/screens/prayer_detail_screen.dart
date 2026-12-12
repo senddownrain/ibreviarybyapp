@@ -211,7 +211,7 @@ class _PrayerDetailScreenState extends ConsumerState<PrayerDetailScreen> {
         secondaryActions: [
           if (p.isLocal)
             ReaderSecondaryAction(
-              label: 'Рэдагаваць',
+              label: 'Змяніць уласную малітву',
               icon: Icons.edit_outlined,
               onSelected: () => context.push('/prayers/prayer/${p.id}/edit'),
             ),

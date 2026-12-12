@@ -9,6 +9,7 @@ import 'package:mybrev_flutter/analytics/local_analytics.dart'
 import 'package:mybrev_flutter/analytics/reader_hooks.dart';
 import 'package:mybrev_flutter/widgets/horizontal_swipe_navigation.dart';
 import 'package:mybrev_flutter/widgets/reader/hour_switcher_pill.dart';
+import 'package:mybrev_flutter/widgets/wrapping_title.dart';
 
 export 'package:mybrev_flutter/widgets/app_overflow_menu.dart'
     show ReaderSecondaryAction;
@@ -759,10 +760,8 @@ class ReaderContextHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final accent = accentColor ?? cs.primary;
-    final titleText = Text(
-      title,
-      style: ReaderTheme.of(context).documentTitle(),
-    );
+    final titleStyle = ReaderTheme.of(context).documentTitle();
+    final titleText = WrappingTitle(title, style: titleStyle);
 
     return SizedBox(
       width: double.infinity,
@@ -784,11 +783,11 @@ class ReaderContextHeader extends StatelessWidget {
               ),
             if ((subtitle ?? '').isNotEmpty) ...[
               const SizedBox(height: 7),
-              Text(
+              WrappingTitle(
                 subtitle!,
                 style:
                     subtitleStyle ??
-                    Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    Theme.of(context).textTheme.bodyMedium!.copyWith(
                       color: cs.onSurfaceVariant,
                       height: 1.45,
                     ),
@@ -808,13 +807,33 @@ class ReaderContextHeader extends StatelessWidget {
                   child: Padding(
                     key: titleAnchorKey,
                     padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(child: titleText),
-                        const SizedBox(width: 8),
-                        Icon(Icons.keyboard_arrow_down_rounded, color: accent),
-                      ],
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final chevron = Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: accent,
+                        );
+                        if (!WrappingTitle.wordsFit(
+                          context,
+                          title,
+                          titleStyle,
+                          constraints.maxWidth - 32,
+                        )) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [titleText, chevron],
+                          );
+                        }
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(child: titleText),
+                            const SizedBox(width: 8),
+                            chevron,
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -864,11 +883,13 @@ Future<T?> showReaderChoiceSheet<T>({
   required String title,
   required List<ReaderChoice<T>> choices,
   T? selectedValue,
+  bool compact = false,
 }) {
   final body = _ReaderChoiceSheet<T>(
     title: title,
     choices: choices,
     selectedValue: selectedValue,
+    compact: compact,
   );
   if (usesCupertinoGlass(context)) {
     return showModalBottomSheet<T>(
@@ -895,11 +916,13 @@ class _ReaderChoiceSheet<T> extends StatelessWidget {
     required this.title,
     required this.choices,
     required this.selectedValue,
+    required this.compact,
   });
 
   final String title;
   final List<ReaderChoice<T>> choices;
   final T? selectedValue;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -908,10 +931,10 @@ class _ReaderChoiceSheet<T> extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 620, maxHeight: 640),
       child: ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, compact ? 12 : 20),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+            padding: EdgeInsets.fromLTRB(8, 8, 8, compact ? 4 : 12),
             child: Text(
               title,
               style: Theme.of(
@@ -922,10 +945,19 @@ class _ReaderChoiceSheet<T> extends StatelessWidget {
           for (final choice in choices)
             ListTile(
               key: choice.key,
+              dense: compact ? true : null,
+              minVerticalPadding: compact ? 4 : null,
               enabled: choice.enabled,
               leading: choice.icon == null ? null : Icon(choice.icon),
               title: Text(choice.label),
-              subtitle: choice.subtitle == null ? null : Text(choice.subtitle!),
+              subtitle: choice.subtitle == null
+                  ? null
+                  : Text(
+                      choice.subtitle!,
+                      style: compact
+                          ? Theme.of(context).textTheme.bodySmall
+                          : null,
+                    ),
               trailing: choice.value == selectedValue
                   ? const Icon(Icons.check_rounded)
                   : null,

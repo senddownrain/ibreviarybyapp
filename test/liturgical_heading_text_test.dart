@@ -1,12 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mybrev_flutter/widgets/liturgical_date_navigation_row.dart';
 import 'package:mybrev_flutter/widgets/liturgical_heading_text.dart';
+import 'package:mybrev_flutter/widgets/wrapping_title.dart';
 
 void main() {
-  setUpAll(() => initializeDateFormatting('be'));
+  setUpAll(() async {
+    await initializeDateFormatting('be');
+    // Ahem assigns the same square width to every letter. Use bundled
+    // Belarusian glyph metrics for the date's word-boundary assertion.
+    await (FontLoader(
+          'DateTest',
+        )..addFont(rootBundle.load('assets/google_fonts/Literata-Regular.ttf')))
+        .load();
+  });
 
   testWidgets(
     'celebration heading keeps words intact inside an intrinsic band row',
@@ -56,6 +66,50 @@ void main() {
     },
   );
 
+  testWidgets('a category title keeps whole words at 200 percent', (
+    tester,
+  ) async {
+    const title = 'Штодзённыя малітвы з доўгай назвай катэгорыі';
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Scaffold(
+            body: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: WrappingTitle(
+                title,
+                style: TextStyle(
+                  fontFamily: 'DateTest',
+                  fontSize: 32,
+                  fontWeight: FontWeight.w700,
+                ),
+                compactFontSize: 20,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final paragraph = tester.renderObject<RenderParagraph>(find.text(title));
+    expect(paragraph.textScaler.scale(20), 40);
+    var offset = 0;
+    for (final word in title.split(' ')) {
+      expect(
+        paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: offset, extentOffset: offset + word.length),
+        ),
+        hasLength(1),
+        reason: word,
+      );
+      offset += word.length + 1;
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('320 dp at 200 percent keeps whole Belarusian heading words', (
     tester,
   ) async {
@@ -65,6 +119,7 @@ void main() {
     var opens = 0;
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(fontFamily: 'DateTest'),
         home: MediaQuery(
           data: const MediaQueryData(
             size: Size(320, 844),
@@ -110,6 +165,7 @@ void main() {
     final text = tester.widget<Text>(dateText).data!;
     final start = text.indexOf('кастрычніка');
     final dateParagraph = tester.renderObject<RenderParagraph>(dateText);
+    expect(dateParagraph.textScaler.scale(17), 34);
     expect(
       dateParagraph.getBoxesForSelection(
         TextSelection(

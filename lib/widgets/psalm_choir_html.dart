@@ -4,7 +4,7 @@ import 'package:flutter_html/flutter_html.dart';
 import 'package:mybrev_flutter/utils/liturgical_html.dart';
 import 'package:mybrev_flutter/models/psalmody_preferences.dart';
 
-/// One transient selection for every psalm and canticle in an open Office.
+/// One transient choir selection for the sung blocks of an open Office.
 class PsalmodyScope extends InheritedNotifier<ValueNotifier<int?>> {
   const PsalmodyScope({
     super.key,
@@ -23,7 +23,7 @@ class PsalmodyScope extends InheritedNotifier<ValueNotifier<int?>> {
       mode != oldWidget.mode || super.updateShouldNotify(oldWidget);
 }
 
-/// Renders psalm strophes as two alternating choirs.
+/// Renders the strophes and cadence of an Office block.
 ///
 /// Tapping a strophe dims its choir throughout the current Office.
 /// Tapping the selected choir again returns to the neutral state.
@@ -32,6 +32,7 @@ class PsalmChoirHtml extends StatefulWidget {
   final Map<String, Style> style;
   final Color textColor;
   final Color rubricColor;
+  final PsalmodyBlock block;
 
   const PsalmChoirHtml({
     super.key,
@@ -39,6 +40,7 @@ class PsalmChoirHtml extends StatefulWidget {
     required this.style,
     required this.textColor,
     required this.rubricColor,
+    this.block = PsalmodyBlock.psalm,
   });
 
   @override
@@ -57,8 +59,14 @@ class _PsalmChoirHtmlState extends State<PsalmChoirHtml> {
   @override
   Widget build(BuildContext context) {
     final scope = PsalmodyScope.maybeOf(context);
-    final selected = scope == null ? _selectedChoir : scope.notifier!.value;
+    final hasChoirs = widget.block != PsalmodyBlock.invitatoryPsalm;
+    final selected = !hasChoirs
+        ? null
+        : scope == null
+        ? _selectedChoir
+        : scope.notifier!.value;
     final mode = scope?.mode ?? PsalmodyMode.leftBreak;
+    final isHymn = widget.block == PsalmodyBlock.hymn;
     final fontSize = MediaQuery.textScalerOf(context).scale(
       widget.style['p']?.fontSize?.value ??
           widget.style['body']?.fontSize?.value ??
@@ -73,32 +81,35 @@ class _PsalmChoirHtmlState extends State<PsalmChoirHtml> {
     // The strophes below are links, and links are not merged into the hour's
     // text node for screen readers; the body is spoken as one plain label.
     return Semantics(
-      label: psalmPlainText(widget.html),
+      label: psalmPlainText(widget.html, block: widget.block),
       excludeSemantics: true,
       child: Html(
-        key: ValueKey((selected, mode)),
+        key: ValueKey((selected, mode, widget.block)),
         data: keepCadenceWithWord(
           preparePsalmChoirHtml(
             widget.html,
             selectedChoir: selected,
             mode: mode,
+            block: widget.block,
           ),
         ),
-        onLinkTap: (url, attributes, element) {
-          final choir = switch (url) {
-            'psalm-choir:1' => 1,
-            'psalm-choir:2' => 2,
-            _ => null,
-          };
-          if (choir == null) return;
-          if (scope != null) {
-            scope.notifier!.value = selected == choir ? null : choir;
-            return;
-          }
-          setState(() {
-            _selectedChoir = _selectedChoir == choir ? null : choir;
-          });
-        },
+        onLinkTap: !hasChoirs
+            ? null
+            : (url, attributes, element) {
+                final choir = switch (url) {
+                  'psalm-choir:1' => 1,
+                  'psalm-choir:2' => 2,
+                  _ => null,
+                };
+                if (choir == null) return;
+                if (scope != null) {
+                  scope.notifier!.value = selected == choir ? null : choir;
+                  return;
+                }
+                setState(() {
+                  _selectedChoir = _selectedChoir == choir ? null : choir;
+                });
+              },
         style: {
           ...widget.style,
           'p': (widget.style['p'] ?? Style()).merge(
@@ -125,8 +136,10 @@ class _PsalmChoirHtmlState extends State<PsalmChoirHtml> {
             color: widget.textColor,
             textDecoration: TextDecoration.none,
           ),
-          '.psalm-marker': Style(color: widget.rubricColor),
-          '.liturgical-rubric-inline': Style(color: widget.rubricColor),
+          if (!isHymn && widget.block != PsalmodyBlock.opening) ...{
+            '.psalm-marker': Style(color: widget.rubricColor),
+            '.liturgical-rubric-inline': Style(color: widget.rubricColor),
+          },
           '.psalm-choir-muted': Style(
             color: dimmedText,
             textDecoration: TextDecoration.none,

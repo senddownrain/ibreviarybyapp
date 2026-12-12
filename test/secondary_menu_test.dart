@@ -26,7 +26,7 @@ void main() {
     expect(find.text('Інфармацыя'), findsOneWidget);
     expect(find.text('Святая Імша'), findsNothing);
     expect(find.text('Абраныя малітвы'), findsNothing);
-    expect(find.text('Мае малітвы'), findsNothing);
+    expect(find.text('Уласныя малітвы'), findsNothing);
   });
 
   testWidgets('secondary bottom sheet stays above system navigation', (

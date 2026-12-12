@@ -36,7 +36,7 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  testWidgets('psalm bodies are part of the hour text for screen readers', (
+  testWidgets('sung blocks are part of the hour text for screen readers', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -68,27 +68,33 @@ void main() {
     );
     await tester.pumpAndSettle();
     try {
-      final psalms = tester
+      final blocks = tester
           .widgetList<PsalmChoirHtml>(find.byType(PsalmChoirHtml))
           .toList();
-      expect(psalms, isNotEmpty);
+      expect(blocks.map((block) => block.block).toSet(), {
+        PsalmodyBlock.psalm,
+        PsalmodyBlock.hymn,
+        PsalmodyBlock.opening,
+      });
       final hourText = tester
           .getSemantics(find.byType(PsalmChoirHtml).first)
           .label;
       expect(hourText, startsWith('Тэкст Ora'));
-      for (final psalm in psalms) {
-        final spoken = psalmPlainText(psalm.html);
+      for (final block in blocks) {
+        final spoken = psalmPlainText(block.html, block: block.block);
         expect(spoken, isNotEmpty);
         for (final line in spoken.split('\n')) {
           expect(
             hourText,
             contains(line),
-            reason: 'psalm line missing from the hour text: $line',
+            reason:
+                '${block.block.name} line missing from the hour text: $line',
           );
         }
       }
     } finally {
       handle.dispose();
+      await tester.pumpWidget(const SizedBox.shrink());
     }
   });
 

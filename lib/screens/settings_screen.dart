@@ -10,6 +10,7 @@ import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/theme/app_theme_preference.dart';
 import 'package:mybrev_flutter/theme/glass.dart';
 import 'package:mybrev_flutter/theme/reader.dart';
+import 'package:mybrev_flutter/theme/ui_typography.dart';
 import 'package:mybrev_flutter/widgets/data_settings_section.dart';
 import 'package:mybrev_flutter/widgets/liturgical_calendar_settings_section.dart';
 import 'package:mybrev_flutter/widgets/priest_access_settings_section.dart';
@@ -38,10 +39,9 @@ class SettingsThemeControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final labelStyle = theme.textTheme.labelMedium!;
+        final labelStyle = UiTypography.button(context);
         final scaler = MediaQuery.textScalerOf(context);
         final fits = AppThemePreference.values.every((choice) {
           final painter = TextPainter(
@@ -61,6 +61,9 @@ class SettingsThemeControl extends StatelessWidget {
             key: ValueKey(value),
             initialValue: value,
             isExpanded: true,
+            isDense: false,
+            itemHeight: null,
+            style: UiTypography.body(context),
             items: [
               for (final choice in AppThemePreference.values)
                 DropdownMenuItem(value: choice, child: Text(choice.label)),
@@ -130,7 +133,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
-    final theme = Theme.of(context);
 
     return AmbientWash(
       seasonColor: GlassTokens.of(context).ambientBase,
@@ -158,13 +160,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     children: [
                       Text(
                         'Стартовы раздзел',
-                        style: theme.textTheme.titleMedium,
+                        style: UiTypography.sectionTitle(context),
                       ),
                       const SizedBox(height: 8),
                       DropdownButtonFormField<String>(
                         key: const Key('settings-start-section'),
                         initialValue: settings.startSection,
                         isExpanded: true,
+                        style: UiTypography.body(context),
                         isDense:
                             MediaQuery.textScalerOf(context).scale(1) <= 1.3,
                         itemHeight: null,
@@ -205,7 +208,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     key: const Key('settings-theme'),
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Тэма', style: theme.textTheme.titleMedium),
+                      Text('Тэма', style: UiTypography.sectionTitle(context)),
                       const SizedBox(height: 8),
                       SettingsThemeControl(
                         value: settings.themePreference,
@@ -215,7 +218,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       SwitchListTile.adaptive(
                         key: const Key('settings-keep-screen-on'),
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Не гасіць экран'),
+                        title: Text(
+                          'Не гасіць экран',
+                          style: UiTypography.body(context),
+                        ),
                         value: settings.keepScreenOn,
                         onChanged: notifier.setKeepScreenOn,
                       ),
@@ -262,9 +268,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       builder: (context, snapshot) => Text(
                         'Версія ${snapshot.data?.version ?? '—'}',
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                        style: UiTypography.metadata(context),
                       ),
                     ),
                   ),
@@ -284,7 +288,6 @@ class _NovenaSuggestionsTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final enabled = ref.watch(
       novenaProvider.select((state) => state.suggestionsEnabled),
     );
@@ -292,12 +295,10 @@ class _NovenaSuggestionsTile extends ConsumerWidget {
     return SwitchListTile.adaptive(
       key: const Key('novena-suggestions-switch'),
       contentPadding: EdgeInsets.zero,
-      title: const Text('Прапаноўваць навэнны'),
+      title: Text('Прапаноўваць навэнны', style: UiTypography.body(context)),
       subtitle: Text(
         'У дзень рэкамендаванага пачатку.',
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+        style: UiTypography.metadata(context),
       ),
       value: enabled,
       onChanged: available
@@ -317,11 +318,10 @@ class _TextSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
-    final theme = Theme.of(context);
 
     return ExpansionTile(
       key: const Key('settings-text-section'),
-      title: Text('Тэкст', style: theme.textTheme.titleMedium),
+      title: Text('Тэкст', style: UiTypography.sectionTitle(context)),
       tilePadding: EdgeInsets.zero,
       shape: const Border(),
       collapsedShape: const Border(),
@@ -331,11 +331,11 @@ class _TextSection extends ConsumerWidget {
         SettingsReaderRow(
           label: 'Шрыфт',
           controlWidth: 180,
-          inlineWidth: 258,
           control: DropdownButtonFormField<String>(
             key: const Key('settings-reader-font'),
             initialValue: settings.fontFamily,
             isExpanded: true,
+            style: UiTypography.body(context),
             isDense: MediaQuery.textScalerOf(context).scale(1) <= 1.3,
             itemHeight: null,
             selectedItemBuilder: (context) => [
@@ -366,12 +366,12 @@ class _TextSection extends ConsumerWidget {
         Row(
           children: [
             Expanded(
-              child: Text('Памер тэксту', style: theme.textTheme.titleSmall),
+              child: Text('Памер тэксту', style: UiTypography.title(context)),
             ),
             const SizedBox(width: 8),
             Text(
               '${readerFontScalePercent(settings.fontSize)}%',
-              style: theme.textTheme.labelLarge,
+              style: UiTypography.metadata(context),
             ),
           ],
         ),
@@ -400,7 +400,10 @@ class _TextSection extends ConsumerWidget {
         const SizedBox(height: 8),
         SwitchListTile.adaptive(
           key: const Key('settings-readings-highlight'),
-          title: const Text('Каляровае вылучэнне чытанняў'),
+          title: Text(
+            'Каляровае вылучэнне чытанняў',
+            style: UiTypography.body(context),
+          ),
           contentPadding: EdgeInsets.zero,
           value: settings.readingsHighlightEnabled,
           onChanged: notifier.setReadingsHighlightEnabled,
@@ -439,19 +442,13 @@ class _SettingsMenuRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ListTile(
       contentPadding: EdgeInsets.zero,
       minLeadingWidth: 24,
       horizontalTitleGap: 12,
       leading: Icon(icon, size: 24),
-      title: Text(title, style: theme.textTheme.titleSmall),
-      subtitle: Text(
-        subtitle,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
+      title: Text(title, style: UiTypography.title(context)),
+      subtitle: Text(subtitle, style: UiTypography.metadata(context)),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => context.push(path),
     );

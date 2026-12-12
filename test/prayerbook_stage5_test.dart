@@ -630,7 +630,7 @@ void main() {
     expect(controller.value, ReaderChromeMode.compact);
     expect(find.byKey(const Key('reader-chrome-overflow')), findsOneWidget);
     expect(find.text('Падзяліцца'), findsNothing);
-    expect(find.text('Рэдагаваць'), findsNothing);
+    expect(find.text('Змяніць уласную малітву'), findsNothing);
     expect(find.text('Поўнаэкраннае чытанне'), findsNothing);
     await tester.tap(find.byKey(const Key('reader-double-tap-surface')));
     await tester.pump(const Duration(milliseconds: 80));
@@ -726,8 +726,8 @@ void main() {
     await tester.pumpWidget(_app(const PrayerFormScreen(prayerId: 'morning')));
     await tester.pump();
 
-    expect(find.text('Асабістая малітва не знойдзена'), findsOneWidget);
-    expect(find.byTooltip('Выдаліць малітву'), findsNothing);
+    expect(find.text('Уласная малітва не знойдзена'), findsOneWidget);
+    expect(find.byTooltip('Выдаліць уласную малітву'), findsNothing);
     expect(find.text('Захаваць змены'), findsNothing);
   });
 
@@ -740,14 +740,14 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('reader-chrome-overflow')));
     await tester.pumpAndSettle();
-    expect(find.text('Рэдагаваць'), findsOneWidget);
+    expect(find.text('Змяніць уласную малітву'), findsOneWidget);
 
     await tester.pumpWidget(
       _app(const PrayerFormScreen(prayerId: 'local_one')),
     );
     await tester.pump();
     expect(find.text('Мая малітва'), findsOneWidget);
-    expect(find.byTooltip('Выдаліць малітву'), findsOneWidget);
+    expect(find.byTooltip('Выдаліць уласную малітву'), findsOneWidget);
     expect(find.text('Захаваць змены'), findsOneWidget);
   });
 
@@ -772,6 +772,34 @@ void main() {
 
     expect(find.byKey(const Key('prayer-markdown-preview')), findsOneWidget);
     expect(find.byKey(const Key('prayer-body-field')), findsNothing);
+  });
+
+  testWidgets('prayer form keeps its title and preview separate at 200%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(
+      _app(const PrayerFormScreen(prayerId: 'local_one')),
+    );
+    await tester.pumpAndSettle();
+    final title = find.text('Змяніць уласную малітву');
+    final editor = find.text('Тэкст малітвы');
+    final preview = find.byKey(const Key('prayer-markdown-preview-toggle'));
+    expect(title.hitTestable(), findsOneWidget);
+    expect(
+      tester.getRect(editor).bottom,
+      lessThanOrEqualTo(tester.getRect(preview).top),
+    );
+    await tester.ensureVisible(preview);
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('prayer-markdown-preview')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Prayerbook remains usable at 200 percent system text', (

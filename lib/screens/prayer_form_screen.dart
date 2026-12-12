@@ -7,6 +7,8 @@ import 'package:mybrev_flutter/providers/local_prayers_provider.dart';
 import 'package:mybrev_flutter/theme/glass.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/theme/reader.dart';
+import 'package:mybrev_flutter/theme/ui_typography.dart';
+import 'package:mybrev_flutter/widgets/wrapping_title.dart';
 import 'package:mybrev_flutter/utils/prayer_link.dart';
 import 'package:mybrev_flutter/widgets/prayer_content.dart';
 import 'package:mybrev_flutter/widgets/adaptive_app_bar.dart';
@@ -184,19 +186,37 @@ class _PrayerFormScreenState extends ConsumerState<PrayerFormScreen> {
 
     if (_isEdit && _original == null) {
       return Scaffold(
-        appBar: AdaptiveAppBar.text('Мае малітвы'),
-        body: const Center(child: Text('Асабістая малітва не знойдзена')),
+        appBar: AdaptiveAppBar.text('Уласныя малітвы'),
+        body: const Center(child: Text('Уласная малітва не знойдзена')),
       );
     }
+
+    final title = _isEdit
+        ? 'Змяніць уласную малітву'
+        : 'Стварыць уласную малітву';
+    final largeText = UiTypography.usesLargeText(context);
+    final editorTitle = WrappingTitle(
+      'Тэкст малітвы',
+      style: UiTypography.title(context).copyWith(fontWeight: FontWeight.w700),
+    );
+    final previewToggle = TextButton.icon(
+      key: const Key('prayer-markdown-preview-toggle'),
+      onPressed: () => setState(() => _showPreview = !_showPreview),
+      icon: Icon(
+        _showPreview ? Icons.edit_outlined : Icons.visibility_outlined,
+        size: 19,
+      ),
+      label: Text(_showPreview ? 'Рэдактар' : 'Прагляд'),
+    );
 
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AdaptiveAppBar(
-        title: Text(_isEdit ? 'Рэдагаваць малітву' : 'Новая малітва'),
+        title: largeText ? const SizedBox.shrink() : Text(title),
         actions: [
           if (_isEdit)
             IconButton(
-              tooltip: 'Выдаліць малітву',
+              tooltip: 'Выдаліць уласную малітву',
               icon: _deleting
                   ? const SizedBox(
                       width: 20,
@@ -234,6 +254,14 @@ class _PrayerFormScreenState extends ConsumerState<PrayerFormScreen> {
               MediaQuery.paddingOf(context).bottom + 24,
             ),
             children: [
+              if (largeText)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                  child: WrappingTitle(
+                    title,
+                    style: UiTypography.sectionTitle(context),
+                  ),
+                ),
               GlassSurface(
                 style: GlassStyle.card,
                 borderRadius: BorderRadius.circular(24),
@@ -256,36 +284,24 @@ class _PrayerFormScreenState extends ConsumerState<PrayerFormScreen> {
                           : null,
                     ),
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Тэкст малітвы',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        TextButton.icon(
-                          key: const Key('prayer-markdown-preview-toggle'),
-                          onPressed: () =>
-                              setState(() => _showPreview = !_showPreview),
-                          icon: Icon(
-                            _showPreview
-                                ? Icons.edit_outlined
-                                : Icons.visibility_outlined,
-                            size: 19,
-                          ),
-                          label: Text(_showPreview ? 'Рэдактар' : 'Прагляд'),
-                        ),
-                      ],
-                    ),
+                    if (largeText) ...[
+                      editorTitle,
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: previewToggle,
+                      ),
+                    ] else
+                      Row(
+                        children: [
+                          Expanded(child: editorTitle),
+                          previewToggle,
+                        ],
+                      ),
                     Text(
                       _hasLegacyHtml
                           ? 'Запіс захаваны ў старым фармаце HTML.'
                           : 'Можна вылучаць тэкст, дадаваць загалоўкі і спісы.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
+                      style: UiTypography.metadata(context),
                     ),
                     const SizedBox(height: 10),
                     if (!_showPreview && !_hasLegacyHtml) ...[
@@ -355,7 +371,7 @@ class _PrayerFormScreenState extends ConsumerState<PrayerFormScreen> {
                               size: 20,
                             ),
                       label: Text(
-                        _isEdit ? 'Захаваць змены' : 'Дадаць малітву',
+                        _isEdit ? 'Захаваць змены' : 'Стварыць уласную малітву',
                       ),
                     ),
                   ],

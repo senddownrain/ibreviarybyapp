@@ -42,7 +42,6 @@ class _PsalmodySettingsSectionState
         SettingsReaderRow(
           label: 'Псальмодыя',
           controlWidth: 168,
-          inlineWidth: 254,
           control: PsalmodyModeSelector(
             key: const Key('settings-psalmody-mode'),
             value: settings.psalmodyMode,

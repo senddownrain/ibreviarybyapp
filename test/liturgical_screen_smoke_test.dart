@@ -12,6 +12,8 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:html/parser.dart' show parseFragment;
 import 'package:mybrev_flutter/models/psalmody_preferences.dart';
+import 'package:mybrev_flutter/content/content_bundle.dart';
+import 'package:mybrev_flutter/utils/liturgical_html.dart';
 import 'package:hive/hive.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
@@ -50,6 +52,10 @@ class _SmokeSettings extends SettingsNotifier {
     state = state.copyWith(psalmodyMode: value);
   }
 }
+
+Finder _ordinaryPsalms() => find.byWidgetPredicate(
+  (widget) => widget is PsalmChoirHtml && widget.block == PsalmodyBlock.psalm,
+);
 
 void main() {
   late Directory directory;
@@ -222,10 +228,16 @@ void main() {
           '<p><span style="color: red;">Год С:</span>'
           '<span"> Майсей засведчыў.</span></p>',
     });
-    await HiveService.invitatoriumsBox.put('one', {
-      'title': 'Заклік',
-      'invitatoriumPs1': '<p>Прыйдзіце, уславім Пана *</p>',
+    await HiveService.daysBox.put('invitatory-regression', {
+      'id': 'invitatory-regression',
+      'title': 'Дзень',
+      '_periodType': 'ordinary',
+      'invitatoriumAnt': '<p>Ант. Сёння паслухайце голас Пана.</p>',
     });
+    final invitatory = decodeContentCollection(
+      File('assets/content/invitatoriums.json.gz').readAsBytesSync(),
+    );
+    await HiveService.invitatoriumsBox.putAll(invitatory.docs);
     for (var day = 1; day <= 7; day++) {
       await HiveService.completoriumsBox.put('ordinary-d$day', {
         'compHymn': '<p>Спяваем хвалу Пану.</p>',
@@ -244,6 +256,102 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await directory.delete(recursive: true);
+  });
+
+  testWidgets('all four Invitatory choices fit and keep the psalm neutral', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const dayId = 'invitatory-regression';
+    final container = ProviderContainer(
+      overrides: [settingsProvider.overrideWith(_SmokeSettings.new)],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: OraScreen(dayId: dayId, oraType: 'invitatorium', date: date),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const Key('invitatorium-psalm-picker'));
+    final psalms = find.byWidgetPredicate(
+      (widget) =>
+          widget is PsalmChoirHtml &&
+          widget.block == PsalmodyBlock.invitatoryPsalm,
+    );
+
+    const numbers = ['24 (23)', '67 (66)', '100 (99)', '95 (94)'];
+    const titles = [
+      'Пан уваходзіць у святыню',
+      'Няхай усе народы праслаўляюць Пана',
+      'Радасць тых, хто ўваходзіць у святыню',
+      'Заахвочванне да праслаўлення Бога',
+    ];
+    var selected = 0;
+    for (var index = 0; index < numbers.length; index++) {
+      await Scrollable.ensureVisible(tester.element(picker), alignment: .45);
+      await tester.pumpAndSettle();
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      final tiles = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(ListTile),
+      );
+      expect(tiles.hitTestable(), findsNWidgets(4));
+      final choices = tester.widgetList<ListTile>(tiles).toList();
+      for (var row = 0; row < numbers.length; row++) {
+        expect((choices[row].title! as Text).data, 'Псальм ${numbers[row]}');
+        expect((choices[row].subtitle! as Text).data, titles[row]);
+        expect((choices[row].leading! as Icon).icon, Icons.menu_book_rounded);
+        expect(
+          (choices[row].trailing as Icon?)?.icon,
+          row == selected ? Icons.check_rounded : null,
+        );
+      }
+
+      await tester.tap(tiles.at(index));
+      await tester.pumpAndSettle();
+      selected = index;
+      expect(
+        find.text('Псальм ${numbers[index]} — ${titles[index]}'),
+        findsOneWidget,
+      );
+      for (final mode in PsalmodyMode.values) {
+        await container.read(settingsProvider.notifier).setPsalmodyMode(mode);
+        await tester.pumpAndSettle();
+        final rendered = tester
+            .widgetList<Html>(
+              find.descendant(of: psalms, matching: find.byType(Html)),
+            )
+            .toList();
+        expect(rendered, isNotEmpty);
+        expect(rendered.first.data, contains('Псальм ${numbers[index]}'));
+        for (final html in rendered) {
+          expect(html.onLinkTap, isNull);
+          expect(html.data, isNot(contains('psalm-choir:')));
+          expect(html.data, contains('psalm-marker'));
+          expect(
+            html.data!.contains('psalm-line'),
+            mode != PsalmodyMode.alternatingStanzas,
+          );
+        }
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Html &&
+                (widget.data ?? '').contains('Сёння паслухайце голас Пана.'),
+          ),
+          findsNWidgets(rendered.length + 1),
+        );
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
   });
 
   testWidgets('08.11.2026 Benedictus Year A antiphon is sung twice', (
@@ -316,9 +424,9 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          expect(find.byType(PsalmChoirHtml), findsWidgets);
+          expect(_ordinaryPsalms(), findsWidgets);
           void verify(PsalmodyMode expected) {
-            for (final element in find.byType(PsalmChoirHtml).evaluate()) {
+            for (final element in _ordinaryPsalms().evaluate()) {
               expect(PsalmodyScope.maybeOf(element)!.mode, expected);
               final html = tester.widget<Html>(
                 find.descendant(
@@ -398,7 +506,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final psalms = find.byType(PsalmChoirHtml);
+      final psalms = _ordinaryPsalms();
       expect(psalms, findsNWidgets(4)); // Three psalms and Benedictus.
       Html firstPsalm() => tester.widget<Html>(
         find.descendant(of: psalms.first, matching: find.byType(Html)),
@@ -443,7 +551,7 @@ void main() {
             .offset,
         0,
       );
-      for (final psalm in find.byType(PsalmChoirHtml).evaluate()) {
+      for (final psalm in _ordinaryPsalms().evaluate()) {
         final html = tester.widget<Html>(
           find.descendant(
             of: find.byWidget(psalm.widget),
@@ -485,7 +593,7 @@ void main() {
       expect(find.byKey(const Key('ora-next-hour')), findsNothing);
       final canticle = tester.widget<Html>(
         find.descendant(
-          of: find.byType(PsalmChoirHtml).last,
+          of: _ordinaryPsalms().last,
           matching: find.byType(Html),
         ),
       );
@@ -506,7 +614,7 @@ void main() {
             .offset,
         0,
       );
-      for (final psalm in find.byType(PsalmChoirHtml).evaluate()) {
+      for (final psalm in _ordinaryPsalms().evaluate()) {
         final html = tester.widget<Html>(
           find.descendant(
             of: find.byWidget(psalm.widget),
@@ -693,7 +801,7 @@ void main() {
         );
       }
       if (dayId == 'structured-smoke') {
-        expect(find.byType(PsalmChoirHtml), findsAtLeastNWidgets(3));
+        expect(_ordinaryPsalms(), findsAtLeastNWidgets(3));
       }
       if (hour == 'lectionis' || hour == 'morning') {
         // The divider owns the first transition; the second reading owns
@@ -747,7 +855,7 @@ void main() {
       );
       final captureName =
           '$dayId-$hour-${brightness.name}-$size-${viewport.width}x${viewport.height}';
-      final psalms = find.byType(PsalmChoirHtml);
+      final psalms = _ordinaryPsalms();
       if (psalms.evaluate().length > 1) {
         await _captureSectionIfRequested(
           tester,
@@ -989,9 +1097,7 @@ void main() {
           TextAlign.center,
         );
         expect(tester.getSize(caption).width, closeTo(width - 44, .5));
-        final bodies = tester.widgetList<PsalmChoirHtml>(
-          find.byType(PsalmChoirHtml),
-        );
+        final bodies = tester.widgetList<PsalmChoirHtml>(_ordinaryPsalms());
         expect(bodies.last.style['body']?.textAlign, TextAlign.left);
       }
     });
