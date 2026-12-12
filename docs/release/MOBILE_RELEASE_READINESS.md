@@ -4,7 +4,7 @@
 
 | Платформа | Статус для store review | Блокеры |
 |---|---|---|
-| Android | **BLOCKED** | Production signing **NOT FOUND** в проверенной инфраструктуре, подтверждение диагностического сообщения Play и in-place smoke |
+| Android | **BLOCKED** | Новый Upload Key ожидает активации в Google Play. После активации нужны обновление pin, подписанный AAB и in-place smoke |
 | iOS | **BLOCKED** | Проверка действующей Distribution identity и provisioning profile на Mac, подписанная сборка и получение App Check токена на реальном iPhone через production TestFlight |
 
 Рабочие даты владельца — freeze 13–14 декабря, Android review с 14 декабря при готовности, iOS review 14–15 декабря, целевой релиз 21 декабря. Блокеры и сроки модерации определяют фактическую дату.
@@ -46,6 +46,8 @@ Production JSON и plist скачаны на рабочий хост через 
 
 Точный текст и срок предупреждения доступны владельцу. По отпечатку нельзя определить длину ключа, алгоритм сертификата, тип рекомендации Play или блокирует ли она именно этот релиз. Google указывает RSA ≥ 2048 для upload/custom signing key, 4096 бит для классических ключей Google и описывает отдельный переход на hybrid signing. Нужны экран предупреждения в Play Console и публичный DER/PEM текущего App Signing сертификата. Сброс Upload Key и upgrade App Signing Key — разные операции с разными последствиями для установленных приложений. [Google Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
 
+**R3.2.** Владелец восстановил исходный ключ и подтвердил RSA-1024 и SHA1withRSA. Длина ключа ниже текущего требования Google Play для Upload Key и может объяснять предупреждение о стойкости. Точный текст Play Console и отпечаток публичного App Signing сертификата нужны для подтверждения. Отдельный RSA-3072 Upload Key с SHA256withRSA создан локально. Его публичный PEM сверён через keytool. Показанные в таблице отпечатки относятся к текущей конфигурации Play до активации нового ключа.
+
 ## Требования SDK
 
 | Проверка | Состояние R3 | Срок / свидетельство |
@@ -75,10 +77,11 @@ Production JSON и plist скачаны на рабочий хост через 
 - Android production signing требует утверждённый Upload SHA-256 и доступный private key entry, а production Firebase подбирается по package и App ID. iOS production получает отдельный plist, сверяет App ID, использует ручную подпись и entitlement App Attest `production`. TestFlight, Android alpha и Debug остаются на своих entry points. Новый Codemagic workflow добавляет ручную сборку с проверкой SHA и существующей identity, используя тот же verifier и отдельный production profile.
 - Статически проверены связь production scheme → Archive → `Release-production`, цель Runner, production bundle ID, signing settings и ресурсная фаза. Flutter 3.41.4 сопоставляет эту схему с `--flavor production`, который передаёт R3.1. Реальный `xcodebuild -showBuildSettings` и подписанный export ещё предстоят на Mac.
 - Codemagic YAML проверен официальной схемой. Синтетически проверены параметры экспорта, отклонение чужого SHA и тестового plist, очистка временных файлов и команды keytool без фактической генерации. Существующие блоки Codemagic совпадают со штатными.
+- В R3.2 воспроизведено единственное падение Liturgy guard на R3.1. Приглашение в тур занимало presenter после третьего нажатия стрелки. Фикстура проверяет профиль, который уже завершил тур, и требует ровно один показ после порога. Форматирование, целевой `flutter analyze` и 39 тестов календарных подсказок и тура прошли. Изменение ограничено тестом. Chrome visual smoke и native smoke для исправления фикстуры не требуются.
 - Отсутствие credentials само по себе не блокирует merge инфраструктуры после обычного review. Без них production-сборка останавливается. Подписанный кандидат и store review зависят от действий владельца ниже. Первый build-only запуск с реальными credentials по-прежнему требует отдельного разрешения.
 
 ## OWNER ACTION перед review
 
-1. **Android.** Указать известный signing host или резервную копию. Сверить запись Play, максимальный versionCode, текст предупреждения и публичный сертификат. Если приватный legacy upload key утрачен, согласовать сброс Upload Key у администратора. Затем собрать подписанный AAB и получить разрешение на Internal Testing.
+1. **Android.** Подать в Play Console запрос на сброс Upload Key с новым PEM, дождаться активации и сверить SHA-256. Обновить pin, сверить максимальный versionCode, собрать подписанный AAB и получить разрешение на Internal Testing. Проверку миграции пользовательских данных вести в R4.
 2. **iOS.** Предоставить production App Store profile для действующего Distribution сертификата команды. Проверить профиль и keychain на подписывающем Mac. Согласовать IPA и отдельно разрешить загрузку в production TestFlight новой записи. Подтвердить получение действительного App Check токена на реальном iPhone.
 3. **Обе платформы.** После артефактной проверки пройти native smoke и подтвердить store readiness: заполненность существующей Android карточки и новой iOS записи на стороне владельца, возрастной рейтинг, privacy/data declarations, обязательные скриншоты, контакты review и доступ ревьюера, если он необходим. При разрешённой отправке выбирать утверждённый SHA, платформу и build number из проверенного отчёта. [App Store Connect upload](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) · [App Review](https://developer.apple.com/app-store/review/)
