@@ -41,9 +41,13 @@ void main() async {
   // Bundled Belarusian hyphenation patterns (no network); prose falls back to
   // the adaptive alignment until they are loaded.
   unawaited(BelarusianHyphenation.ensureLoaded());
-  await ensureFirebaseInitialized(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  if (appFlavor == 'production') {
+    await ensureProductionFirebaseInitialized();
+  } else {
+    await ensureFirebaseInitialized(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  }
   // Start provider registration while local startup continues.
   unawaited(activateFirebaseAppCheck(Firebase.app()));
   if (!kIsWeb) {
