@@ -274,6 +274,26 @@ platform :android do
     UI.success("Bundle OK: #{ANDROID_PACKAGE}, versionCode #{version_code}, upload-signed")
   end
 
+  def android_content_defines(mode, root)
+    case mode
+    when "legacy"
+      UI.user_error!("A V1 root requires release-v1 mode") unless root.empty?
+      []
+    when "release-v1"
+      # A public DNS name over HTTPS and a clean, explicit V1 path. Reject
+      # credentials, ports, IP literals, escapes, query strings and fragments.
+      label = /[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?/
+      pattern = %r{\Ahttps://(?:#{label}\.)+[A-Za-z]{2,63}(?:/[A-Za-z0-9_-]+)*/content-release/v1/\z}
+      unless pattern.match?(root)
+        UI.user_error!("release-v1 requires an explicit test HTTPS root ending in /content-release/v1/")
+      end
+      ["--dart-define=CONTENT_DELIVERY_MODE=release-v1",
+       "--dart-define=CONTENT_RELEASE_V1_ROOT=#{root}"]
+    else
+      UI.user_error!("Unknown Android content delivery mode")
+    end
+  end
+
   # `kind` is the allow-listed lane (alpha); `track` the Play track id.
   def release(kind, track)
     UI.user_error!("Track #{kind} is not allowed (only #{PLAY_RELEASE_TRACKS.join(', ')}; never production)") unless PLAY_RELEASE_TRACKS.include?(kind)
@@ -281,6 +301,10 @@ platform :android do
     status = ENV.fetch("PLAY_RELEASE_STATUS", "completed")
     UI.user_error!("PLAY_RELEASE_STATUS #{status} is not allowed (#{PLAY_RELEASE_STATUSES.join(' / ')})") unless PLAY_RELEASE_STATUSES.include?(status)
     require_clean_tree
+    content_mode = ENV["CONTENT_DELIVERY_MODE"].to_s
+    content_mode = "legacy" if content_mode.empty?
+    content_defines = android_content_defines(content_mode, ENV["CONTENT_RELEASE_V1_ROOT"].to_s)
+    UI.message("Android content delivery: #{content_mode}")
     json_key = play_json_key
     validate_play_store_json_key(json_key: json_key)
     name, pubspec_build = pubspec_version
@@ -293,7 +317,7 @@ platform :android do
     aab = File.join(ROOT, "build/app/outputs/bundle/release/app-release.aab")
     FileUtils.rm_f(aab)
     flutter("build", "appbundle", "--release",
-            "--build-name=#{name}", "--build-number=#{version_code}",
+            "--build-name=#{name}", "--build-number=#{version_code}", *content_defines,
             error_callback: ->(output) { accept_unverified_strip(output, aab) })
     verify_bundle(aab, version_code)
 

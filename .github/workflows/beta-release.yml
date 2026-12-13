@@ -11,6 +11,19 @@ on:
         type: choice
         options: [alpha]
         default: alpha
+      content_delivery_mode:
+        description: Android public content delivery
+        type: choice
+        options: [legacy, release-v1]
+        default: legacy
+      content_release_v1_root:
+        description: Approved test HTTPS root ending in /content-release/v1/ (V1 only)
+        type: string
+        required: false
+      expected_sha:
+        description: Full approved branch tip SHA (required for release-v1)
+        type: string
+        required: false
       release_notes:
         description: What testers should check (optional)
         type: string
@@ -50,6 +63,29 @@ jobs:
           ALLOW_NON_MAIN: ${{ inputs.allow_non_main }}
           ANDROID_TRACK: ${{ inputs.android_track }}
         run: tool/release/check_ref.sh
+      - name: Verify the selected content delivery and approved SHA
+        env:
+          CONTENT_DELIVERY_MODE: ${{ inputs.content_delivery_mode }}
+          CONTENT_RELEASE_V1_ROOT: ${{ inputs.content_release_v1_root }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          if [[ -n "$EXPECTED_SHA" ]]; then
+            [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]] \
+              || fail "Expected SHA must match the full checkout SHA"
+          fi
+          case "$CONTENT_DELIVERY_MODE" in
+            legacy)
+              [[ -z "$CONTENT_RELEASE_V1_ROOT" ]] || fail "A V1 root requires release-v1 mode"
+              ;;
+            release-v1)
+              [[ -n "$EXPECTED_SHA" ]] || fail "release-v1 requires the approved full SHA"
+              [[ "$CONTENT_RELEASE_V1_ROOT" == https://*/content-release/v1/ ]] \
+                || fail "release-v1 requires an explicit test HTTPS root ending in /content-release/v1/"
+              ;;
+            *) fail "Unknown content delivery mode" ;;
+          esac
       - name: Flutter version (pubspec.yaml is the source of truth)
         id: flutter
         run: |
@@ -200,6 +236,8 @@ jobs:
           ANDROID_BETA_TRACK: ${{ vars.ANDROID_BETA_TRACK }}
           PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
+          CONTENT_DELIVERY_MODE: ${{ inputs.content_delivery_mode }}
+          CONTENT_RELEASE_V1_ROOT: ${{ inputs.content_release_v1_root }}
           ANDROID_TRACK: ${{ inputs.android_track }}
         run: |
           set -euo pipefail
@@ -227,6 +265,7 @@ jobs:
       - name: Release summary
         env:
           SHA: ${{ github.sha }}
+          CONTENT_DELIVERY_MODE: ${{ inputs.content_delivery_mode }}
           PLATFORM: android
           ANDROID_TRACK_INPUT: ${{ inputs.android_track }}
           ANDROID_BETA_TRACK: ${{ vars.ANDROID_BETA_TRACK }}
@@ -248,4 +287,6 @@ jobs:
           ANDROID_ERROR_NEXT: ${{ needs.android.outputs.error_next }}
           PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: tool/release/summary.sh >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          tool/release/summary.sh >> "$GITHUB_STEP_SUMMARY"
+          printf '\n- Android content delivery: %s\n' "$CONTENT_DELIVERY_MODE" >> "$GITHUB_STEP_SUMMARY"
