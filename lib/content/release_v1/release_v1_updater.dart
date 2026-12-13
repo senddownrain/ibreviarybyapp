@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:mybrev_flutter/content/content_store.dart';
-import 'package:mybrev_flutter/content/release_v1/engine_keys.dart';
 import 'package:mybrev_flutter/content/release_v1/errors.dart';
 import 'package:mybrev_flutter/content/release_v1/format.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
@@ -78,19 +77,11 @@ class ContentReleaseV1Updater {
     ReleaseV1Seed? seed,
     this.collections = kReleaseV1Collections,
     Map<String, int>? bits,
-    @visibleForTesting this.checkPeriodKeys = requireUnambiguousPeriodKeys,
   }) : _transport = transport,
        _store = store ?? ContentStore.instance,
        _cache = cache ?? HiveReleaseV1ObjectCache(),
        _seed = seed,
        bits = bits ?? kReleaseV1ProfileA;
-
-  /// Decision 5 guard. Production always uses the default; only the wire
-  /// tests of the shared C1.2a chain (which publishes `'2'` and `2` for one
-  /// day on purpose) replace it.
-  @visibleForTesting
-  final void Function(Map<String, Map<String, Map<String, dynamic>>>)
-  checkPeriodKeys;
 
   final ReleaseV1Transport _transport;
   final ContentStore _store;
@@ -166,7 +157,6 @@ class ContentReleaseV1Updater {
       );
     }, bits: bits);
     _requirePublic(generation.records);
-    checkPeriodKeys(generation.records);
     await _activate(generation);
     return ReleaseV1Result(
       ReleaseV1Status.installed,

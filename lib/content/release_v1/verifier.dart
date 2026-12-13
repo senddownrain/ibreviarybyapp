@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:mybrev_flutter/content/release_v1/codec.dart';
+import 'package:mybrev_flutter/content/release_v1/engine_keys.dart';
 import 'package:mybrev_flutter/content/release_v1/errors.dart';
 import 'package:mybrev_flutter/content/release_v1/format.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
@@ -437,6 +438,7 @@ Future<VerifiedGeneration> verifyGeneration(
     'digest',
     'Content version mismatch',
   );
+  requireUnambiguousPeriodKeys(records);
   return VerifiedGeneration(pointer, manifest, records, objects);
 }
 

@@ -1,5 +1,5 @@
 {
-  "scope": "LOCAL ONLY, SYNTHETIC G1 fixture mybrev@e82e29ef",
+  "scope": "LOCAL ONLY, SYNTHETIC G1 fixture mybrev@163fc9b470af1ca09628929c8559aaf4fc199351",
   "browser": "158.0.8127.108",
   "blockedOrigins": [
     "https://fonts.gstatic.com"
@@ -376,13 +376,14 @@
       }
     },
     {
-      "name": "page killed during N → N+1, 60 moments: whole N or whole N+1",
+      "name": "page killed during N → N+1, 16 moments: whole N or whole N+1",
       "status": "PASS",
       "failed": [],
       "evidence": {
+        "calibrationMs": 3182,
         "outcomes": {
-          "1": 27,
-          "2": 33,
+          "1": 11,
+          "2": 5,
           "mixed": 0
         },
         "trials": [
@@ -408,35 +409,7 @@
             "final": true
           },
           {
-            "delay": 42,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
             "delay": 56,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 70,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 84,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 98,
             "seq": 1,
             "userData": true,
             "retry": "installed",
@@ -450,55 +423,6 @@
             "final": true
           },
           {
-            "delay": 126,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 140,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 154,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 168,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 182,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 196,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 210,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
             "delay": 224,
             "seq": 1,
             "userData": true,
@@ -506,301 +430,70 @@
             "final": true
           },
           {
-            "delay": 238,
+            "delay": 1114,
             "seq": 1,
             "userData": true,
             "retry": "installed",
             "final": true
           },
           {
-            "delay": 252,
+            "delay": 1591,
             "seq": 1,
             "userData": true,
             "retry": "installed",
             "final": true
           },
           {
-            "delay": 266,
+            "delay": 2068,
             "seq": 1,
             "userData": true,
             "retry": "installed",
             "final": true
           },
           {
-            "delay": 280,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 294,
+            "delay": 2546,
             "seq": 1,
             "userData": true,
             "retry": "installed",
             "final": true
           },
           {
-            "delay": 308,
+            "delay": 3023,
             "seq": 1,
             "userData": true,
             "retry": "installed",
             "final": true
           },
           {
-            "delay": 322,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 336,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 350,
+            "delay": 3182,
             "seq": 2,
             "userData": true,
             "retry": "current",
             "final": true
           },
           {
-            "delay": 364,
+            "delay": 3500,
             "seq": 2,
             "userData": true,
             "retry": "current",
             "final": true
           },
           {
-            "delay": 378,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 392,
+            "delay": 4137,
             "seq": 2,
             "userData": true,
             "retry": "current",
             "final": true
           },
           {
-            "delay": 406,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 420,
+            "delay": 5250,
             "seq": 2,
             "userData": true,
             "retry": "current",
             "final": true
           },
           {
-            "delay": 434,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 448,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 462,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 476,
-            "seq": 1,
-            "userData": true,
-            "retry": "installed",
-            "final": true
-          },
-          {
-            "delay": 490,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 504,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 518,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 532,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 546,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 560,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 574,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 588,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 602,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 616,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 630,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 644,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 658,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 672,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 686,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 700,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 714,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 728,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 742,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 756,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 770,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 784,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 798,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 812,
-            "seq": 2,
-            "userData": true,
-            "retry": "current",
-            "final": true
-          },
-          {
-            "delay": 826,
+            "delay": 5182,
             "seq": 2,
             "userData": true,
             "retry": "current",

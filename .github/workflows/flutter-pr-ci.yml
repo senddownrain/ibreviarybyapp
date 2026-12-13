@@ -34,6 +34,14 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
+      - name: Content Release V1 contract and generation regressions
+        run: >-
+          flutter test --no-pub
+          test/content_release_v1_codec_test.dart
+          test/content_release_v1_g1_fixture_test.dart
+          test/content_release_v1_period_keys_test.dart
+          test/content_release_v1_routes_test.dart
+          test/content_release_v1_updater_test.dart
       - name: Firestore client read guard and request counts
         run: >-
           flutter test --no-pub

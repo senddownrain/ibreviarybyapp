@@ -570,7 +570,7 @@ void main() {
     test('the public field allowlist is generated from the pinned C3', () {
       expect(
         kReleaseV1PublicFieldsSource,
-        'cb93f7b49edea7398bd1728acdd0953bce70c68d',
+        '9c7174b73eb9b75c6535eb9766376b035ff31390',
       );
       expect(
         kReleaseV1PublicFields.keys.toSet(),

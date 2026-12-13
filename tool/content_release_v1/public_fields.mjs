@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = path.resolve(process.argv[2] ?? '.');
 const source = path.join(root, 'scripts/content/release-builder/schema.mjs');
-const original = readFileSync(source, 'utf8');
+const original = readFileSync(source, 'utf8').replaceAll('\r\n', '\n');
 const patchOnce = (text, from, to) => {
   const parts = text.split(from);
   if (parts.length !== 2) throw new Error(`Expected exactly one match for: ${from}`);

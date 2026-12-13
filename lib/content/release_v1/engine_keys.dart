@@ -1,6 +1,19 @@
 import 'package:mybrev_flutter/content/release_v1/errors.dart';
+import 'package:mybrev_flutter/utils/liturgical_day_resolution.dart';
 
-/// Period selector forms the local indexes coerce (Wave 2 decision 5).
+final _canonicalPeriodId = RegExp(
+  r'^(?:advent|christmas|lent|holyweek|easter|ordinary)-w(?:0|[1-9]\d?)-d[1-7]$',
+);
+
+final _periodNumber = RegExp(r'^(?:0|[1-9][0-9]*)$');
+
+int? _selectorNumber(Object? value) => switch (value) {
+  int() => value,
+  String() when _periodNumber.hasMatch(value) => int.tryParse(value),
+  _ => null,
+};
+
+/// Period slots claimed by the entire candidate generation.
 ///
 /// Proven equivalences, kept as they are (nothing is normalized):
 ///
@@ -20,9 +33,9 @@ import 'package:mybrev_flutter/content/release_v1/errors.dart';
 ///   order, not by the data);
 /// * `readings` with a string week or day (the Web asks for numbers only).
 ///
-/// Retired (`_obsolete`) days are skipped: they have no selectors and no index
-/// names them. A few days are read directly by a computed ID without looking at
-/// `_obsolete`; V1 keeps that behaviour of the Firestore path unchanged.
+/// A canonical ID claims its slot even without a period selector. It can
+/// neither be retired nor point to a different slot because direct reads
+/// take precedence over the period index.
 List<String> periodKeyConflicts(
   Map<String, Map<String, Map<String, dynamic>>> records,
 ) {
@@ -36,18 +49,36 @@ List<String> periodKeyConflicts(
   final byKey = <String, List<String>>{};
   for (final id in days.keys.toList()..sort()) {
     final row = days[id]!;
+    final canonical = _canonicalPeriodId.hasMatch(id);
+    if (canonical && row['_obsolete'] == true) {
+      conflicts.add('days/$id is a retired canonical period day');
+    }
     if (row['_obsolete'] == true) continue;
+    final period = row['_periodType'];
     final week = row['_periodWeekNumber'];
     final day = row['_dayOfWeek'];
-    if (row['_periodType'] == null || week == null || day == null) continue;
-    if ((row['_feast']?.toString().trim() ?? '').isNotEmpty) {
-      conflicts.add('days/$id has a feast and a period key (${tuple(row)})');
-      continue;
+    var selectorSlot = '';
+    if (period != null && week != null && day != null) {
+      final weekNumber = _selectorNumber(week);
+      final dayNumber = _selectorNumber(day);
+      if ((row['_feast']?.toString().trim() ?? '').isNotEmpty) {
+        conflicts.add('days/$id has a feast and a period key (${tuple(row)})');
+      } else if ((week is String) != (day is String)) {
+        conflicts.add('days/$id mixes week and day types (${tuple(row)})');
+      } else {
+        if (period is String && weekNumber != null && dayNumber != null) {
+          selectorSlot = periodDayDocumentId(period, weekNumber, dayNumber);
+        }
+        if (selectorSlot.isEmpty) {
+          conflicts.add('days/$id has an invalid period key (${tuple(row)})');
+        }
+      }
     }
-    if ((week is String) != (day is String)) {
-      conflicts.add('days/$id mixes week and day types (${tuple(row)})');
+    if (canonical && selectorSlot.isNotEmpty && id != selectorSlot) {
+      conflicts.add('days/$id is canonical but selects $selectorSlot');
     }
-    (byKey['${row['_periodType']}|$week|$day'] ??= []).add(id);
+    final slot = canonical ? id : selectorSlot;
+    if (slot.isNotEmpty) (byKey[slot] ??= []).add(id);
   }
   for (final MapEntry(:key, value: ids) in byKey.entries) {
     if (ids.length < 2) continue;

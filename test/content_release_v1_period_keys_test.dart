@@ -60,7 +60,8 @@ void main() {
     for (final file in Directory(
       '$root/hosting/$base',
     ).listSync(recursive: true).whereType<File>()) {
-      transport.files[file.path.split('$base/').last] = file.readAsBytesSync();
+      transport.files[file.path.replaceAll(r'\', '/').split('$base/').last] =
+          file.readAsBytesSync();
     }
     transport.files['current.json'] = File(
       '$root/states/1/$base/current.json',
@@ -358,77 +359,6 @@ void main() {
     expect(shown, greaterThan(0));
   });
 
-  test(
-    'a retired day at its standard ID: V1 shows what Firestore shows',
-    () async {
-      const ids = ['advent-w2-d4', 'advent-17-12', 'office-for-dead'];
-      final records = corpus();
-      for (final id in ids) {
-        records['days']![id] = {
-          'id': id,
-          if (id == 'advent-w2-d4') ...{
-            '_periodType': 'advent',
-            '_periodWeekNumber': 2,
-            '_dayOfWeek': 4,
-          },
-          if (id == 'advent-17-12') '_date': '17.12',
-          '_obsolete': true,
-          'laudesAnt1': 'RETIRED $id',
-        };
-      }
-      // Another current document for the same period day.
-      records['days']!['current-w2-d4'] = {
-        'id': 'current-w2-d4',
-        '_periodType': 'advent',
-        '_periodWeekNumber': 2,
-        '_dayOfWeek': 4,
-        'laudesAnt1': 'CURRENT',
-      };
-      Map<String, Object?> screen() => {
-        for (final date in [DateTime(2026, 12, 9), DateTime(2026, 12, 17)])
-          for (final diocese in _dioceses)
-            '$date $diocese': () {
-              final content = LiturgicalContentService().contentForDate(
-                date,
-                diocese: diocese,
-              );
-              return {
-                'options': [
-                  for (final option in content.options) option.day?.toMap(),
-                ],
-                'byId': {
-                  for (final MapEntry(:key, :value)
-                      in content.itemsDays.entries)
-                    key: value.toMap(),
-                },
-              };
-            }(),
-      };
-
-      // The legacy path: the same documents as a Firestore patch, flag off.
-      store.releaseV1Mode = false;
-      await store.commit({
-        for (final MapEntry(key: name, value: rows) in records.entries)
-          name: store.collection(name).planReplaceAll(rows, 1),
-      }, 1);
-      final legacy = screen();
-
-      store.releaseV1Mode = true;
-      build(records, seq: 1).publish(transport);
-      expect((await updater().update()).status, ReleaseV1Status.installed);
-      expect(screen(), legacy);
-
-      // What that is: the direct read by ID wins over the current document.
-      final text = jsonEncode(legacy);
-      for (final id in ids) {
-        expect(text, contains('RETIRED $id'), reason: id);
-      }
-      expect(text, isNot(contains('CURRENT')));
-      // The index itself never names the retired one.
-      expect(DaysIndex.idByPeriod('advent', 2, 4), 'current-w2-d4');
-    },
-  );
-
   group('conflicts fail closed with a diagnosis', () {
     Map<String, dynamic> period(String id, Object? week, Object? day) => {
       'id': id,
@@ -475,19 +405,30 @@ void main() {
       expect(conflicts.join('\n'), contains('readings/r'));
     });
 
-    test('the shared C1.2a chain is rejected, nothing is stored', () async {
-      serve('$_g1/synthetic-c12a');
-      await expectLater(
-        updater().update(),
-        throwsA(
-          isA<ReleaseV1Error>()
-              .having((e) => e.code, 'code', 'selector')
-              .having((e) => e.message, 'message', contains('fixture-string')),
-        ),
-      );
-      expect(store.activeGeneration, isNull);
-      expect(store.collection('days').keys, isEmpty);
-    });
+    test(
+      'a direct canonical ID claims its slot without a period selector',
+      () async {
+        final one = build(corpus(), seq: 1)..publish(transport);
+        await updater().update();
+        final bad = corpus();
+        bad['days']!['advent-w2-d4'] = {'id': 'advent-w2-d4', '_date': '09.12'};
+        bad['days']!['other'] = period('other', '2', '4');
+        build(bad, seq: 2, parent: one).publish(transport);
+        await expectLater(
+          updater().update(),
+          throwsA(
+            isA<ReleaseV1Error>()
+                .having((error) => error.code, 'code', 'selector')
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('advent-w2-d4'),
+                ),
+          ),
+        );
+        expect(store.activeGeneration!['releaseSeq'], 1);
+      },
+    );
 
     test('the updater keeps the previous generation', () async {
       final one = build(corpus(), seq: 1)..publish(transport);

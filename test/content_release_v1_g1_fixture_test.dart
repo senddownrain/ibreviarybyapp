@@ -1,7 +1,5 @@
-// The shared G1 wire fixture (senddownrain/mybrev@44034a2a, the same SHA
-// as Web C4): exact bytes of the C1.2a Publisher chain N → N+1 → N+2, the
-// V1 coverage chain (profile A) and the 51 negative overlays, installed
-// through the real updater into a temporary Hive store.
+// Shared G1 fixture, exercised through the production VM HTTP transport
+// and updater against loopback with an isolated Hive store.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -13,61 +11,26 @@ import 'package:mybrev_flutter/content/release_v1/errors.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 import 'package:mybrev_flutter/content/release_v1/object_cache.dart';
 import 'package:mybrev_flutter/content/release_v1/release_v1_updater.dart';
-import 'package:mybrev_flutter/content/release_v1/transport.dart';
 import 'package:mybrev_flutter/ordo/readings_runtime.dart';
 import 'package:mybrev_flutter/services/days_index.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
 import 'package:mybrev_flutter/services/liturgical_content_service.dart';
 
+import 'support/release_v1_fixture_server.dart';
+
 const _root = 'test/fixtures/content_release_v1/g1';
 
-/// The Flutter client does not read the legacy alias (a Web/old-client
-/// artifact); these overlays only change the alias.
-const _aliasOnly = {'alias-no-lf', 'alias-crlf', 'alias-diverges'};
-
-/// The C1.2a chain publishes `'2'/'3'` and `2/3` for one period day. The
-/// Web would show the string document, the Dart index the numeric one, so
-/// the app rejects it (see the period keys test). The vectors here check
-/// the WIRE contract and run without that engine guard.
-void _wireOnly(Map<String, Map<String, Map<String, dynamic>>> records) {}
-
-/// A Hosting root: `hosting/` (+ overlay) and the pointer of one state.
-class DirectoryTransport implements ReleaseV1Transport {
-  DirectoryTransport(this.hosting, this.pointer);
-  final List<String> hosting;
-  String pointer;
-  final Set<String> removed = {};
-  final List<String> requests = [];
-
-  @override
-  Future<Uint8List> fetch(
-    String path, {
-    required int maxBytes,
-    bool revalidate = false,
-  }) async {
-    requests.add(path);
-    final File file;
-    if (path == 'current.json') {
-      file = File(pointer);
-    } else {
-      if (removed.contains('content-release/v1/$path')) {
-        throw const ReleaseV1Error('transport', 'HTTP 404');
-      }
-      file = hosting
-          .map((dir) => File('$dir/content-release/v1/$path'))
-          .firstWhere(
-            (candidate) => candidate.existsSync(),
-            orElse: () => throw const ReleaseV1Error('transport', 'HTTP 404'),
-          );
-    }
-    final bytes = file.readAsBytesSync();
-    if (bytes.length > maxBytes) {
-      throw const ReleaseV1Error('limit', 'Artifact exceeds its limit');
-    }
-    return bytes;
+String? aliasFailure(Uint8List bytes, Map expected) {
+  if (bytes.isEmpty || bytes.last != 0x0a) return 'alias-bytes';
+  try {
+    parseCanonical(Uint8List.sublistView(bytes, 0, bytes.length - 1));
+  } on ReleaseV1Error {
+    return 'alias-bytes';
   }
-
-  int get objects => requests.where((p) => p.startsWith('objects/')).length;
+  return bytes.length == expected['bytes'] &&
+          sha256Hex(bytes) == expected['sha256']
+      ? null
+      : 'alias-projection';
 }
 
 Map<String, dynamic> _json(String path) =>
@@ -90,6 +53,51 @@ void main() {
     await store.idle();
     await Hive.close();
     await directory.delete(recursive: true);
+  });
+
+  Future<FixtureServer> serve(List<String> hosting, String pointer) async {
+    final fixture = FixtureServer(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      hosting,
+      pointer,
+    );
+    addTearDown(() async {
+      await fixture.server.close(force: true);
+      expect(fixture.badRequests, isEmpty);
+    });
+    return fixture;
+  }
+
+  ContentReleaseV1Updater updater(
+    FixtureServer fixture, {
+    ReleaseV1ObjectCache? cache,
+  }) {
+    final transport = fixture.transport();
+    addTearDown(transport.close);
+    return ContentReleaseV1Updater(
+      transport: transport,
+      cache: cache ?? MemoryReleaseV1ObjectCache(),
+    );
+  }
+
+  test('immutable import: 371 checksums and 54 overlays', () {
+    final sums = File('$_root/SHA256SUMS');
+    expect(
+      sha256Hex(sums.readAsBytesSync()),
+      '485b13c2008668f66fbdd7d570cdd5cc2d694349706fc1cfc4b0069970f1e5fd',
+    );
+    final lines = sums.readAsLinesSync();
+    expect(lines, hasLength(371));
+    for (final line in lines) {
+      final match = RegExp(r'^([0-9a-f]{64})  (.+)$').firstMatch(line)!;
+      final path = match[2]!;
+      expect(
+        sha256Hex(File('$_root/$path').readAsBytesSync()),
+        match[1],
+        reason: path,
+      );
+    }
+    expect(_overlayIndex(), hasLength(54));
   });
 
   void expectRecords(String chain, int seq) {
@@ -115,18 +123,12 @@ void main() {
     test('$chain: N → N+1 → N+2 equals the expected records', () async {
       final fixture = _json('FIXTURE.json');
       expect(fixture['partitionProfile'] ?? 'A', 'A');
-      final transport = DirectoryTransport([
-        '$_root/$chain/hosting',
-      ], _state(chain, 1));
-      final updater = ContentReleaseV1Updater(
-        transport: transport,
-        cache: MemoryReleaseV1ObjectCache(),
-        checkPeriodKeys: _wireOnly,
-      );
+      final server = await serve(['$_root/$chain/hosting'], _state(chain, 1));
+      final client = updater(server);
       final downloaded = <int>[];
       for (final seq in [1, 2, 3]) {
-        transport.pointer = _state(chain, seq);
-        final result = await updater.update();
+        server.pointer = _state(chain, seq);
+        final result = await client.update();
         expect(result.status, ReleaseV1Status.installed, reason: '$seq');
         downloaded.add(result.downloaded);
         final expected = _json('$chain/expected/$seq.json');
@@ -145,7 +147,7 @@ void main() {
       expect(downloaded.last, 0);
       expect(downloaded[1], lessThan(downloaded[0]));
       // The catalogue of the active generation matches the records.
-      final catalog = await updater.prayerCatalog();
+      final catalog = await client.prayerCatalog();
       final records = _json('$chain/expected/3.records.json');
       expect(
         catalog.prayers.keys.toSet(),
@@ -154,63 +156,86 @@ void main() {
     });
   }
 
-  final index =
-      (jsonDecode(File('$_root/negative/INDEX.json').readAsStringSync())
-              as List)
-          .cast<Map<String, dynamic>>();
-  for (final item in index) {
+  for (final item in _overlayIndex()) {
     final id = item['id'] as String;
-    test(
-      'negative $id → ${item['client']}',
-      skip: _aliasOnly.contains(id) ? 'Flutter does not read the alias' : null,
-      () async {
-        final cases = _json('negative/$id/case.json');
-        final base = cases['base'] as String;
-        final hosting = '$_root/synthetic-c12a/hosting';
-        final head = cases['head'] as Map?;
-        ContentReleaseV1Updater updater(DirectoryTransport transport) =>
-            ContentReleaseV1Updater(
-              transport: transport,
-              cache: MemoryReleaseV1ObjectCache(),
-              checkPeriodKeys: _wireOnly,
-            );
-        String? headSha;
-        if (head != null) {
-          final seq = head['releaseSeq'] as int;
-          final installed = await updater(
-            DirectoryTransport([hosting], _state('synthetic-c12a', seq)),
-          ).update();
-          expect(installed.status, ReleaseV1Status.installed);
-          headSha = store.activeGeneration!['manifestSha'] as String;
-          expect(headSha, head['sha256']);
-        }
-        final transport = DirectoryTransport(
-          ['$_root/negative/$id/hosting', hosting],
-          cases['pointerOverride'] == true
-              ? '$_root/negative/$id/content-release/v1/current.json'
-              : '$_root/$base/content-release/v1/current.json',
-        )..removed.addAll((cases['removed'] as List).cast<String>());
-        final run = updater(transport).update();
-        final expected = cases['expect'] as Map;
-        expect(item['client'], expected['client']);
-        switch (expected['client']) {
-          case 'reject':
-            await expectLater(run, throwsA(isA<ReleaseV1Error>()));
-          case 'keep-previous':
-            expect((await run).status, ReleaseV1Status.appReleaseRequired);
-            expect(transport.objects, 0);
-          case 'ignore':
-            expect((await run).status, ReleaseV1Status.stale);
-          case 'accept':
-            expect((await run).status, ReleaseV1Status.installed);
-            return;
-          default:
-            fail('Unknown expectation ${expected['client']}');
-        }
-        if (expected['fetchObjects'] == false) expect(transport.objects, 0);
-        expect(store.activeGeneration?['manifestSha'], headSha);
-      },
-    );
+    test('overlay $id → ${item['client']}', () async {
+      final cases = _json('negative/$id/case.json');
+      final base = cases['base'] as String;
+      final hosting = '$_root/synthetic-c12a/hosting';
+      final head = cases['head'] as Map?;
+      final expected = cases['expect'] as Map;
+      expect(item['client'], expected['client']);
+      String? headSha;
+      if (head != null) {
+        final seq = head['releaseSeq'] as int;
+        final baseline = await serve([hosting], _state('synthetic-c12a', seq));
+        final installed = await updater(baseline).update();
+        expect(installed.status, ReleaseV1Status.installed);
+        headSha = store.activeGeneration!['manifestSha'] as String;
+        expect(headSha, head['sha256']);
+      }
+      final server = await serve(
+        ['$_root/negative/$id/hosting', hosting],
+        cases['pointerOverride'] == true
+            ? '$_root/negative/$id/content-release/v1/current.json'
+            : '$_root/$base/content-release/v1/current.json',
+      );
+      server.removed.addAll((cases['removed'] as List).cast<String>());
+      final run = updater(server).update();
+      if (cases['aliasOverride'] == true) {
+        // G7 owns Hosting alias parity. Flutter's catalogue comes from the
+        // generation; check the shared alias vectors separately and prove
+        // that this runtime does not request either alias.
+        const alias = 'content-release/v1/public-prayers-v1.json';
+        final seq = int.parse(base.split('/').last);
+        final receipt =
+            _json('synthetic-c12a/expected/$seq.json')['alias'] as Map;
+        expect(
+          aliasFailure(File('$_root/$base/$alias').readAsBytesSync(), receipt),
+          isNull,
+        );
+        expect(
+          aliasFailure(
+            File('$_root/negative/$id/$alias').readAsBytesSync(),
+            receipt,
+          ),
+          expected['reason'],
+        );
+        expect((await run).status, ReleaseV1Status.installed);
+        expect(
+          server.requests.where(
+            (path) => path.endsWith('public-prayers-v1.json'),
+          ),
+          isEmpty,
+        );
+        return;
+      }
+      switch (expected['client']) {
+        case 'reject':
+          await expectLater(
+            run,
+            throwsA(
+              isA<ReleaseV1Error>().having(
+                (error) => error.code,
+                'code',
+                id.startsWith('period-day-') ? 'selector' : isNotEmpty,
+              ),
+            ),
+          );
+        case 'keep-previous':
+          expect((await run).status, ReleaseV1Status.appReleaseRequired);
+          expect(server.objects, 0);
+        case 'ignore':
+          expect((await run).status, ReleaseV1Status.stale);
+        case 'accept':
+          expect((await run).status, ReleaseV1Status.installed);
+          return;
+        default:
+          fail('Unknown expectation ${expected['client']}');
+      }
+      if (expected['fetchObjects'] == false) expect(server.objects, 0);
+      expect(store.activeGeneration?['manifestSha'], headSha);
+    });
   }
 
   test(
@@ -223,42 +248,57 @@ void main() {
       });
       const hosting = '$_root/synthetic-c12a/hosting';
       final cache = MemoryReleaseV1ObjectCache();
-      ContentReleaseV1Updater updater(ReleaseV1Transport transport) =>
-          ContentReleaseV1Updater(
-            transport: transport,
-            cache: cache,
-            checkPeriodKeys: _wireOnly,
-          );
-      await updater(
-        DirectoryTransport([hosting], _state('synthetic-c12a', 1)),
-      ).update();
+      final baseline = await serve([hosting], _state('synthetic-c12a', 1));
+      await updater(baseline, cache: cache).update();
       final removed = (cases['removed'] as List).cast<String>();
-      final transport = DirectoryTransport(
-        ['$_root/negative/lookup-missing/hosting', hosting],
-        '$_root/${cases['base']}/content-release/v1/current.json',
-      )..removed.addAll(removed);
-      final result = await updater(transport).update();
+      final candidate = await serve([
+        '$_root/negative/lookup-missing/hosting',
+        hosting,
+      ], '$_root/${cases['base']}/content-release/v1/current.json');
+      candidate.removed.addAll(removed);
+      final result = await updater(candidate, cache: cache).update();
       expect(result.status, ReleaseV1Status.installed);
       expect(store.activeGeneration!['releaseSeq'], 2);
       expect(removed, isNotEmpty);
       for (final path in removed) {
-        expect(
-          transport.requests,
-          isNot(contains(path.replaceFirst('content-release/v1/', ''))),
-        );
+        expect(candidate.requests, isNot(contains('/$path')));
       }
     },
   );
 
+  test('HTTP faults preserve the active generation', () async {
+    const chain = 'coverage-v1/profile-a';
+    final server = await serve(['$_root/$chain/hosting'], _state(chain, 1));
+    final client = updater(server);
+    await client.update();
+    final expected = store.activeGeneration;
+    server.pointer = _state(chain, 2);
+    for (final (fault, code) in [
+      ('redirect', 'transport'),
+      ('html', 'transport'),
+      ('oversize', 'limit'),
+      ('truncate', 'bytes'),
+    ]) {
+      server.fault = fault;
+      await expectLater(
+        client.update(),
+        throwsA(
+          isA<ReleaseV1Error>().having((error) => error.code, 'code', code),
+        ),
+      );
+      expect(store.activeGeneration, expected);
+    }
+    expect(server.requests, isNot(contains('${fixtureBasePath}redirected')));
+    server.fault = null;
+    expect((await client.update()).status, ReleaseV1Status.installed);
+  });
+
   test('positive-v1: installs with every record and lookup answer', () async {
     final cache = MemoryReleaseV1ObjectCache();
-    // The production guard stays on.
-    final result = await ContentReleaseV1Updater(
-      transport: DirectoryTransport([
-        '$_root/positive-v1/hosting',
-      ], _state('positive-v1', 1)),
-      cache: cache,
-    ).update();
+    final server = await serve([
+      '$_root/positive-v1/hosting',
+    ], _state('positive-v1', 1));
+    final result = await updater(server, cache: cache).update();
     expect(result.status, ReleaseV1Status.installed);
     final expected = _json('positive-v1/expected/1.json');
     expect(
@@ -290,7 +330,7 @@ void main() {
         jcsEncode((entry as List)[0]): entry[1],
     };
     final queries = (expected['lookupQueries'] as List).cast<Map>();
-    expect(queries, hasLength(14));
+    expect(queries, hasLength(20));
     for (final query in queries) {
       expect(
         answers[jcsEncode(query['selector'])] ?? const [],
@@ -323,6 +363,12 @@ void main() {
           ))
             doc.id,
         },
+        'readings/dayId' => {
+          for (final doc in executeReadingQuery(
+            ReadingQuery('_dayId', '${key[0]}'),
+          ))
+            doc.id,
+        },
         'readings/period' => {
           for (final doc in executeReadingQuery(
             ReadingQuery('period', (
@@ -337,5 +383,27 @@ void main() {
       };
     }
     expect(found, wanted);
+
+    final flat = executeReadingQuery(
+      const ReadingQuery('period', ('advent', 2, 4)),
+    ).single;
+    expect(flat.reading1?.text, isNotEmpty);
+    expect(flat.reading1?.title, isNull);
+    expect(flat.reading1?.bible, isNull);
+    expect(flat.reading1?.comment, isNull);
+    expect(flat.alleluia?.text, isNull);
+    expect(flat.alleluia?.verse, isNotEmpty);
+
+    final structured = executeReadingQuery(
+      const ReadingQuery('_date', '10.12'),
+    ).single.massReadings!.sets.single.sections.first;
+    expect(structured.text, isNotEmpty);
+    expect(structured.bible, isNull);
+    expect(structured.alternatives.single.title, isNull);
+    expect(structured.alternatives.single.text, isNotEmpty);
   });
 }
+
+Iterable<Map<String, dynamic>> _overlayIndex() =>
+    (jsonDecode(File('$_root/negative/INDEX.json').readAsStringSync()) as List)
+        .cast<Map<String, dynamic>>();

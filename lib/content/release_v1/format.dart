@@ -38,7 +38,7 @@ const kReleaseV1Collections = [
   'readings',
 ];
 
-/// Partition bits by profile. A is the preliminary choice of C3; B is
+/// Partition bits by profile. A is the approved G1 profile; B is
 /// only a comparison. The reader is pinned to one profile: a manifest
 /// partitioned otherwise is rejected (no implicit profile change).
 const _baseBits = {

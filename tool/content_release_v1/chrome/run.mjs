@@ -177,9 +177,24 @@ try {
   await app.context.close();
 
   cdn.seq = 2;
+  // Measure a complete activation on the same host and seeded profile.
+  // A fixed subsecond sweep can miss the commit on slower Windows machines.
+  const calibration = profile(seed);
+  app = await open(calibration);
+  const started = performance.now();
+  const calibrated = await app.run('update');
+  const duration = Math.ceil(performance.now() - started);
+  if (calibrated.ok?.status !== 'installed') throw new Error('Could not calibrate activation');
+  await app.context.close();
+  rmSync(calibration, { recursive: true, force: true });
+
   const outcomes = { 1: 0, 2: 0, mixed: 0 };
   const trials = [];
-  const delays = Array.from({ length: 60 }, (_, i) => i * 14);
+  const delays = [
+    0, 14, 28, 56, 112, 224,
+    ...[0.35, 0.5, 0.65, 0.8, 0.95, 1, 1.1, 1.3, 1.65].map(factor => Math.round(duration * factor)),
+    duration + 2_000,
+  ];
   for (const delay of delays) {
     dir = profile(seed);
     app = await open(dir);
@@ -198,7 +213,7 @@ try {
     await app.context.close();
     rmSync(dir, { recursive: true, force: true });
   }
-  record(`page killed during N → N+1, ${delays.length} moments: whole N or whole N+1`, { outcomes, trials }, { neverMixed: outcomes.mixed === 0, bothSidesSeen: outcomes[1] > 0 && outcomes[2] > 0, userData: trials.every((t) => t.userData), retryCompletes: trials.every((t) => t.final) });
+  record(`page killed during N → N+1, ${delays.length} moments: whole N or whole N+1`, { calibrationMs: duration, outcomes, trials }, { neverMixed: outcomes.mixed === 0, bothSidesSeen: outcomes[1] > 0 && outcomes[2] > 0, userData: trials.every((t) => t.userData), retryCompletes: trials.every((t) => t.final) });
 
   dir = profile(seed);
   app = await open(dir);
@@ -221,6 +236,6 @@ try {
   server.closeAllConnections();
   for (const dir of profiles) rmSync(dir, { recursive: true, force: true });
 }
-writeFileSync(reportFile, `${JSON.stringify({ scope: 'LOCAL ONLY, SYNTHETIC G1 fixture mybrev@44034a2a', browser: version, blockedOrigins: [...blocked], steps, failures }, null, 2)}\n`);
+writeFileSync(reportFile, `${JSON.stringify({ scope: 'LOCAL ONLY, SYNTHETIC G1 fixture mybrev@163fc9b470af1ca09628929c8559aaf4fc199351', browser: version, blockedOrigins: [...blocked], steps, failures }, null, 2)}\n`);
 console.log(failures.length ? `FAILED ${failures.length}` : 'ALL PASS', version);
 process.exitCode = failures.length ? 1 : 0;
