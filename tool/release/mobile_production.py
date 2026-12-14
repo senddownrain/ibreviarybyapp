@@ -373,6 +373,13 @@ def build(args):
         previous = {path: path.stat().st_mtime_ns for path in ipa_folder.glob("*.ipa")}
 
     run("flutter", "pub", "get", "--enforce-lockfile", capture=False)
+    if args.platform == "android":
+        # Flutter regenerates release-mode plugin registration only with pub enabled.
+        # Configure without producing an APK before the locked --no-pub AAB build.
+        run("flutter", "build", "apk", "--config-only",
+            *[flag for flag in flags if flag != "--no-pub"], capture=False, env=env)
+        require(not output("git", "status", "--porcelain", "--", "pubspec.lock"),
+                "Release configuration changed the dependency lockfile.")
     run("flutter", "build", *command, capture=False, env=env)
     if args.platform == "ios":
         candidates = [path for path in ipa_folder.glob("*.ipa") if path.stat().st_mtime_ns != previous.get(path)]
