@@ -26,6 +26,7 @@ import 'package:mybrev_flutter/router/discovery_navigation.dart';
 import 'package:mybrev_flutter/router/router.dart';
 import 'package:mybrev_flutter/services/firebase_app_check.dart';
 import 'package:mybrev_flutter/services/firebase_bootstrap.dart';
+import 'package:mybrev_flutter/services/android_personal_import.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
 import 'package:mybrev_flutter/theme/app_theme.dart';
 import 'package:mybrev_flutter/theme/app_theme_preference.dart';
@@ -138,6 +139,12 @@ void main() async {
     await HiveBiblePersonalBox.open();
   } catch (_) {
     debugPrint('[BiblePersonal] storage unavailable');
+  }
+
+  if (!kIsWeb &&
+      appFlavor == 'production' &&
+      defaultTargetPlatform == TargetPlatform.android) {
+    await importAndroidPersonalData();
   }
 
   runApp(

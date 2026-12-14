@@ -512,7 +512,7 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen> {
     ),
   );
 
-  Color? _resolvedColor(String? id) => kBibleHighlightColors.containsKey(id)
+  Color? _resolvedColor(String? id) => savedBibleHighlightColors.containsKey(id)
       ? bibleHighlightTint(context, id!)
       : null;
 
