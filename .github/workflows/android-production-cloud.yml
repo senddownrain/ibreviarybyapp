@@ -1,0 +1,118 @@
+# Manual, build-only. No Play API credentials and no upload to Play.
+name: Android Production Cloud Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: Full reviewed SHA of the current main tip
+        required: true
+        type: string
+      version_name:
+        description: Android version name
+        required: true
+        type: string
+        default: "5.0.0"
+      build_number:
+        description: Free Play versionCode, confirmed in Play Console
+        required: true
+        type: string
+        default: "72"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-production-android
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && inputs.approved_sha == github.sha
+    runs-on: ubuntu-latest
+    environment: mobile-production-android-cloud
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Confirm reviewed SHA and release parameters
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$APPROVED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+          [[ "$VERSION_NAME" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]]
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]]
+          (( BUILD_NUMBER >= 72 && BUILD_NUMBER <= 2100000000 ))
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: "3.41.4"
+          cache: false
+
+      - name: Install Android SDK and verified bundletool
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          curl --fail --silent --show-error --location \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            -o "$RUNNER_TEMP/bundletool.jar"
+          printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' \
+            "$RUNNER_TEMP/bundletool.jar" | sha256sum --check
+          flutter --version
+          python3 --version
+
+      - name: Build and verify signed production AAB
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          PROD_ANDROID_KEYSTORE_BASE64: ${{ secrets.PROD_ANDROID_KEYSTORE_BASE64 }}
+          PROD_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PROD_ANDROID_KEYSTORE_PASSWORD }}
+          PROD_ANDROID_FIREBASE_JSON_BASE64: ${{ secrets.PROD_ANDROID_FIREBASE_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${PROD_ANDROID_KEYSTORE_BASE64:?Missing production upload keystore}"
+          : "${PROD_ANDROID_KEYSTORE_PASSWORD:?Missing production upload keystore password}"
+          : "${PROD_ANDROID_FIREBASE_JSON_BASE64:?Missing production Firebase client config}"
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/android-signing.XXXXXXXX")"
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          export PROD_ANDROID_KEYSTORE_PATH="$signing_dir/upload-keystore.p12"
+          export PROD_ANDROID_FIREBASE_JSON="$signing_dir/google-services.json"
+          printf '%s' "$PROD_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$PROD_ANDROID_KEYSTORE_PATH"
+          printf '%s' "$PROD_ANDROID_FIREBASE_JSON_BASE64" | base64 --decode > "$PROD_ANDROID_FIREBASE_JSON"
+          unset PROD_ANDROID_KEYSTORE_BASE64 PROD_ANDROID_FIREBASE_JSON_BASE64
+          export PROD_ANDROID_KEY_ALIAS=upload
+          export PROD_ANDROID_KEY_PASSWORD="$PROD_ANDROID_KEYSTORE_PASSWORD"
+          export BUNDLETOOL_JAR="$RUNNER_TEMP/bundletool.jar"
+          python3 tool/release/mobile_production.py build android \
+            --sha "$APPROVED_SHA" --flavor production \
+            --version "$VERSION_NAME" --build-number "$BUILD_NUMBER" \
+            --transport release-v1 --content-release-v1-root https://malitounik.by/content-release/v1/ \
+            --destination play-internal --out "$RUNNER_TEMP/android-production-release"
+          cat "$RUNNER_TEMP/android-production-release/release-evidence.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish only the verified AAB and evidence as a GitHub artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-production-${{ inputs.version_name }}-${{ inputs.build_number }}
+          path: |
+            ${{ runner.temp }}/android-production-release/app-production-release.aab
+            ${{ runner.temp }}/android-production-release/release-evidence.json
+          if-no-files-found: error
+          retention-days: 3
