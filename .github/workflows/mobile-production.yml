@@ -29,8 +29,12 @@ on:
         description: Content transport
         required: true
         type: choice
-        options: [legacy]
+        options: [legacy, release-v1]
         default: legacy
+      content_release_v1_root:
+        description: Permanent Android V1 CDN root confirmed by G7
+        type: string
+        required: false
       destination:
         description: Intended store destination (recorded only)
         required: true
@@ -58,6 +62,8 @@ jobs:
           APPROVED_SHA: ${{ inputs.approved_sha }}
           PLATFORM: ${{ inputs.platform }}
           DESTINATION: ${{ inputs.destination }}
+          TRANSPORT: ${{ inputs.transport }}
+          V1_ROOT: ${{ inputs.content_release_v1_root }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" != refs/heads/main || ! "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
@@ -72,6 +78,10 @@ jobs:
           case "$PLATFORM:$DESTINATION" in
             android:play-internal|ios:app-store-connect) ;;
             *) echo "::error::Destination does not match the platform."; exit 1 ;;
+          esac
+          case "$TRANSPORT:$PLATFORM:$V1_ROOT" in
+            legacy:android:|legacy:ios:|release-v1:android:https://malitounik.by/content-release/v1/) ;;
+            *) echo "::error::Select Legacy or the explicitly approved Android V1 CDN root."; exit 1 ;;
           esac
 
   build:
@@ -94,11 +104,16 @@ jobs:
           VERSION_NAME: ${{ inputs.version_name }}
           BUILD_NUMBER: ${{ inputs.build_number }}
           TRANSPORT: ${{ inputs.transport }}
+          V1_ROOT: ${{ inputs.content_release_v1_root }}
           DESTINATION: ${{ inputs.destination }}
         run: |
           set -euo pipefail
           : "${MOBILE_PRODUCTION_OUTPUT:?Set the local release output directory on the signing host}"
+          content_args=()
+          if [[ -n "$V1_ROOT" ]]; then
+            content_args+=(--content-release-v1-root "$V1_ROOT")
+          fi
           python3 tool/release/mobile_production.py build "$PLATFORM" --sha "$APPROVED_SHA" \
             --flavor "$FLAVOR" --version "$VERSION_NAME" --build-number "$BUILD_NUMBER" \
-            --transport "$TRANSPORT" --destination "$DESTINATION" \
+            --transport "$TRANSPORT" "${content_args[@]}" --destination "$DESTINATION" \
             --out "$MOBILE_PRODUCTION_OUTPUT/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"

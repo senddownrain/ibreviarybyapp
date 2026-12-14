@@ -4,7 +4,7 @@
 
 ## Утверждение сборки
 
-Зафиксировать полный SHA согласованного коммита, marketing version, номер сборки, flavor `production`, transport `legacy` и назначение. Кандидат Android — `5.0.0+72`. Перед сборкой проверить максимальный versionCode во всех треках и App Bundle Explorer существующей записи `com.prayerbook.app`. Для iOS согласовать номер сборки после проверки новой записи App Store Connect. Для исходников после изменения транспорта повторно подтвердить, что выбран Legacy.
+Зафиксировать полный SHA согласованного коммита, marketing version, номер сборки, flavor `production`, transport `legacy` и назначение. Кандидат Android — `5.0.0+72`. Перед сборкой проверить максимальный versionCode во всех треках и App Bundle Explorer существующей записи `com.prayerbook.app`. Для iOS согласовать номер сборки после проверки новой записи App Store Connect.
 
 Использовать чистый checkout согласованного коммита, Flutter 3.41.4 и Python 3.11+. Параметры подписи настроить в локальном окружении владельца. Путь вывода должен указывать на новый каталог вне checkout. Lockfiles сохраняют версии зависимостей. Flutter может регенерировать отслеживаемые registrant-файлы платформ из этих lockfiles.
 
@@ -25,6 +25,23 @@
      --flavor production --version 5.0.0 --build-number "$ANDROID_BUILD" \
      --transport legacy --destination play-internal --out "$RELEASE_OUTPUT/android"
    ```
+
+### Кандидат Android V1 и Internal Testing
+
+Для V1 дождаться подтверждения G7 постоянного CDN `https://malitounik.by/content-release/v1/` и проверенного манифеста на нём. Preview для alpha исключён из production allowlist. После review и merge согласованных изменений закрепить точный SHA из истории `main`. Отдельно подтвердить действующий Upload Key из #193 в Play Console, публичный SHA-256 `29:DA:49:91:1F:AE:C0:31:AD:FC:22:F0:57:51:26:94:E7:9C:EC:FD:C5:F6:4B:6A:99:AC:13:89:16:26:1D:6E` и доступность private key на signing host. Перед сборкой проверить, что предлагаемый versionCode выше установленной версии и всех уже использованных кодов в Play.
+
+```bash
+python3 tool/release/mobile_production.py build android --sha "$APPROVED_SHA" \\
+  --flavor production --version 5.0.0 --build-number "$ANDROID_BUILD" \\
+  --transport release-v1 --content-release-v1-root https://malitounik.by/content-release/v1/ \\
+  --destination play-internal --out "$RELEASE_OUTPUT/android-v1"
+```
+
+Сверить `release-evidence.json` (SHA исходников и AAB, package, версия, транспорт, CDN, signer и Play Integrity). После допуска загрузить именно этот AAB в **Internal Testing** существующего `com.prayerbook.app`. Этот build-only workflow проверяет AAB и записывает назначение. Для резервного AAB использовать `--transport legacy` без CDN root и новый свободный versionCode, если предыдущий код уже принят Play.
+
+Для проверки миграции использовать отдельное тестовое устройство с **уже установленной старой версией из Play**. Обновить существующую установку через Play с допущенного аккаунта Internal Testing. Перед обновлением зафиксировать версию, выбранные настройки, личную молитву, избранное и запись в «Мая Біблія». Зафиксировать состояние доступа и офлайн-чтения, если они уже использовались. Сохранить приложение и его данные на протяжении сценария. После обновления сверить те же записи и настройки, проверить холодный старт, повторный запуск и офлайн-чтение. Аккаунт, версию и данные production-тестера фиксировать без личных текстов. При отказе обновления проверить версию, пакет и **Play App Signing** сертификат старой и новой установки.
+
+Для V1 считать доказательством активации запись `[ContentReleaseV1] activated <seq>` после commit и совпадение seq с G7. На повторном запуске проверить сохранённое поколение. На отдельном прогоне измерить объём и длительность первоначальной загрузки по запросам CDN и прервать загрузку до commit. После возобновления проверить целостность поколения и сохранность личных данных. Для сетевой проверки различать публичные V1-коллекции и штатные Firebase-пути вне V1. Проверить App Check/Play Integrity на устройстве с установкой через Play и зафиксировать результат отдельно от alpha smoke.
 
 ### Восстановление Android Upload Key
 

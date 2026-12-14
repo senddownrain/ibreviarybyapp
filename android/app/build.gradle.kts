@@ -65,6 +65,8 @@ val productionFirebase = file(
 val productionFirebaseAppId = "1:344097781816:android:0abc7ca8ffe10c33fd8ecd"
 val productionUploadSha256 = "4A5B3048D778944807C0B0C15A99B5B4DD0EFA16C27BABF5A0E47EFBBA038929"
 val productionSourceSha = System.getenv("MYBREV_RELEASE_SHA").orEmpty()
+val productionV1Root = "https://malitounik.by/content-release/v1/"
+val productionTransport = if ("MYBREV_MOBILE_TRANSPORT=release-v1" in dartDefines) "release-v1" else "legacy"
 
 afterEvaluate {
     if (useFirebaseEmulators) {
@@ -82,11 +84,16 @@ afterEvaluate {
                 check(project.findProperty("target")?.toString()?.replace('\\', '/')
                     ?.let { it == "lib/main.dart" || it == rootProject.file("../lib/main.dart").invariantSeparatorsPath } == true
                 ) { "Production must build lib/main.dart using the mobile production build command." }
-                check(dartDefines.filterNot {
-                    it.startsWith("FLUTTER_") || it == "MYBREV_MOBILE_TRANSPORT=legacy"
-                }.isEmpty() && "FLUTTER_APP_FLAVOR=production" in dartDefines &&
-                    "MYBREV_MOBILE_TRANSPORT=legacy" in dartDefines
-                ) { "Production requires the production flavor and Legacy transport without QA Dart defines." }
+                val expectedTransportDefines = if (productionTransport == "release-v1") {
+                    listOf("MYBREV_MOBILE_TRANSPORT=release-v1", "CONTENT_DELIVERY_MODE=release-v1",
+                        "CONTENT_RELEASE_V1_ROOT=$productionV1Root")
+                } else {
+                    listOf("MYBREV_MOBILE_TRANSPORT=legacy")
+                }
+                check(dartDefines.filterNot { it.startsWith("FLUTTER_") }.sorted() ==
+                    expectedTransportDefines.sorted() &&
+                    "FLUTTER_APP_FLAVOR=production" in dartDefines
+                ) { "Production requires an approved content transport without QA Dart defines." }
                 check(flutter.versionName.matches(Regex("[1-9][0-9]*\\.[0-9]+\\.[0-9]+")) &&
                     flutter.versionCode in 72..2_100_000_000
                 ) { "Production requires an explicit --build-name and --build-number (72 or higher)." }
@@ -203,6 +210,8 @@ android {
                 applicationId = "com.prayerbook.app"
                 manifestPlaceholders["appLabel"] = "@string/production_app_name"
                 manifestPlaceholders["releaseSourceSha"] = productionSourceSha
+                manifestPlaceholders["releaseContentTransport"] = productionTransport
+                manifestPlaceholders["releaseContentRoot"] = if (productionTransport == "release-v1") productionV1Root else "none"
                 signingConfig = signingConfigs.getByName("productionUpload")
             }
         }

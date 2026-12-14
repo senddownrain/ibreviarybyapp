@@ -29,7 +29,18 @@ UPLOAD_SHA256 = "4A5B3048D778944807C0B0C15A99B5B4DD0EFA16C27BABF5A0E47EFBBA03892
 IOS_APP = "1:344097781816:ios:f87b56afc388c0e2fd8ecd"
 IOS_TEAM = "QYGFV6QH5U"
 ANDROID_XML = "{http://schemas.android.com/apk/res/android}"
-TRANSPORT_DEFINE = "MYBREV_MOBILE_TRANSPORT=legacy"
+ANDROID_V1_ROOT = "https://malitounik.by/content-release/v1/"
+
+
+def content_defines(platform, transport, root):
+    if transport == "legacy":
+        require(not root, "Legacy transport requires an empty V1 root.")
+        return ["--dart-define=MYBREV_MOBILE_TRANSPORT=legacy"]
+    require(platform == "android" and transport == "release-v1" and root == ANDROID_V1_ROOT,
+            "Android V1 requires explicit selection of the permanent CDN root confirmed by G7.")
+    return ["--dart-define=MYBREV_MOBILE_TRANSPORT=release-v1",
+            "--dart-define=CONTENT_DELIVERY_MODE=release-v1",
+            f"--dart-define=CONTENT_RELEASE_V1_ROOT={root}"]
 ATTEST = "com.apple.developer.devicecheck.appattest-environment"
 DESTINATIONS = {"android": "play-internal", "ios": "app-store-connect"}
 PLUGIN_REGISTRANTS = (
@@ -118,7 +129,7 @@ def build_codemagic_ios():
     require(os.environ.get("CM_PULL_REQUEST") != "true" and setting("CM_COMMIT") == sha,
             "Start a manual build of the exact approved production commit.")
     args = argparse.Namespace(command="build", platform="ios", sha=sha,
-                              flavor="production", transport="legacy", destination=DESTINATIONS["ios"],
+                              flavor="production", transport="legacy", content_release_v1_root="", destination=DESTINATIONS["ios"],
                               version=setting("PROD_IOS_VERSION"), build_number=setting("PROD_IOS_BUILD"),
                               out=ROOT / "build/production-ios")
     profile = setting("PROD_IOS_PROFILE_NAME")
@@ -208,7 +219,7 @@ def check_elf_alignment(bundle):
     return names
 
 
-def verify_android(artifact, version, number, sha):
+def verify_android(artifact, version, number, sha, transport, content_root):
     bundletool("validate", artifact=artifact)
     manifest = ET.fromstring(bundletool("dump", "manifest", artifact=artifact))
     require(manifest.get("package") == PACKAGE and manifest.get(ANDROID_XML + "versionName") == version
@@ -223,10 +234,12 @@ def verify_android(artifact, version, number, sha):
             "AAB application contains a test or debug configuration.")
     fields = {item.get(ANDROID_XML + "name"): item.get(ANDROID_XML + "value")
               for item in app.findall("meta-data")}
-    require(fields.get("by.mybrev.release.transport") == "legacy"
+    recorded_root = fields.get("by.mybrev.release.content_root")
+    require(fields.get("by.mybrev.release.transport") == transport
+            and (recorded_root == content_root if content_root else recorded_root in (None, "none"))
             and fields.get("by.mybrev.release.app_check") == "playIntegrity"
             and fields.get("by.mybrev.release.source_sha") == f"sha:{sha}",
-            "AAB is missing the Legacy/Play Integrity release configuration.")
+            "AAB transport, CDN root, Play Integrity, or source SHA differs from the approved configuration.")
     resources = bundletool("dump", "resources", "--resource=string/google_app_id", "--values", artifact=artifact)
     require(re.findall(r"1:\d+:android:[0-9a-f]+", resources) == [ANDROID_APP], "Unexpected packaged Firebase App ID.")
     label = app.get(ANDROID_XML + "label", "")
@@ -329,7 +342,7 @@ def build(args):
             f"Production uses Flutter {expected_flutter}.")
     flags = ["--release", "--flavor", args.flavor, "--target", "lib/main.dart",
              "--build-name", args.version, "--build-number", args.build_number,
-             "--dart-define", TRANSPORT_DEFINE, "--no-pub"]
+             *content_defines(args.platform, args.transport, args.content_release_v1_root), "--no-pub"]
     env = dict(os.environ, MYBREV_RELEASE_SHA=args.sha)
     if args.platform == "android":
         for name in ("PROD_ANDROID_KEYSTORE_PATH", "PROD_ANDROID_KEYSTORE_PASSWORD",
@@ -376,9 +389,13 @@ def release(args):
     require(re.fullmatch(r"[0-9a-f]{40}", args.sha), "Approved SHA must be a full lowercase Git SHA.")
     require(DESTINATIONS[args.platform] == args.destination, "Destination does not match the platform.")
     require(valid_version(args.version, args.build_number, args.platform), "Invalid version or build number.")
+    content_defines(args.platform, args.transport, args.content_release_v1_root)
     artifact = build(args) if args.command == "build" else args.artifact.resolve(strict=True)
-    verifier = verify_android if args.platform == "android" else verify_ios
-    evidence = verifier(artifact, args.version, args.build_number, args.sha)
+    inputs = (artifact, args.version, args.build_number, args.sha)
+    if args.platform == "android":
+        evidence = verify_android(*inputs, args.transport, args.content_release_v1_root)
+    else:
+        evidence = verify_ios(*inputs)
     report = {
         "approvedSourceSha": args.sha,
         "flavor": args.flavor,
@@ -387,6 +404,7 @@ def release(args):
         "version": args.version,
         "buildNumber": args.build_number,
         "transport": args.transport,
+        **({"contentReleaseV1Root": args.content_release_v1_root} if args.content_release_v1_root else {}),
         "package": PACKAGE,
         "artifactSha256": digest(artifact),
         **evidence,
@@ -412,7 +430,8 @@ def main():
         sub.add_argument("--flavor", required=True, choices=["production"])
         sub.add_argument("--version", required=True)
         sub.add_argument("--build-number", required=True)
-        sub.add_argument("--transport", default="legacy", choices=["legacy"])
+        sub.add_argument("--transport", default="legacy", choices=["legacy", "release-v1"])
+        sub.add_argument("--content-release-v1-root", default="")
         sub.add_argument("--destination", required=True, choices=DESTINATIONS.values())
         sub.add_argument("--artifact" if command == "verify" else "--out", required=True, type=Path)
     args = parser.parse_args()

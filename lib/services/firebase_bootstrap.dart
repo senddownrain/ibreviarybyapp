@@ -1,13 +1,28 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:mybrev_flutter/content/release_v1/transport.dart';
 
 /// Read the packaged native configuration, without any test options fallback.
 Future<void> ensureProductionFirebaseInitialized({
   Future<FirebaseApp> Function()? initialize,
 }) async {
   const transport = String.fromEnvironment('MYBREV_MOBILE_TRANSPORT');
-  if (kIsWeb || !kReleaseMode || transport != 'legacy') {
-    throw StateError('Production Firebase requires a native Legacy release.');
+  const contentMode = String.fromEnvironment(
+    'CONTENT_DELIVERY_MODE',
+    defaultValue: 'legacy',
+  );
+  const contentRoot = String.fromEnvironment('CONTENT_RELEASE_V1_ROOT');
+  final legacy =
+      transport == 'legacy' && contentMode == 'legacy' && contentRoot.isEmpty;
+  final androidV1 =
+      defaultTargetPlatform == TargetPlatform.android &&
+      transport == 'release-v1' &&
+      contentMode == 'release-v1' &&
+      contentRoot == kReleaseV1DefaultRoot;
+  if (kIsWeb || !kReleaseMode || !(legacy || androidV1)) {
+    throw StateError(
+      'Production Firebase requires an approved native release configuration.',
+    );
   }
   final appId = switch (defaultTargetPlatform) {
     TargetPlatform.android => '1:344097781816:android:0abc7ca8ffe10c33fd8ecd',
