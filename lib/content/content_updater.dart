@@ -216,12 +216,19 @@ class ContentUpdateRejected implements Exception {
 /// a rebuild of the corpus or a new schema arrives with the next app
 /// release (the bundle) and is never installed as a patch.
 class ContentUpdater {
-  ContentUpdater({ContentRemote? remote, ContentStore? store})
-    : _remote = remote ?? FirestoreContentRemote(),
-      _store = store ?? ContentStore.instance;
+  ContentUpdater({
+    ContentRemote? remote,
+    ContentStore? store,
+    this.collections = kContentCollections,
+  }) : _remote = remote ?? FirestoreContentRemote(),
+       _store = store ?? ContentStore.instance;
 
   final ContentRemote _remote;
   final ContentStore _store;
+
+  /// Collections this path may patch. In the Content Release V1 mode the
+  /// thirteen V1 collections are excluded (no double delivery).
+  final List<String> collections;
 
   /// Compares the device with the published manifest.
   ///
@@ -245,7 +252,7 @@ class ContentUpdater {
     if (schema < kContentSchemaVersion) return const ContentCheck.current();
     final published = (current['collections'] as Map?) ?? const {};
     final changes = <CollectionUpdate>[];
-    for (final name in kContentCollections) {
+    for (final name in collections) {
       final remote = published[name];
       if (remote is! Map) continue;
       await _store.ensureLoaded([name]);

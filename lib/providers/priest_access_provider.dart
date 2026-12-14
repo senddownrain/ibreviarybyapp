@@ -14,6 +14,7 @@ import 'package:mybrev_flutter/services/priest_access_policy.dart';
 import 'package:mybrev_flutter/services/priest_access_storage.dart';
 import 'package:mybrev_flutter/services/priest_code.dart';
 import 'package:mybrev_flutter/services/protected_catalog_storage.dart';
+import 'package:mybrev_flutter/providers/content_updates_provider.dart';
 export 'package:mybrev_flutter/models/priest_access_content.dart';
 
 class PriestAccessState {
@@ -56,7 +57,8 @@ class PriestAccessState {
 }
 
 final priestAccessGatewayProvider = Provider<PriestAccessGateway>((ref) {
-  final gateway = FirebasePriestAccess();
+  final releaseV1 = ref.watch(contentReleaseV1UpdaterProvider);
+  final gateway = FirebasePriestAccess(publicCatalog: releaseV1?.prayerCatalog);
   ref.onDispose(() => unawaited(gateway.close()));
   return gateway;
 });
@@ -97,6 +99,10 @@ Future<void> persistPublicPrayerContent(PrayerAccessContent content) async {
       content.categories.keys.any(policy.categoryRestricted)) {
     throw const FormatException('Protected content in public snapshot');
   }
+  // Content Release V1: the updater alone writes these collections, as one
+  // generation. This catalogue was read from it; a late write of release N
+  // after N+1 was activated would mix two generations.
+  if (store.releaseV1Mode) return;
   final version = DateTime.now().millisecondsSinceEpoch;
   final ops = <String, Map<String, Map<String, dynamic>?>>{};
   var removedPrayers = false;
