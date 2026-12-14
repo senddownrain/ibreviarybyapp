@@ -207,7 +207,7 @@ class HighlightTile extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final anchor = group.anchor;
     final excerpt = anchorExcerpt(anchor, maxLength: 140);
-    final color = kBibleHighlightColors[group.color]!;
+    final color = savedBibleHighlightColors[group.color]!;
     return Semantics(
       label: '${kBibleHighlightNames[group.color]} колер',
       child: InkWell(

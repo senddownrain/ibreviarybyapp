@@ -18,6 +18,14 @@ const kBibleHighlightColors = <String, Color>{
   'leaf': Color(0xFF59A46B),
 };
 
+// Preserve the two extra v71 colours on saved verses without changing the
+// four choices offered for new highlights.
+const savedBibleHighlightColors = {
+  ...kBibleHighlightColors,
+  'v71-purple': Color(0xFF7E4AF4),
+  'v71-gray': Color(0xFFA19F9F),
+};
+
 const kBibleHighlightLabels = <String, String>{
   'amber': 'Бурштынавы колер',
   'rose': 'Ружовы колер',
@@ -27,6 +35,8 @@ const kBibleHighlightLabels = <String, String>{
 
 /// Short names for lists and filters.
 const kBibleHighlightNames = <String, String>{
+  'v71-purple': 'Фіялетавы',
+  'v71-gray': 'Шэры',
   'amber': 'Бурштынавы',
   'rose': 'Ружовы',
   'sky': 'Блакітны',
@@ -37,7 +47,7 @@ const _legacyColors = ['amber', 'leaf', 'sky', 'rose', 'amber'];
 
 /// Tint of a highlighted verse on the reader page.
 Color bibleHighlightTint(BuildContext context, String id) =>
-    kBibleHighlightColors[id]!.withValues(
+    savedBibleHighlightColors[id]!.withValues(
       alpha: Theme.of(context).brightness == Brightness.dark ? 0.32 : 0.30,
     );
 
@@ -50,7 +60,7 @@ Map<int, String> decodeBibleHighlights(Object? raw) {
     final color = value is num
         ? _legacyColors[value.toInt().clamp(0, _legacyColors.length - 1)]
         : value.toString();
-    if (kBibleHighlightColors.containsKey(color)) result[verse] = color;
+    if (savedBibleHighlightColors.containsKey(color)) result[verse] = color;
   });
   return result;
 }
