@@ -1,0 +1,539 @@
+{
+  "scope": "LOCAL ONLY, SYNTHETIC G1 fixture mybrev@163fc9b470af1ca09628929c8559aaf4fc199351",
+  "browser": "158.0.8127.108",
+  "blockedOrigins": [
+    "https://fonts.gstatic.com"
+  ],
+  "steps": [
+    {
+      "name": "bundle before any release",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "ok": {
+          "mode": "releaseV1",
+          "releaseSeq": null,
+          "contentVersion": null,
+          "effectiveVersion": "25b82480c10068b0662e4b0acf21156fc3279c69b98ddfe1530287964a95da09",
+          "days": 736,
+          "prayers": 427,
+          "bundleSongs": 447,
+          "fontScale": null,
+          "localPrayer": null,
+          "storageIssues": []
+        }
+      }
+    },
+    {
+      "name": "cold install N over the real bundle",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "update": {
+          "ok": {
+            "status": "installed",
+            "releaseSeq": 1,
+            "downloaded": 44
+          }
+        },
+        "state": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 1,
+            "contentVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "effectiveVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        },
+        "requests": 46
+      }
+    },
+    {
+      "name": "reload: current, pointer request only",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "update": {
+          "ok": {
+            "status": "current",
+            "releaseSeq": 1,
+            "downloaded": 0
+          }
+        },
+        "log": [
+          "current.json"
+        ]
+      }
+    },
+    {
+      "name": "CDN offline, browser restarted: N from IndexedDB",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "state": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 1,
+            "contentVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "effectiveVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        },
+        "update": {
+          "code": "transport",
+          "message": "Failed to fetch"
+        },
+        "offlineCatalog": {
+          "code": "transport",
+          "message": "Failed to fetch"
+        }
+      }
+    },
+    {
+      "name": "N+1 objects broken (flip): N stays, also after reload",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "update": {
+          "code": "sha",
+          "message": "Artifact SHA-256 mismatch"
+        },
+        "state": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 1,
+            "contentVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "effectiveVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        }
+      }
+    },
+    {
+      "name": "N+1 objects broken (truncate): N stays, also after reload",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "update": {
+          "code": "bytes",
+          "message": "Artifact byte length mismatch"
+        },
+        "state": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 1,
+            "contentVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "effectiveVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        }
+      }
+    },
+    {
+      "name": "N+1 objects broken (html): N stays, also after reload",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "update": {
+          "code": "transport",
+          "message": "Unexpected content type text/html"
+        },
+        "state": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 1,
+            "contentVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "effectiveVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        }
+      }
+    },
+    {
+      "name": "N+1 objects broken (404): N stays, also after reload",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "update": {
+          "code": "transport",
+          "message": "HTTP 404"
+        },
+        "state": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 1,
+            "contentVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "effectiveVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        }
+      }
+    },
+    {
+      "name": "N+1 objects broken (redirect): N stays, also after reload",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "update": {
+          "code": "transport",
+          "message": "Failed to fetch"
+        },
+        "state": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 1,
+            "contentVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "effectiveVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        }
+      }
+    },
+    {
+      "name": "prayer catalogue and tag revision of one generation (N+1)",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "ok": {
+          "releaseSeq": 2,
+          "tagRevision": 1,
+          "prayers": [
+            "p-child",
+            "p-public",
+            "p-songs"
+          ],
+          "categories": [
+            "cat-child",
+            "cat-root"
+          ],
+          "tagRefs": [
+            "p-public"
+          ]
+        }
+      }
+    },
+    {
+      "name": "N+1 active after the catalogue refresh",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "ok": {
+          "mode": "releaseV1",
+          "releaseSeq": 2,
+          "contentVersion": "74d1ad1cbf1078eb74b40c98e9c67e0e5652adaa6015dad75236e1bb104a8072",
+          "effectiveVersion": "74d1ad1cbf1078eb74b40c98e9c67e0e5652adaa6015dad75236e1bb104a8072",
+          "days": 12,
+          "prayers": 3,
+          "bundleSongs": 447,
+          "fontScale": 1.3,
+          "localPrayer": "Мая малітва",
+          "storageIssues": []
+        }
+      }
+    },
+    {
+      "name": "Access Sets: grant, revocation; public and generation untouched",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "access": {
+          "ok": {
+            "guest": [
+              "p-child",
+              "p-public",
+              "p-songs"
+            ],
+            "granted": [
+              "marian-one",
+              "p-child",
+              "p-public",
+              "p-songs",
+              "shared"
+            ],
+            "grantedPrivate": true,
+            "registeredAfter": false,
+            "privateAfter": false,
+            "contentAfter": [],
+            "publicAfter": [
+              "p-child",
+              "p-public",
+              "p-songs"
+            ],
+            "readerAfter": false,
+            "legacyProtectedReads": 0,
+            "storage": false
+          }
+        },
+        "leaked": {
+          "records": 4142,
+          "found": false
+        }
+      }
+    },
+    {
+      "name": "READY before the overlays: invisible, finished at restart",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "interrupted": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 2,
+            "contentVersion": "74d1ad1cbf1078eb74b40c98e9c67e0e5652adaa6015dad75236e1bb104a8072",
+            "effectiveVersion": "74d1ad1cbf1078eb74b40c98e9c67e0e5652adaa6015dad75236e1bb104a8072",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        },
+        "recovered": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 90,
+            "contentVersion": "74d1ad1cbf1078eb74b40c98e9c67e0e5652adaa6015dad75236e1bb104a8072",
+            "effectiveVersion": "d25c5ae6096e83c2e35b49032d1f6d83f5daf94a050814d65c20d26ff182e2dc",
+            "days": 1,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        }
+      }
+    },
+    {
+      "name": "staged without READY: dropped at restart",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "staged": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 1,
+            "contentVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "effectiveVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        },
+        "dropped": {
+          "ok": {
+            "mode": "releaseV1",
+            "releaseSeq": 1,
+            "contentVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "effectiveVersion": "62fe545d1ffd3e8dedfdbe74781b56a104df96f7ee7f67c60365a49b25fec027",
+            "days": 12,
+            "prayers": 3,
+            "bundleSongs": 447,
+            "fontScale": 1.3,
+            "localPrayer": "Мая малітва",
+            "storageIssues": []
+          }
+        }
+      }
+    },
+    {
+      "name": "page killed during N → N+1, 16 moments: whole N or whole N+1",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "calibrationMs": 3182,
+        "outcomes": {
+          "1": 11,
+          "2": 5,
+          "mixed": 0
+        },
+        "trials": [
+          {
+            "delay": 0,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 14,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 28,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 56,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 112,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 224,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 1114,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 1591,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 2068,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 2546,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 3023,
+            "seq": 1,
+            "userData": true,
+            "retry": "installed",
+            "final": true
+          },
+          {
+            "delay": 3182,
+            "seq": 2,
+            "userData": true,
+            "retry": "current",
+            "final": true
+          },
+          {
+            "delay": 3500,
+            "seq": 2,
+            "userData": true,
+            "retry": "current",
+            "final": true
+          },
+          {
+            "delay": 4137,
+            "seq": 2,
+            "userData": true,
+            "retry": "current",
+            "final": true
+          },
+          {
+            "delay": 5250,
+            "seq": 2,
+            "userData": true,
+            "retry": "current",
+            "final": true
+          },
+          {
+            "delay": 5182,
+            "seq": 2,
+            "userData": true,
+            "retry": "current",
+            "final": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "compensation N+2 from cached objects",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "update": {
+          "ok": {
+            "status": "installed",
+            "releaseSeq": 3,
+            "downloaded": 0
+          }
+        },
+        "log": [
+          "current.json",
+          "releases/3-c19b2066223e0c9c05337bb3c1b89a188c4b076680cb12adb520165d0ebe3bbb.json"
+        ]
+      }
+    },
+    {
+      "name": "older pointer ignored",
+      "status": "PASS",
+      "failed": [],
+      "evidence": {
+        "update": {
+          "ok": {
+            "status": "stale",
+            "releaseSeq": 3,
+            "downloaded": 0
+          }
+        }
+      }
+    }
+  ],
+  "failures": []
+}

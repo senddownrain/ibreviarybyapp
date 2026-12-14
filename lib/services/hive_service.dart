@@ -9,6 +9,7 @@ import 'package:mybrev_flutter/content/content_store.dart';
 import 'package:mybrev_flutter/services/priest_access_policy.dart';
 import 'package:mybrev_flutter/services/storage_recovery.dart';
 import 'package:mybrev_flutter/models/psalmody_preferences.dart';
+import 'package:mybrev_flutter/content/release_v1/mode.dart';
 
 const kTemplatesBoxName = 'liturgicalTemplates';
 
@@ -198,6 +199,8 @@ class HiveService {
       }
     }
     final withBundle = loadBundle ?? path == null;
+    content.releaseV1Mode =
+        kContentDeliveryMode == ContentDeliveryMode.releaseV1;
     await content.open(
       bundle: bundle,
       loadBundle: withBundle,

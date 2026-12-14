@@ -50,6 +50,24 @@ class ContentStore {
   /// Staged generation: every overlay write of one update, then [_readyKey].
   static const stagingBoxName = 'content_staging';
   static const _readyKey = '__ready__';
+
+  /// Staged metadata of a Content Release V1 generation (see [commit]).
+  static const _generationKey = '__generation__';
+
+  /// The active V1 generation marker: written by the replay of the same
+  /// READY generation as its overlays, switched on in the same step.
+  static const generationBoxName = 'content_generation';
+  static const _activeGenerationKey = 'contentReleaseV1';
+  Box? _generationBox;
+  Map<String, dynamic>? _activeGeneration;
+
+  /// The Content Release V1 generation the effective content was last
+  /// brought to (null: none installed, or unknown in this session).
+  Map<String, dynamic>? get activeGeneration => _activeGeneration;
+
+  /// The app runs the explicit Content Release V1 delivery mode (default
+  /// off: legacy). Set once at start from the migration flag.
+  bool releaseV1Mode = false;
   static const _publicPrayerCollections = ['prayers', 'prayerCategories'];
 
   ContentCollection collection(String name) =>
@@ -79,6 +97,11 @@ class ContentStore {
     _deferred = false;
     final staging = await _stagingBox();
     final journalAvailable = !_volatileBoxes.contains(stagingBoxName);
+    _generationBox = await _openBox(generationBoxName);
+    _activeGeneration =
+        journalAvailable && !_volatileBoxes.contains(generationBoxName)
+        ? _readGeneration(_generationBox!.get(_activeGenerationKey))
+        : null;
     for (final item in _collections.values) {
       await item._open(_openBox, useOverlay: journalAvailable);
     }
@@ -89,6 +112,9 @@ class ContentStore {
       }
     }
   }
+
+  static Map<String, dynamic>? _readGeneration(Object? raw) =>
+      raw is Map ? Map<String, dynamic>.from(raw) : null;
 
   bool isLoaded(String name) => collection(name).isLoaded;
 
@@ -195,6 +221,9 @@ class ContentStore {
     final meta = collection('liturgicalCalendarMeta');
     final baseline = meta.baselineDocument('current');
     if (baseline == null || !areLoaded(kOrdoCalendarCollections)) return false;
+    // An active V1 generation replaced the calendar as one unit (its order
+    // is the releaseSeq, a compensation may restore an older revision).
+    if (releaseV1Mode && _activeGeneration != null) return false;
     final effective = meta.get('current');
     if (effective is! Map || effective['schemaVersion'] != 1) return true;
     final baseRevision = (baseline['revision'] as num?)?.toInt() ?? 0;
@@ -218,8 +247,9 @@ class ContentStore {
   }
 
   void _validateCalendarGeneration(
-    Map<String, Map<String, Map<String, dynamic>?>> ops,
-  ) {
+    Map<String, Map<String, Map<String, dynamic>?>> ops, {
+    bool ordered = true,
+  }) {
     if (!ops.keys.any(kOrdoCalendarCollections.contains)) return;
     final meta = collection('liturgicalCalendarMeta');
     if (meta.baselineDocument('current') == null) return;
@@ -241,8 +271,9 @@ class ContentStore {
         : 0;
     if (next is! Map ||
         next['schemaVersion'] != 1 ||
-        nextRevision < calendarRevision ||
-        (changesDefinitions && nextRevision <= calendarRevision)) {
+        (ordered &&
+            (nextRevision < calendarRevision ||
+                (changesDefinitions && nextRevision <= calendarRevision)))) {
       throw StateError(
         'Calendar update requires schema 1 and a larger revision for changed definitions',
       );
@@ -293,13 +324,21 @@ class ContentStore {
   /// once), and each first finishes a READY generation an earlier commit
   /// left behind (an I/O failure without a restart): staging is never
   /// cleared while it still holds an unfinished READY update.
+  ///
+  /// [generation] (Content Release V1 only): its marker is staged with the
+  /// entries, written by the same replay and switched on in the same step,
+  /// so the marker never names content that is not active. A commit
+  /// without it that touches a collection keeps the previous marker; the V1
+  /// updater re-checks the effective content against its generation.
   Future<void> commit(
     Map<String, Map<String, Map<String, dynamic>?>> ops,
     int version, {
+    Map<String, dynamic>? generation,
     @visibleForTesting ContentCommitPhase? stopAfter,
   }) {
     final run = (_commitTail ?? Future<void>.value()).then(
-      (_) => _commit(ops, version, stopAfter: stopAfter),
+      (_) =>
+          _commit(ops, version, generation: generation, stopAfter: stopAfter),
     );
     _commitTail = run.catchError((Object _) {});
     return run;
@@ -310,6 +349,7 @@ class ContentStore {
   Future<void> _commit(
     Map<String, Map<String, Map<String, dynamic>?>> ops,
     int version, {
+    Map<String, dynamic>? generation,
     ContentCommitPhase? stopAfter,
   }) async {
     final staging = await _stagingBox();
@@ -317,28 +357,45 @@ class ContentStore {
     await _recover(staging);
     // Staging still holds an unfinished update: it is never overwritten.
     if (_deferred) throw StateError('An earlier content update is pending');
-    _requireWritable(staging, ops.keys);
+    _requireWritable(staging, ops.keys, generation: generation != null);
     if (_bundleEnabled && ops.keys.any(kOrdoCalendarCollections.contains)) {
       await ensureLoaded(kOrdoCalendarCollections);
-      _validateCalendarGeneration(ops);
+      // A V1 generation is ordered by its releaseSeq (a compensation may
+      // restore an older calendar revision); the schema stays required.
+      _validateCalendarGeneration(ops, ordered: generation == null);
     }
     await staging.clear();
     await staging.putAll({
       for (final MapEntry(key: name, value: entries) in ops.entries)
         for (final MapEntry(key: id, value: entry) in entries.entries)
           '$name\u0000$id': entry ?? const {'drop': true},
+      _generationKey: ?generation,
     });
     await staging.flush();
     if (stopAfter == ContentCommitPhase.staged) return;
     await staging.put(_readyKey, {'v': version, 'n': staging.length});
-    await _replay(staging, _stagedEntries(staging), stopAfter: stopAfter);
+    await _replay(
+      staging,
+      _stagedEntries(staging),
+      generation: generation,
+      stopAfter: stopAfter,
+    );
   }
 
   Future<Box> _stagingBox() => _openBox(stagingBoxName);
 
-  void _requireWritable(Box staging, Iterable<String> names) {
+  void _requireWritable(
+    Box staging,
+    Iterable<String> names, {
+    bool generation = false,
+  }) {
     if (!staging.isOpen || _volatileBoxes.contains(stagingBoxName)) {
       throw StateError('Persistent content staging is unavailable');
+    }
+    if (generation &&
+        (_generationBox?.isOpen != true ||
+            _volatileBoxes.contains(generationBoxName))) {
+      throw StateError('Persistent generation marker is unavailable');
     }
     for (final name in names) {
       final item = collection(name);
@@ -357,7 +414,11 @@ class ContentStore {
       final pending = _stagedEntries(staging);
       debugPrint('[ContentStore] finishing an interrupted update');
       try {
-        await _replay(staging, pending);
+        await _replay(
+          staging,
+          pending,
+          generation: _readGeneration(staging.get(_generationKey)),
+        );
       } catch (error) {
         debugPrint('[ContentStore] update deferred: ${error.runtimeType}');
       }
@@ -398,16 +459,25 @@ class ContentStore {
   Future<void> _replay(
     Box staging,
     Map<String, Map<String, Map<String, dynamic>?>> byCollection, {
+    Map<String, dynamic>? generation,
     ContentCommitPhase? stopAfter,
   }) async {
     try {
-      _requireWritable(staging, byCollection.keys);
+      _requireWritable(
+        staging,
+        byCollection.keys,
+        generation: generation != null,
+      );
       await staging.flush();
       if (stopAfter == ContentCommitPhase.ready) return;
       for (final MapEntry(key: name, value: entries) in byCollection.entries) {
         final item = collection(name);
         await item._writeOverlay(entries);
         await item._overlay!.flush();
+      }
+      if (generation != null) {
+        await _generationBox!.put(_activeGenerationKey, generation);
+        await _generationBox!.flush();
       }
       if (stopAfter == ContentCommitPhase.written) return;
       await staging.clear();
@@ -423,6 +493,7 @@ class ContentStore {
         .._pending = const {}
         .._reloadView();
     }
+    if (generation != null) _activeGeneration = generation;
     _deferred = false;
     revision.value++;
   }
@@ -648,6 +719,56 @@ class ContentCollection {
     return ops;
   }
 
+  /// Overlay operations that make the effective collection exactly [docs]
+  /// (Content Release V1: one complete verified collection), whatever the
+  /// overlay held before. A bundled document with the same content
+  /// (canonical JSON without bookkeeping fields) needs no overlay entry;
+  /// every other document is written with its legacy [documentHash], so a
+  /// later legacy update can still compare it.
+  Map<String, Map<String, dynamic>?> planReplaceAll(
+    Map<String, Map<String, dynamic>> docs,
+    int version,
+  ) {
+    final overlay = _overlay;
+    Map? stored(String id) {
+      final raw = overlay == null || !overlay.isOpen ? null : overlay.get(id);
+      return raw is Map ? raw : null;
+    }
+
+    final ops = <String, Map<String, dynamic>?>{};
+    for (final MapEntry(key: id, value: row) in docs.entries) {
+      final entry = stored(id);
+      final base = _baseline[id];
+      if (base != null && sameDocumentContent(base, row)) {
+        if (entry != null) ops[id] = null;
+        continue;
+      }
+      if (entry != null &&
+          entry['x'] != true &&
+          entry['d'] is Map &&
+          sameDocumentContent(entry['d'] as Map, row)) {
+        continue;
+      }
+      ops[id] = {'d': row, 'h': documentHash(row), 'v': version};
+    }
+    final present = <String>{
+      ..._baseline.keys,
+      if (overlay != null && overlay.isOpen)
+        for (final key in overlay.keys) key.toString(),
+    };
+    for (final id in present) {
+      if (docs.containsKey(id)) continue;
+      if (_baseline.containsKey(id)) {
+        if (stored(id)?['x'] != true) {
+          ops[id] = {'x': true, 'h': null, 'v': version};
+        }
+      } else {
+        ops[id] = null;
+      }
+    }
+    return ops;
+  }
+
   /// [planUpdate] written and switched on for this collection alone (tests,
   /// single-collection callers). Several collections: [ContentStore.commit].
   Future<void> applyUpdate(
@@ -724,6 +845,15 @@ class ContentCollection {
     }
     return bytes;
   }
+}
+
+/// Same text: canonical JSON of both documents without bookkeeping fields.
+bool sameDocumentContent(Map a, Map b) {
+  String content(Map document) => canonicalJson({
+    for (final entry in document.entries)
+      if (!kBookkeepingFields.contains(entry.key)) entry.key: entry.value,
+  });
+  return content(a) == content(b);
 }
 
 /// Runs a preparation once after the baselines of a group of collections.

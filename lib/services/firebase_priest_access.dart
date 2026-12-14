@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:mybrev_flutter/content/release_v1/release_v1_updater.dart';
 import 'package:mybrev_flutter/models/priest_access_content.dart';
 import 'package:mybrev_flutter/services/access_sets_v2_code.dart';
 import 'package:mybrev_flutter/services/access_sets_v2_gateway.dart';
@@ -19,7 +20,25 @@ part 'firebase_access_sets_v2.dart';
 /// Shared claim/grant batch contract and owner-scoped reads from mybrev.
 class FirebasePriestAccess
     implements PriestAccessGateway, PriestSessionChanges, PrayerTagRevisions {
-  FirebasePriestAccess({FirebaseFirestore? publicDb}) : _publicDb = publicDb;
+  FirebasePriestAccess({
+    FirebaseFirestore? publicDb,
+    Future<ReleaseV1PrayerCatalog> Function()? publicCatalog,
+  }) : _publicDb = publicDb,
+       _publicCatalog = publicCatalog;
+
+  /// Content Release V1 mode: the public catalogue (IDs, categories, texts,
+  /// tag assignments) and its tag revision come from one verified CDN
+  /// generation; no public Firestore list or marker read. Null: legacy.
+  final Future<ReleaseV1PrayerCatalog> Function()? _publicCatalog;
+
+  Future<ReleaseV1PrayerCatalog> _releaseV1Catalog() async {
+    try {
+      return await _publicCatalog!();
+    } catch (error) {
+      debugPrint('[PriestAccess] V1 public catalogue unavailable: $error');
+      throw const PriestAccessException('OFFLINE');
+    }
+  }
 
   static const appName = 'mybrev-priest';
   static const _server = GetOptions(source: Source.server);
@@ -379,6 +398,7 @@ class FirebasePriestAccess
 
   @override
   Future<int?> publicPrayerTagRevision() async {
+    if (_publicCatalog != null) return (await _releaseV1Catalog()).tagRevision;
     try {
       final marker = await _serverRead(
         'public.prayerTagRevision',
@@ -427,6 +447,13 @@ class FirebasePriestAccess
 
   @override
   Future<PrayerAccessContent> publicContent() async {
+    if (_publicCatalog != null) {
+      final catalog = await _releaseV1Catalog();
+      return PrayerAccessContent(
+        catalog.prayers,
+        catalog.categories,
+      ).publicOnly;
+    }
     try {
       // Ordinary readers do not need Anonymous Authentication.
       final db = _publicDb ?? FirebaseFirestore.instance;
