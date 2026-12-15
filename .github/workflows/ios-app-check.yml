@@ -36,6 +36,8 @@ jobs:
           flutter build ios --config-only --release --no-codesign --no-pub --flavor production \
             --dart-define=MYBREV_MOBILE_TRANSPORT=release-v1 --dart-define=CONTENT_DELIVERY_MODE=release-v1 \
             --dart-define=CONTENT_RELEASE_V1_ROOT=https://malitounik.by/content-release/v1/
+          git diff -- ios/Flutter/AppFrameworkInfo.plist ios/Runner.xcodeproj ios/Podfile ios/Podfile.lock ios/Runner.xcworkspace
+          git status --short --untracked-files=all
           xcodebuild -workspace ios/Runner.xcworkspace -scheme production -configuration Release-production \
             -sdk iphoneos -destination generic/platform=iOS -showBuildSettings -json > "$RUNNER_TEMP/ios-settings.json"
           python3 - "$RUNNER_TEMP/ios-settings.json" <<'PY'
