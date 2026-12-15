@@ -452,7 +452,7 @@ void main() {
       await tester.pump(kTourAnchorWaitInPlace);
       await tester.pump(const Duration(milliseconds: 100));
       // The calendar button is absent: step 2 points to the hour entry.
-      expect(find.text('Памер тэксту'), findsOneWidget);
+      expect(find.text('Налады тэксту'), findsOneWidget);
       final fontStep = defaultTourSteps.singleWhere(
         (step) => step.id == 'tour.text',
       );
@@ -510,7 +510,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(kTourAnchorWaitInPlace);
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Памер тэксту'), findsOneWidget);
+      expect(find.text('Налады тэксту'), findsOneWidget);
     });
 
     testWidgets('system back skips the tour instead of leaving', (
