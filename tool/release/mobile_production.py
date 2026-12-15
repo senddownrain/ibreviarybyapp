@@ -21,7 +21,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "com.prayerbook.app"
-DISPLAY_NAME = "Каталіцкі малітоўнік"
+DISPLAY_NAME = "Малітоўнік"
 PROJECT = "ibreviaryby"
 SENDER = "344097781816"
 ANDROID_APP = "1:344097781816:android:0abc7ca8ffe10c33fd8ecd"
@@ -29,15 +29,15 @@ UPLOAD_SHA256 = "29DA49911FAEC031ADFC22F057512694E79CECFDC5F64B6A99AC138916261D6
 IOS_APP = "1:344097781816:ios:f87b56afc388c0e2fd8ecd"
 IOS_TEAM = "QYGFV6QH5U"
 ANDROID_XML = "{http://schemas.android.com/apk/res/android}"
-ANDROID_V1_ROOT = "https://malitounik.by/content-release/v1/"
+V1_ROOT = "https://malitounik.by/content-release/v1/"
 
 
 def content_defines(platform, transport, root):
     if transport == "legacy":
         require(not root, "Legacy transport requires an empty V1 root.")
         return ["--dart-define=MYBREV_MOBILE_TRANSPORT=legacy"]
-    require(platform == "android" and transport == "release-v1" and root == ANDROID_V1_ROOT,
-            "Android V1 requires explicit selection of the permanent CDN root confirmed by G7.")
+    require(platform in ("android", "ios") and transport == "release-v1" and root == V1_ROOT,
+            "Mobile V1 requires explicit selection of the permanent CDN root confirmed by G7.")
     return ["--dart-define=MYBREV_MOBILE_TRANSPORT=release-v1",
             "--dart-define=CONTENT_DELIVERY_MODE=release-v1",
             f"--dart-define=CONTENT_RELEASE_V1_ROOT={root}"]
@@ -129,13 +129,17 @@ def build_codemagic_ios():
     require(os.environ.get("CM_PULL_REQUEST") != "true" and setting("CM_COMMIT") == sha,
             "Start a manual build of the exact approved production commit.")
     args = argparse.Namespace(command="build", platform="ios", sha=sha,
-                              flavor="production", transport="legacy", content_release_v1_root="", destination=DESTINATIONS["ios"],
+                              flavor="production", transport="release-v1", content_release_v1_root=V1_ROOT, destination=DESTINATIONS["ios"],
                               version=setting("PROD_IOS_VERSION"), build_number=setting("PROD_IOS_BUILD"),
                               out=ROOT / "build/production-ios")
-    profile = setting("PROD_IOS_PROFILE_NAME")
-    require(re.fullmatch(r"[a-zA-Z0-9._ -]+", profile), "Use a plain production profile name.")
     config = base64.b64decode(setting("PROD_IOS_FIREBASE_PLIST_BASE64"), validate=True)
     os.environ.pop("PROD_IOS_FIREBASE_PLIST_BASE64")
+    build_configured_ios(args, config)
+
+
+def build_configured_ios(args, config):
+    profile = setting("PROD_IOS_PROFILE_NAME")
+    require(re.fullmatch(r"[a-zA-Z0-9._ -]+", profile), "Use a plain production profile name.")
     validate_ios_firebase(plistlib.loads(config))
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
@@ -143,10 +147,15 @@ def build_codemagic_ios():
         signing = directory / "Signing.xcconfig"
         export = directory / "ExportOptions.plist"
         firebase.write_bytes(config)
-        signing.write_text(f"MYBREV_PROD_PROFILE = {profile}\n", encoding="utf-8")
+        signing.write_text(
+            f"MYBREV_PROD_PROFILE = {profile}\nPROD_IOS_PROFILE_NAME = {profile}\n"
+            f"MYBREV_RELEASE_SHA = {args.sha}\nPROD_IOS_FIREBASE_PLIST = {firebase}\n",
+            encoding="utf-8",
+        )
         export.write_bytes(plistlib.dumps({
             "method": "app-store-connect", "destination": "export", "signingStyle": "manual",
             "teamID": IOS_TEAM, "signingCertificate": "Apple Distribution",
+            "manageAppVersionAndBuildNumber": False,
             "provisioningProfiles": {PACKAGE: profile},
         }))
         os.environ.update(PROD_IOS_FIREBASE_PLIST=str(firebase),
@@ -180,9 +189,13 @@ def stage_ios(destination):
     require((ROOT / target).resolve() == ROOT / "lib/main.dart", "Production requires lib/main.dart.")
     defines = {base64.b64decode(item, validate=True).decode("utf-8")
                for item in setting("DART_DEFINES").split(",")}
-    expected = {"FLUTTER_APP_FLAVOR=production", TRANSPORT_DEFINE}
-    require(expected <= defines and all(item.startswith("FLUTTER_") for item in defines - expected),
-            "Production requires the production flavor and Legacy transport without QA Dart defines.")
+    transport = "release-v1" if "MYBREV_MOBILE_TRANSPORT=release-v1" in defines else "legacy"
+    root = V1_ROOT if transport == "release-v1" else ""
+    expected = {flag.removeprefix("--dart-define=") for flag in content_defines("ios", transport, root)}
+    expected.add("FLUTTER_APP_FLAVOR=production")
+    require(expected <= defines and all(item.startswith("FLUTTER_") and
+            not item.startswith("FLUTTER_APP_FLAVOR=") for item in defines - expected),
+            "Invalid production iOS flavor, content mode, CDN root or QA defines.")
     source = Path(os.environ.get("PROD_IOS_FIREBASE_PLIST")
                   or ROOT / "ios" / setting("MYBREV_FIREBASE_PLIST"))
     require(source.is_file(),
@@ -190,7 +203,8 @@ def stage_ios(destination):
     validate_ios_firebase(plistlib.loads(source.read_bytes()))
     shutil.copyfile(source, destination / "GoogleService-Info.plist")
     (destination / "MobileProduction.plist").write_bytes(plistlib.dumps({
-        "configuration": "Release-production", "transport": "legacy",
+        "configuration": "Release-production", "transport": transport,
+        **({"contentReleaseV1Root": root} if root else {}),
         "appCheck": "appAttestWithDeviceCheckFallback", "sourceSha": sha,
     }))
 
@@ -243,10 +257,21 @@ def verify_android(artifact, version, number, sha, transport, content_root):
     resources = bundletool("dump", "resources", "--resource=string/google_app_id", "--values", artifact=artifact)
     require(re.findall(r"1:\d+:android:[0-9a-f]+", resources) == [ANDROID_APP], "Unexpected packaged Firebase App ID.")
     label = app.get(ANDROID_XML + "label", "")
+    for component in [*app.findall("activity"), *app.findall("activity-alias")]:
+        for intent in component.findall("intent-filter"):
+            if any(c.get(ANDROID_XML + "name") == "android.intent.category.LAUNCHER"
+                   for c in intent.findall("category")):
+                require(all(node.get(ANDROID_XML + "label", label) == label for node in (component, intent)),
+                        "Android launcher overrides the production application label.")
     if label.startswith("@"):
         resource = label[1:].rsplit(":", 1)[-1]
-        label = bundletool("dump", "resources", f"--resource={resource}", "--values", artifact=artifact)
-    require(DISPLAY_NAME in label, "AAB production display name is missing.")
+        dump = bundletool("dump", "resources", f"--resource={resource}", "--values", artifact=artifact)
+        values = re.findall(r" - \[([^\]]+)\] (.*)$", dump, re.MULTILINE)
+        require("(default) - " in dump and values and
+                all(kind == "STR" and json.loads(value) == DISPLAY_NAME for kind, value in values),
+                "AAB default or localized label differs from the approved short name.")
+    else:
+        require(label == DISPLAY_NAME, "AAB label differs from the approved short name.")
     require("PAGE_ALIGNMENT_16K" in bundletool("dump", "config", artifact=artifact),
             "AAB does not request 16 KB ZIP alignment from bundletool.")
     with zipfile.ZipFile(artifact) as bundle:
@@ -264,16 +289,18 @@ def verify_android(artifact, version, number, sha, transport, content_root):
             "appCheck": "playIntegrity", "aligned64BitLibraries": libraries}
 
 
-def check_ios_entitlements(entitlements):
+def check_ios_entitlements(entitlements, *, profile=False):
+    attest = entitlements.get(ATTEST)
+    production = attest == "production" or (profile and isinstance(attest, list) and "production" in attest)
     require(entitlements.get("application-identifier") == f"{IOS_TEAM}.{PACKAGE}"
             and entitlements.get("com.apple.developer.team-identifier") == IOS_TEAM
-            and entitlements.get(ATTEST) == "production" and not entitlements.get("get-task-allow"),
+            and production and not entitlements.get("get-task-allow"),
             "iOS signing requires production App Attest and the approved team and app identity.")
 
 
 def check_ios_profile(path, signer):
     profile = plistlib.loads(run("security", "cms", "-D", "-i", path).stdout)
-    check_ios_entitlements(profile["Entitlements"])
+    check_ios_entitlements(profile["Entitlements"], profile=True)
     require(IOS_TEAM in profile["TeamIdentifier"] and profile.get("ProvisionedDevices") is None
             and not profile.get("ProvisionsAllDevices"), "An App Store distribution profile is required.")
     expiry = profile["ExpirationDate"]
@@ -299,7 +326,7 @@ def check_ios_signing():
     print(f"Apple Distribution identity and production profile verified for {IOS_TEAM}.{PACKAGE}.")
 
 
-def verify_ios(artifact, version, number, sha):
+def verify_ios(artifact, version, number, sha, transport, root):
     expected_signer = fingerprint(setting("PROD_IOS_SIGNER_SHA256"))
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
@@ -311,12 +338,17 @@ def verify_ios(artifact, version, number, sha):
         require(info.get("CFBundleIdentifier") == PACKAGE and info.get("CFBundleDisplayName") == DISPLAY_NAME
                 and info.get("CFBundleShortVersionString") == version and info.get("CFBundleVersion") == number,
                 "IPA bundle, display name or version differs.")
+        for strings in app.glob("*.lproj/InfoPlist.strings"):
+            localized = plistlib.loads(run("plutil", "-convert", "xml1", "-o", "-", strings).stdout)
+            require(localized.get("CFBundleDisplayName", DISPLAY_NAME) == DISPLAY_NAME,
+                    f"IPA overrides the approved short name in {strings.parent.name}.")
         sdk = re.fullmatch(r"iphoneos(\d+)(?:\.\d+)*", info.get("DTSDKName", ""))
         require(sdk and int(sdk[1]) >= 26 and info.get("MinimumOSVersion") == "16.0",
                 "IPA uses an unexpected iOS SDK or deployment target.")
         validate_ios_firebase(plistlib.loads((app / "GoogleService-Info.plist").read_bytes()))
         require(plistlib.loads((app / "MobileProduction.plist").read_bytes()) == {
-            "configuration": "Release-production", "transport": "legacy",
+            "configuration": "Release-production", "transport": transport,
+            **({"contentReleaseV1Root": root} if root else {}),
             "appCheck": "appAttestWithDeviceCheckFallback", "sourceSha": sha,
         }, "IPA is missing the expected release configuration.")
         run("codesign", "--verify", "--deep", "--strict", app)
@@ -408,7 +440,7 @@ def release(args):
     if args.platform == "android":
         evidence = verify_android(*inputs, args.transport, args.content_release_v1_root)
     else:
-        evidence = verify_ios(*inputs)
+        evidence = verify_ios(*inputs, args.transport, args.content_release_v1_root)
     report = {
         "approvedSourceSha": args.sha,
         "flavor": args.flavor,
@@ -420,6 +452,7 @@ def release(args):
         **({"contentReleaseV1Root": args.content_release_v1_root} if args.content_release_v1_root else {}),
         "package": PACKAGE,
         "artifactSha256": digest(artifact),
+        "displayName": DISPLAY_NAME,
         **evidence,
     }
     if args.command == "build":

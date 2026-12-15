@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 const _appleAttestation = MethodChannel('by.mybrev/app_attest');
 
-/// Registers the provider for this Firebase app without fetching a token.
+/// Registers the provider for this Firebase app and confirms token availability for the production iPhone smoke.
 Future<void> activateFirebaseAppCheck(FirebaseApp app) async {
   if (const bool.fromEnvironment('PRIEST_USE_EMULATORS')) return;
 
@@ -29,8 +29,18 @@ Future<void> activateFirebaseAppCheck(FirebaseApp app) async {
           : AppleProvider.appAttestWithDeviceCheckFallback,
     );
     await appCheck.setTokenAutoRefreshEnabled(true);
+    if (!kIsWeb &&
+        kReleaseMode &&
+        appFlavor == 'production' &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        app.name == '[DEFAULT]') {
+      final token = await appCheck.getToken(false);
+      debugPrint(
+        '[AppCheck] iOS production token available: ${token?.isNotEmpty == true}',
+      );
+    }
   } catch (_) {
     // Provider setup must not prevent offline startup during monitoring.
-    debugPrint('[AppCheck] Provider setup failed for ${app.name}.');
+    debugPrint('[AppCheck] Provider or token unavailable for ${app.name}.');
   }
 }

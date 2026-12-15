@@ -14,12 +14,13 @@ Future<void> ensureProductionFirebaseInitialized({
   const contentRoot = String.fromEnvironment('CONTENT_RELEASE_V1_ROOT');
   final legacy =
       transport == 'legacy' && contentMode == 'legacy' && contentRoot.isEmpty;
-  final androidV1 =
-      defaultTargetPlatform == TargetPlatform.android &&
+  final mobileV1 =
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) &&
       transport == 'release-v1' &&
       contentMode == 'release-v1' &&
       contentRoot == kReleaseV1DefaultRoot;
-  if (kIsWeb || !kReleaseMode || !(legacy || androidV1)) {
+  if (kIsWeb || !kReleaseMode || !(legacy || mobileV1)) {
     throw StateError(
       'Production Firebase requires an approved native release configuration.',
     );

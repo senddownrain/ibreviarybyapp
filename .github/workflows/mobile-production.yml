@@ -32,7 +32,7 @@ on:
         options: [legacy, release-v1]
         default: legacy
       content_release_v1_root:
-        description: Permanent Android V1 CDN root confirmed by G7
+        description: Permanent mobile V1 CDN root confirmed by G7
         type: string
         required: false
       destination:
@@ -80,8 +80,8 @@ jobs:
             *) echo "::error::Destination does not match the platform."; exit 1 ;;
           esac
           case "$TRANSPORT:$PLATFORM:$V1_ROOT" in
-            legacy:android:|legacy:ios:|release-v1:android:https://malitounik.by/content-release/v1/) ;;
-            *) echo "::error::Select Legacy or the explicitly approved Android V1 CDN root."; exit 1 ;;
+            legacy:android:|legacy:ios:|release-v1:android:https://malitounik.by/content-release/v1/|release-v1:ios:https://malitounik.by/content-release/v1/) ;;
+            *) echo "::error::Select Legacy or the explicitly approved mobile V1 CDN root."; exit 1 ;;
           esac
 
   build:
