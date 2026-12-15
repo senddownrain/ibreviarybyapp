@@ -37,12 +37,12 @@ jobs:
             --dart-define=MYBREV_MOBILE_TRANSPORT=release-v1 --dart-define=CONTENT_DELIVERY_MODE=release-v1 \
             --dart-define=CONTENT_RELEASE_V1_ROOT=https://malitounik.by/content-release/v1/
           xcodebuild -workspace ios/Runner.xcworkspace -scheme production -configuration Release-production \
-            -sdk iphoneos -showBuildSettings -json > "$RUNNER_TEMP/ios-settings.json"
+            -sdk iphoneos -destination generic/platform=iOS -showBuildSettings -json > "$RUNNER_TEMP/ios-settings.json"
           python3 - "$RUNNER_TEMP/ios-settings.json" <<'PY'
           import json, sys
           settings = next(t["buildSettings"] for t in json.load(open(sys.argv[1])) if t["target"] == "Runner")
           for key, value in {"PRODUCT_BUNDLE_IDENTIFIER": "com.prayerbook.app", "DEVELOPMENT_TEAM": "QYGFV6QH5U",
-                             "CONFIGURATION": "Release-production", "CODE_SIGN_STYLE": "Manual",
+                             "MYBREV_DISPLAY_NAME": "Малітоўнік", "CONFIGURATION": "Release-production", "CODE_SIGN_STYLE": "Manual",
                              "CODE_SIGN_ENTITLEMENTS": "Runner/Runner.entitlements"}.items():
               assert settings[key] == value, key
           PY

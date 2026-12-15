@@ -21,7 +21,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "com.prayerbook.app"
-DISPLAY_NAME = "Каталіцкі малітоўнік"
+DISPLAY_NAME = "Малітоўнік"
 PROJECT = "ibreviaryby"
 SENDER = "344097781816"
 ANDROID_APP = "1:344097781816:android:0abc7ca8ffe10c33fd8ecd"
@@ -257,10 +257,21 @@ def verify_android(artifact, version, number, sha, transport, content_root):
     resources = bundletool("dump", "resources", "--resource=string/google_app_id", "--values", artifact=artifact)
     require(re.findall(r"1:\d+:android:[0-9a-f]+", resources) == [ANDROID_APP], "Unexpected packaged Firebase App ID.")
     label = app.get(ANDROID_XML + "label", "")
+    for component in [*app.findall("activity"), *app.findall("activity-alias")]:
+        for intent in component.findall("intent-filter"):
+            if any(c.get(ANDROID_XML + "name") == "android.intent.category.LAUNCHER"
+                   for c in intent.findall("category")):
+                require(all(node.get(ANDROID_XML + "label", label) == label for node in (component, intent)),
+                        "Android launcher overrides the production application label.")
     if label.startswith("@"):
         resource = label[1:].rsplit(":", 1)[-1]
-        label = bundletool("dump", "resources", f"--resource={resource}", "--values", artifact=artifact)
-    require(DISPLAY_NAME in label, "AAB production display name is missing.")
+        dump = bundletool("dump", "resources", f"--resource={resource}", "--values", artifact=artifact)
+        values = re.findall(r" - \[([^\]]+)\] (.*)$", dump, re.MULTILINE)
+        require("(default) - " in dump and values and
+                all(kind == "STR" and json.loads(value) == DISPLAY_NAME for kind, value in values),
+                "AAB default or localized label differs from the approved short name.")
+    else:
+        require(label == DISPLAY_NAME, "AAB label differs from the approved short name.")
     require("PAGE_ALIGNMENT_16K" in bundletool("dump", "config", artifact=artifact),
             "AAB does not request 16 KB ZIP alignment from bundletool.")
     with zipfile.ZipFile(artifact) as bundle:
@@ -327,6 +338,10 @@ def verify_ios(artifact, version, number, sha, transport, root):
         require(info.get("CFBundleIdentifier") == PACKAGE and info.get("CFBundleDisplayName") == DISPLAY_NAME
                 and info.get("CFBundleShortVersionString") == version and info.get("CFBundleVersion") == number,
                 "IPA bundle, display name or version differs.")
+        for strings in app.glob("*.lproj/InfoPlist.strings"):
+            localized = plistlib.loads(run("plutil", "-convert", "xml1", "-o", "-", strings).stdout)
+            require(localized.get("CFBundleDisplayName", DISPLAY_NAME) == DISPLAY_NAME,
+                    f"IPA overrides the approved short name in {strings.parent.name}.")
         sdk = re.fullmatch(r"iphoneos(\d+)(?:\.\d+)*", info.get("DTSDKName", ""))
         require(sdk and int(sdk[1]) >= 26 and info.get("MinimumOSVersion") == "16.0",
                 "IPA uses an unexpected iOS SDK or deployment target.")
@@ -437,6 +452,7 @@ def release(args):
         **({"contentReleaseV1Root": args.content_release_v1_root} if args.content_release_v1_root else {}),
         "package": PACKAGE,
         "artifactSha256": digest(artifact),
+        "displayName": DISPLAY_NAME,
         **evidence,
     }
     if args.command == "build":

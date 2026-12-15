@@ -2,7 +2,7 @@
 #include "Generated.xcconfig"
 #include? "ProductionSigning.local.xcconfig"
 
-MYBREV_DISPLAY_NAME = Каталіцкі малітоўнік
+MYBREV_DISPLAY_NAME = Малітоўнік
 MYBREV_FIREBASE_PLIST = Runner/GoogleService-Info-Production.plist
 DEVELOPMENT_TEAM = QYGFV6QH5U
 PROVISIONING_PROFILE_SPECIFIER = $(MYBREV_PROD_PROFILE)
