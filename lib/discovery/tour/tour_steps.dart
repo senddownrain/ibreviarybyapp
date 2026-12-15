@@ -61,8 +61,9 @@ const List<TourStep> defaultTourSteps = [
     id: 'tour.sections',
     titleBe: 'Раздзелы дадатку',
     bodyBe:
-        'Унізе пераключаюцца Літургія, Чытанні, Малітоўнік і Біблія. '
-        'Ваша месца ў кожным раздзеле застаецца.',
+        'Унізе можна пераключацца паміж раздзеламі «Літургія», '
+        '«Чытанні», «Малітоўнік» і «Біблія». '
+        'Ваша месца ў кожным раздзеле захоўваецца.',
     anchors: [
       TourAnchor.exact('app-dock-full'),
       TourAnchor.exact('app-dock-compact'),
@@ -72,17 +73,17 @@ const List<TourStep> defaultTourSteps = [
     id: 'tour.date',
     titleBe: 'Дата і літургічны каляндар',
     bodyBe:
-        'Тут адкрываецца літургічны дзень і каляндар. '
-        'Тур нічога не мяняе ў выбранай даце.',
+        'Тут можна выбраць дату, адкрыць літургічны каляндар і '
+        'даведацца, што Касцёл адзначае ў гэты дзень.',
     anchors: [TourAnchor.exact('hours-calendar-action')],
     branch: AppBranch.hours,
   ),
   TourStep(
     id: 'tour.text',
-    titleBe: 'Памер тэксту',
+    titleBe: 'Налады тэксту',
     bodyBe:
-        'У тэксце гадзіны адкрыйце меню «⋯». У радку «Шрыфт» '
-        'націсніце A− або A+, каб змяніць памер тэксту.',
+        'Падчас чытання адкрыйце меню «⋯», каб змяніць памер шрыфту '
+        'і наладзіць выгляд тэксту для зручнага чытання і малітвы.',
     anchors: [
       TourAnchor.exact('reader-chrome-overflow'),
       TourAnchor.prefix('hours-hour-'),
@@ -91,12 +92,12 @@ const List<TourStep> defaultTourSteps = [
   ),
   TourStep(
     id: 'tour.variants',
-    titleBe: 'Варыянты дня і цыклы',
+    titleBe: 'Варыянты літургічнага дня',
     bodyBe:
-        'Націсніце на ўвесь блок літургічнага дня з алоўкам, '
+        'Націсніце на блок літургічнага дня з алоўкам, '
         'каб выбраць іншы даступны варыянт. '
-        'Іншы цыкл чытанняў (A, B, C) можна толькі паглядзець, '
-        'ён не мяняе вашу Імшу.',
+        'Чытанні іншых літургічных цыклаў (A, B, C) '
+        'можна толькі паглядзець.',
     // Only highlight the real tappable area. When the selector is not
     // available, the tour must not point at an inactive title.
     anchors: [TourAnchor.suffix('-alternatives-control')],
@@ -105,10 +106,11 @@ const List<TourStep> defaultTourSteps = [
   ),
   TourStep(
     id: 'tour.library',
-    titleBe: 'Біблія і Малітоўнік',
+    titleBe: 'Ваш асабісты малітоўнік',
     bodyBe:
-        'Малітвы, песні і Біблія — у асобных раздзелах унізе. '
-        'Пошук ёсць у кожным з іх.',
+        'Стварайце ўласныя малітвы і захоўвайце выбраныя. '
+        'У Бібліі можна дадаваць закладкі, рабіць нататкі '
+        'і вылучаць вершы колерам.',
     anchors: [
       TourAnchor.exact('app-destination-Малітоўнік'),
       TourAnchor.exact('app-destination-Біблія'),
@@ -117,10 +119,10 @@ const List<TourStep> defaultTourSteps = [
   ),
   TourStep(
     id: 'tour.again',
-    titleBe: 'Падказкі і паўтор туру',
+    titleBe: 'Падказкі',
     bodyBe:
-        'У меню «···» → «Налады» можна ўключыць ці выключыць падказкі '
-        'і паўтарыць гэты тур: «Як карыстацца дадаткам».',
+        'У меню «⋯» → «Налады» можна ўключыць ці выключыць '
+        'кароткія падказкі, якія дапамогуць асвоіць магчымасці дадатку.',
     anchors: [TourAnchor.exact('app-overflow-open')],
   ),
 ];
