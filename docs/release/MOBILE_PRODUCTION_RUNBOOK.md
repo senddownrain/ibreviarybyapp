@@ -74,6 +74,8 @@ python3 tool/release/mobile_production.py build android --sha "$APPROVED_SHA" \
 
 ## iOS archive и IPA
 
+Для выпуска с Mac следуйте [пошаговой инструкции Глебу](R3-iOS-Gleb.md). Кандидат iOS использует постоянный CDN release-v1.
+
 1. Владелец подтвердил явный App ID `com.prayerbook.app` в команде `QYGFV6QH5U`, capability App Attest и новую запись App Store Connect. Для production App Store provisioning profile выбрать этот App ID и действующий Apple Distribution сертификат команды из текущей TestFlight-инфраструктуры. У сертификата должен быть доступный приватный ключ на подписывающем Mac. Отдельный профиль production позволяет использовать ту же подписывающую identity с другой записью. [Сертификаты Apple Developer](https://developer.apple.com/help/account/certificates/certificates-overview) · [Создание App Store-профиля](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile)
 2. Использовать production plist регистрации `1:344097781816:ios:f87b56afc388c0e2fd8ecd`. Сохранить его как игнорируемый `ios/Runner/GoogleService-Info-Production.plist` либо задать `PROD_IOS_FIREBASE_PLIST` с абсолютным локальным путём. Для команды `QYGFV6QH5U` владелец подтвердил регистрацию App Attest и DeviceCheck. Flutter сохраняет App Attest с fallback на DeviceCheck.
 3. На Mac задать `PROD_IOS_PROFILE_PATH` (абсолютный путь к скачанному production `.mobileprovision`), `PROD_IOS_PROFILE_NAME` и `PROD_IOS_SIGNER_SHA256` существующего одобренного сертификата. Импортировать этот профиль в Xcode. Проверить локальный профиль и наличие соответствующей пары сертификат/приватный ключ в keychain ещё до получения Firebase plist.
@@ -95,7 +97,7 @@ python3 tool/release/mobile_production.py build android --sha "$APPROVED_SHA" \
    ```bash
    python3 tool/release/mobile_production.py build ios --sha "$APPROVED_SHA" \
      --flavor production --version 5.0.0 --build-number "$IOS_BUILD" \
-     --transport legacy --destination app-store-connect --out "$RELEASE_OUTPUT/ios"
+     --transport release-v1 --content-release-v1-root https://malitounik.by/content-release/v1/ --destination app-store-connect --out "$RELEASE_OUTPUT/ios"
    ```
 
 ## Ручная iOS-сборка в Codemagic
