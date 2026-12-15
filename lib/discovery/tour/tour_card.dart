@@ -60,7 +60,7 @@ class TourInvitation extends StatelessWidget {
                             Semantics(
                               header: true,
                               child: Text(
-                                'Паказаць, як карыстацца дадаткам?',
+                                'Вітаем у малітоўніку!',
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   color: scheme.onSurface,
                                 ),
@@ -68,7 +68,8 @@ class TourInvitation extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Некалькі кароткіх крокаў. '
+                              'Прапануем кароткі тур, які дапаможа вам '
+                              'пазнаёміцца з асноўнымі магчымасцямі дадатку. '
                               'Можна прапусціць у любы момант.',
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: scheme.onSurfaceVariant,
