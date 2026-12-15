@@ -333,9 +333,17 @@ def verify_ios(artifact, version, number, sha):
             "appCheck": "appAttestWithDeviceCheckFallback"}
 
 
+def check_checkout(stage, *, allow_registrants=False):
+    exclude = [f":(exclude){path}" for path in PLUGIN_REGISTRANTS] if allow_registrants else []
+    status = output("git", "-c", "core.quotePath=true", "status",
+                    "--porcelain=v1", "--untracked-files=all", "--", ".", *exclude)
+    if status:
+        raise ValueError(f"{stage} changed the release checkout (Git status and paths only):\n{status}")
+
+
 def build(args):
     require(output("git", "rev-parse", "HEAD") == args.sha, "HEAD differs from the approved SHA.")
-    require(not output("git", "status", "--porcelain"), "The release worktree must be clean.")
+    check_checkout("Build preflight")
     require(not args.out.exists(), "Use a new output directory for this build.")
     expected_flutter = re.search(r'^  flutter: ">=([0-9.]+) ', (ROOT / "pubspec.yaml").read_text(), re.M)[1]
     require(json.loads(output("flutter", "--version", "--machine"))["frameworkVersion"] == expected_flutter,
@@ -373,22 +381,20 @@ def build(args):
         previous = {path: path.stat().st_mtime_ns for path in ipa_folder.glob("*.ipa")}
 
     run("flutter", "pub", "get", "--enforce-lockfile", capture=False)
+    check_checkout("Locked pub get", allow_registrants=True)
     if args.platform == "android":
         # Flutter regenerates release-mode plugin registration only with pub enabled.
         # Configure without producing an APK before the locked --no-pub AAB build.
         run("flutter", "build", "apk", "--config-only",
             *[flag for flag in flags if flag != "--no-pub"], capture=False, env=env)
-        require(not output("git", "status", "--porcelain", "--", "pubspec.lock"),
-                "Release configuration changed the dependency lockfile.")
+        check_checkout("Flutter release configuration", allow_registrants=True)
     run("flutter", "build", *command, capture=False, env=env)
     if args.platform == "ios":
         candidates = [path for path in ipa_folder.glob("*.ipa") if path.stat().st_mtime_ns != previous.get(path)]
         require(len(candidates) == 1, "Expected exactly one newly exported IPA.")
         artifact = candidates[0]
     require(artifact.is_file(), "Flutter did not generate the expected store artifact.")
-    excludes = [f":(exclude){path}" for path in PLUGIN_REGISTRANTS]
-    require(not output("git", "status", "--porcelain", "--", ".", *excludes),
-            "The build changed the tracked source or lockfiles.")
+    check_checkout("Flutter build", allow_registrants=True)
     return artifact
 
 

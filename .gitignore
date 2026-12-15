@@ -5,6 +5,10 @@
 build/
 *.iml
 **/flutter/ephemeral/
+/ios/Flutter/ephemeral/flutter_lldb_helper.py
+/ios/Flutter/ephemeral/flutter_lldbinit
+/macos/Flutter/ephemeral/Flutter-Generated.xcconfig
+/macos/Flutter/ephemeral/flutter_export_environment.sh
 
 # Android
 android/.gradle/
