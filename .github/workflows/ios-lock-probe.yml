@@ -18,7 +18,11 @@ jobs:
           ruby-version: '3.4.7'
       - run: |
           gem install cocoapods -v 1.17.0 --no-document
-          ruby -rcocoapods -rjson -rdigest -ryaml <<'RUBY'
+          gem install json -v 2.21.2 --no-document
+          ruby -rdigest -ryaml <<'RUBY'
+          gem 'json', '2.21.2'
+          require 'json'
+          require 'cocoapods'
           puts "Ruby #{RUBY_VERSION} JSON #{JSON::VERSION}"
           lock = YAML.unsafe_load_file('ios/Podfile.lock')
           packages = YAML.load_file('pubspec.lock')['packages']
@@ -37,6 +41,7 @@ jobs:
               path = Dir.glob("#{name}/{ios,darwin}/#{name}.podspec").first
             end
             spec = Pod::Specification.from_file(Pathname(path).expand_path)
+            puts spec.to_pretty_json if name == 'integration_test'
             checksum = Digest::SHA1.hexdigest(spec.to_pretty_json)
             puts "#{name} #{checksum} #{checksum == lock['SPEC CHECKSUMS'][name] ? 'PASS' : 'DIFF'}"
           end
