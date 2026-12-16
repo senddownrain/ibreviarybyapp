@@ -1,0 +1,50 @@
+name: Reproduce Codemagic CocoaPods resolver
+on:
+  push:
+    branches: [codex/ios-lock-runtime]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          ref: 1b682a75a1dc82762f571bf7a5ba9d7586242e05
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        if: always()
+        with:
+          flutter-version: '3.41.4'
+          cache: true
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4.7'
+      - name: Reproduce release pod installation
+        if: always()
+        run: |
+          set -euo pipefail
+          sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
+          xcodebuild -version
+          gem install cocoapods -v 1.17.0 --no-document
+          pod --version
+          test "$(pod --version)" = 1.17.0
+          flutter pub get --enforce-lockfile
+          cd ios
+          ruby -rcocoapods -rjson <<'RUBY'
+          puts "Ruby #{RUBY_VERSION} JSON #{JSON::VERSION} CocoaPods #{Pod::VERSION}"
+          config = Pod::Config.instance
+          installer = Pod::Installer.new(config.sandbox, config.podfile, config.lockfile)
+          installer.prepare
+          installer.resolve_dependencies
+          installer.send(:write_lockfiles)
+          RUBY
+          git diff -- Podfile Podfile.lock
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-lockfile
+          path: ios/Podfile.lock
+
