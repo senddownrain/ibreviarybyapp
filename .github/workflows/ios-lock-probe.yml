@@ -18,7 +18,22 @@ jobs:
           ruby-version: '3.4.7'
       - run: |
           gem install cocoapods -v 1.17.0 --no-document
-          gem install json -v 2.7.6 --no-document
+          set -euo pipefail
+          # CocoaPods hashes pretty-printed local podspecs. JSON 2.8 changed
+          # empty arrays and objects, invalidating the locked plugin checksums.
+          gem install json --version 2.7.6 --no-document
+          pod_bin=$(mktemp -d)
+          cat > "$pod_bin/pod" <<'RUBY'
+          #!/usr/bin/env ruby
+          gem 'json', '2.7.6'
+          require 'json'
+          ARGV << '--deployment' if ARGV.first == 'install'
+          load Gem.activate_bin_path('cocoapods', 'pod', '1.17.0')
+          RUBY
+          chmod +x "$pod_bin/pod"
+          export PATH="$pod_bin:$PATH"
+          test "$(pod --version)" = 1.17.0
+          pod install --help | grep -- --deployment
           ruby -rdigest -ryaml <<'RUBY'
           gem 'json', '2.7.6'
           require 'json'
