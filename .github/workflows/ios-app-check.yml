@@ -36,7 +36,18 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: Install locked iOS pods
         working-directory: ios
-        run: pod install --deployment
+        run: |
+          pod install --deployment
+          ruby -rxcodeproj -e '
+            project = Xcodeproj::Project.open("Pods/Pods.xcodeproj")
+            project.targets.each do |target|
+              target.build_configurations.each do |config|
+                value = config.build_settings["IPHONEOS_DEPLOYMENT_TARGET"].to_s
+                next unless value.match?(/\A\d+(?:\.\d+)*\z/)
+                abort "#{target.name} (#{config.name}) targets iOS #{value}" if Gem::Version.new(value) < Gem::Version.new("16.0")
+              end
+            end
+          '
       - name: Verify the production packaging contract
         run: |
           python3 -B tool/release/test_ios_stage.py
