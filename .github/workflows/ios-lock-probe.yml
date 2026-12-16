@@ -1,0 +1,44 @@
+name: Recompute local CocoaPods checksums
+on:
+  push:
+    branches: [codex/ios-spec-check]
+permissions:
+  contents: read
+jobs:
+  checksums:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1b682a75a1dc82762f571bf7a5ba9d7586242e05
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4.7'
+      - run: |
+          gem install cocoapods-core -v 1.17.0 --no-document
+          ruby -rcocoapods-core -rjson -rdigest -ryaml <<'RUBY'
+          puts "Ruby #{RUBY_VERSION} JSON #{JSON::VERSION}"
+          lock = YAML.unsafe_load_file('ios/Podfile.lock')
+          packages = YAML.load_file('pubspec.lock')['packages']
+          lock['EXTERNAL SOURCES'].each_key do |name|
+            next if name == 'Flutter'
+            if name == 'integration_test'
+              system("curl","-fsSL","https://raw.githubusercontent.com/flutter/flutter/3.41.4/packages/integration_test/ios/integration_test.podspec","-o","integration_test.podspec",exception:true)
+              path = 'integration_test.podspec'
+            else
+              package = packages.fetch(name)
+              file = "#{name}.tar.gz"
+              system("curl","-fsSL","https://pub.dev/api/archives/#{name}-#{package['version']}.tar.gz","-o",file,exception:true)
+              abort 'pub package digest mismatch' unless Digest::SHA256.file(file).hexdigest == package['description']['sha256']
+              Dir.mkdir(name)
+              system("tar","xzf",file,"-C",name,exception:true)
+              path = Dir.glob("#{name}/{ios,darwin}/#{name}.podspec").first
+            end
+            spec = Pod::Specification.from_file(Pathname(path).expand_path)
+            checksum = Digest::SHA1.hexdigest(spec.to_pretty_json)
+            puts "#{name} #{checksum} #{checksum == lock['SPEC CHECKSUMS'][name] ? 'PASS' : 'DIFF'}"
+          end
+          RUBY
+
