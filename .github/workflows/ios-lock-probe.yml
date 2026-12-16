@@ -1,0 +1,85 @@
+name: iOS lockfile and build number probe
+on:
+  push:
+    branches: [codex/ios-lock-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Check production TestFlight build numbers
+        env:
+          ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+          const { ISSUER, KEY_ID, PRIVATE_KEY } = process.env;
+          const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+          const now = Math.floor(Date.now()/1000);
+          const input = encode({alg:'ES256',kid:KEY_ID,typ:'JWT'}) + '.' +
+            encode({iss:ISSUER,iat:now,exp:now+300,aud:'appstoreconnect-v1'});
+          const signature = sign('sha256',Buffer.from(input),{
+            key:Buffer.from(PRIVATE_KEY,'base64'),dsaEncoding:'ieee-p1363'
+          });
+          async function get(path,params) {
+            const url = new URL('https://api.appstoreconnect.apple.com/v1/'+path);
+            url.search = new URLSearchParams(params);
+            const response = await fetch(url,{headers:{
+              Authorization:'Bearer '+input+'.'+signature.toString('base64url')
+            }});
+            if (!response.ok) throw Error(path+' HTTP '+response.status);
+            const result = await response.json();
+            if (result.links.next) throw Error('More pages required');
+            return result;
+          }
+          const apps = await get('apps',{'filter[bundleId]':'com.prayerbook.app'});
+          if (apps.data.length !== 1) throw Error('Production app unavailable');
+          const builds = await get('builds',{'filter[app]':apps.data[0].id,
+            'filter[preReleaseVersion.version]':'5.0.0',limit:200});
+          const numbers = builds.data.map(b=>b.attributes.version);
+          console.log('Production 5.0.0 builds',JSON.stringify(numbers));
+          if (!numbers.includes('1') || numbers.includes('2')) throw Error('Cannot confirm build 2 is available');
+          JS
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          ref: 1b682a75a1dc82762f571bf7a5ba9d7586242e05
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        if: always()
+        with:
+          flutter-version: '3.41.4'
+          cache: true
+      - name: Reproduce release pod installation
+        if: always()
+        run: |
+          set -euo pipefail
+          sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
+          xcodebuild -version
+          if [[ "$(pod --version)" != 1.17.0 ]]; then
+            gem install cocoapods -v 1.17.0 --no-document
+            export PATH="$(ruby -e 'puts Gem.bindir'):$PATH"
+          fi
+          pod --version
+          test "$(pod --version)" = 1.17.0
+          flutter pub get --enforce-lockfile
+          flutter build ios --config-only --release --no-codesign --no-pub --flavor production \
+            --build-name=5.0.0 --build-number=2 --target lib/main.dart \
+            --dart-define=MYBREV_MOBILE_TRANSPORT=release-v1 --dart-define=CONTENT_DELIVERY_MODE=release-v1 \
+            --dart-define=CONTENT_RELEASE_V1_ROOT=https://malitounik.by/content-release/v1/
+          cd ios
+          if [[ ! -f Pods/Manifest.lock ]]; then pod install; fi
+          git diff -- Podfile Podfile.lock
+          cp Podfile.lock "$RUNNER_TEMP/Podfile.lock"
+          pod install --deployment > /dev/null
+          cmp Podfile.lock "$RUNNER_TEMP/Podfile.lock"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-lockfile
+          path: ios/Podfile.lock
+
