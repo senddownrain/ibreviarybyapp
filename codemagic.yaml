@@ -181,12 +181,14 @@ workflows:
         submit_to_testflight: false
 
   ios-production-build:
-    name: iOS production IPA (build only)
+    name: iOS production IPA and TestFlight upload
     instance_type: mac_mini_m2
     max_build_duration: 60
+    integrations:
+      app_store_connect: MyBrev App Store Connect
     environment:
       flutter: 3.41.4
-      xcode: latest
+      xcode: '26.2'
       cocoapods: default
       groups:
         - mybrev-ios-production
@@ -199,8 +201,40 @@ workflows:
           - profile: malitounik-ios-production-app-store
             environment_variable: PROD_IOS_PROFILE_PATH
     scripts:
+      - name: Resolve the production build number
+        script: |
+          set -euo pipefail
+          # A fixed number supports retries. Set PROD_IOS_BUILD=auto for future releases.
+          if [[ "${PROD_IOS_BUILD:?Set PROD_IOS_BUILD}" != auto ]]; then
+            exit 0
+          fi
+          app_id=$(app-store-connect apps list --bundle-id-identifier com.prayerbook.app --json --log-stream stderr |
+            jq -er 'if length == 1 then .[0].id | select(type == "string" and test("^[0-9]+$")) else empty end')
+          latest=$(app-store-connect get-latest-build-number "$app_id" \
+            --platform IOS --version-string "${PROD_IOS_VERSION:?Set PROD_IOS_VERSION}" --json --log-stream stderr)
+          next=$(printf '%s\n' "$latest" | jq -er '
+            if . == null then 1
+            elif (tostring | test("^(0|[1-9][0-9]{0,9})$")) then tonumber + 1
+            else error("Expected an integer iOS build number")
+            end')
+          printf 'PROD_IOS_BUILD=%s\n' "$next" >> "$CM_ENV"
       - name: Build and verify the approved production IPA
         script: python3 tool/release/mobile_production.py build-codemagic-ios
+      - name: Package the Xcode archive debug symbols
+        script: |
+          set -euo pipefail
+          shopt -s nullglob
+          archives=(build/ios/archive/*.xcarchive)
+          test "${#archives[@]}" -eq 1
+          test -d "${archives[0]}/dSYMs/Runner.app.dSYM"
+          ditto -c -k --keepParent "${archives[0]}/dSYMs" build/production-ios/production-dSYM.zip
     artifacts:
       - build/production-ios/*.ipa
       - build/production-ios/release-evidence.json
+      - build/production-ios/production-dSYM.zip
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
