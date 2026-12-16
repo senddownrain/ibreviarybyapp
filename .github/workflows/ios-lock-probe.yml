@@ -18,9 +18,9 @@ jobs:
           ruby-version: '3.4.7'
       - run: |
           gem install cocoapods -v 1.17.0 --no-document
-          gem install json -v 2.21.2 --no-document
+          gem install json -v 2.7.6 --no-document
           ruby -rdigest -ryaml <<'RUBY'
-          gem 'json', '2.21.2'
+          gem 'json', '2.7.6'
           require 'json'
           require 'cocoapods'
           puts "Ruby #{RUBY_VERSION} JSON #{JSON::VERSION}"
@@ -41,9 +41,10 @@ jobs:
               path = Dir.glob("#{name}/{ios,darwin}/#{name}.podspec").first
             end
             spec = Pod::Specification.from_file(Pathname(path).expand_path)
-            puts spec.to_pretty_json if name == 'integration_test'
+            abort "Missing spec" unless spec.name == name
             checksum = Digest::SHA1.hexdigest(spec.to_pretty_json)
             puts "#{name} #{checksum} #{checksum == lock['SPEC CHECKSUMS'][name] ? 'PASS' : 'DIFF'}"
           end
+            # Match every local plugin to the locked specification.
           RUBY
 
