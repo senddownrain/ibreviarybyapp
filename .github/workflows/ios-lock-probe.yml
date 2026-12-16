@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   checksums:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -17,12 +17,12 @@ jobs:
         with:
           ruby-version: '3.4.7'
       - run: |
-          gem install cocoapods-core -v 1.17.0 --no-document
-          ruby -rcocoapods-core -rjson -rdigest -ryaml <<'RUBY'
+          gem install cocoapods -v 1.17.0 --no-document
+          ruby -rcocoapods -rjson -rdigest -ryaml <<'RUBY'
           puts "Ruby #{RUBY_VERSION} JSON #{JSON::VERSION}"
           lock = YAML.unsafe_load_file('ios/Podfile.lock')
           packages = YAML.load_file('pubspec.lock')['packages']
-          lock['EXTERNAL SOURCES'].each_key do |name|
+          (['firebase_core'] + lock['EXTERNAL SOURCES'].keys).uniq.each do |name|
             next if name == 'Flutter'
             if name == 'integration_test'
               system("curl","-fsSL","https://raw.githubusercontent.com/flutter/flutter/3.41.4/packages/integration_test/ios/integration_test.podspec","-o","integration_test.podspec",exception:true)
