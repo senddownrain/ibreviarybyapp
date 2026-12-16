@@ -497,4 +497,5 @@ if __name__ == "__main__":
     try:
         main()
     except (ValueError, OSError, EOFError, KeyError, struct.error, ET.ParseError, zipfile.BadZipFile) as error:
-        sys.exit(f"Production release: {error}")
+        prefix = "error: " if sys.argv[1:2] == ["stage-ios"] else ""
+        sys.exit(f"{prefix}Production release: {error}")
