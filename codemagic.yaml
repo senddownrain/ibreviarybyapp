@@ -189,7 +189,7 @@ workflows:
     environment:
       flutter: 3.41.4
       xcode: '26.2'
-      cocoapods: default
+      cocoapods: '1.17.0'
       groups:
         - mybrev-ios-production
       ios_signing:
