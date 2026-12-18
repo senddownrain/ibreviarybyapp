@@ -1,12 +1,15 @@
 """Validate native MyBrev Test SDK files and the exported TestFlight IPA."""
 import base64
+import datetime
 import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 CONFIG = Path(__file__).resolve().parents[2] / ".dev-config"
@@ -69,6 +72,79 @@ def verify_ipa(path, build):
         ios(ipa.read(app + "GoogleService-Info.plist"))
 
 
+IOS_TEAM = "QYGFV6QH5U"
+IOS_APPLICATION = f"{IOS_TEAM}.{IOS}"
+
+
+def verify_profile(path):
+    data = subprocess.check_output(["security", "cms", "-D", "-i", path])
+    profile = plistlib.loads(data)
+    entitlements = profile["Entitlements"]
+    attestation = entitlements.get("com.apple.developer.devicecheck.appattest-environment", [])
+    require(entitlements["application-identifier"] == IOS_APPLICATION
+            and not entitlements.get("get-task-allow")
+            and not profile.get("ProvisionedDevices")
+            and not profile.get("ProvisionsAllDevices")
+            and "production" in attestation
+            and profile["ExpirationDate"] > datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+    return profile
+
+
+def codemagic_ios():
+    source = os.environ["DEV_SOURCE_SHA"]
+    number = os.environ["DEV_IOS_BUILD"]
+    require(re.fullmatch(r"[a-f0-9]{40}", source) and re.fullmatch(r"[1-9][0-9]{0,9}", number)
+            and os.environ["CM_BRANCH"] == "develop" and os.environ["CM_COMMIT"] == source)
+    profile = verify_profile(Path(os.environ["DEV_IOS_PROFILE_PATH"]))
+    config = base64.b64decode(os.environ.pop("DEV_FIREBASE_PLIST_BASE64"), validate=True)
+    ios(config)
+    CONFIG.mkdir(exist_ok=True)
+    (CONFIG / "GoogleService-Info.plist").write_bytes(config)
+    with tempfile.TemporaryDirectory() as temp:
+        options = Path(temp) / "ExportOptions.plist"
+        options.write_bytes(plistlib.dumps({
+            "method": "app-store-connect",
+            "destination": "export",
+            "signingStyle": "manual",
+            "teamID": IOS_TEAM,
+            "signingCertificate": "Apple Distribution",
+            "manageAppVersionAndBuildNumber": False,
+            "testFlightInternalTestingOnly": True,
+            "provisioningProfiles": {IOS: profile["Name"]},
+        }))
+        subprocess.run(["xcode-project", "use-profiles",
+                        "--project", "ios/Runner.xcodeproj",
+                        "--profile", os.environ["DEV_IOS_PROFILE_PATH"]], check=True)
+        subprocess.run([
+            "flutter", "build", "ipa", "--release", "--build-number=" + number,
+            "--export-options-plist=" + str(options),
+            "--dart-define=MYBREV_DEV_MOBILE=true",
+            "--dart-define=MYBREV_MOBILE_TRANSPORT=release-v1",
+            "--dart-define=CONTENT_DELIVERY_MODE=release-v1",
+            "--dart-define=CONTENT_RELEASE_V1_ROOT=" + ROOT,
+        ], check=True)
+    (ipa,) = Path("build/ios/ipa").glob("*.ipa")
+    verify_signed_ipa(ipa, number)
+
+
+def verify_signed_ipa(path, build):
+    verify_ipa(path, build)
+    with tempfile.TemporaryDirectory() as temp:
+        subprocess.run(["ditto", "-x", "-k", path, temp], check=True)
+        app = Path(temp) / "Payload/Runner.app"
+        profile = verify_profile(app / "embedded.mobileprovision")
+        subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
+        entitlements = plistlib.loads(subprocess.check_output(
+            ["codesign", "-d", "--entitlements", ":-", app]))
+        require(entitlements["application-identifier"] == IOS_APPLICATION
+                and entitlements["com.apple.developer.team-identifier"] == IOS_TEAM
+                and entitlements["com.apple.developer.devicecheck.appattest-environment"] == "production")
+        subprocess.run(["codesign", "-d", "--extract-certificates", app], cwd=temp, check=True)
+        require((Path(temp) / "codesign0").read_bytes() in profile["DeveloperCertificates"])
+        require(plistlib.loads((app / "GoogleService-Info.plist").read_bytes()) ==
+                plistlib.loads((CONFIG / "GoogleService-Info.plist").read_bytes()))
+
+
 def android(path, build):
     with zipfile.ZipFile(path) as aab:
         resources = aab.read("base/resources.pb")
@@ -88,4 +164,4 @@ def android(path, build):
 
 
 if __name__ == "__main__":
-    {"runner": runner, "android": android, "validate": validate, "stage": stage, "ipa": verify_ipa}[sys.argv[1]](*sys.argv[2:])
+    {"codemagic-ios": codemagic_ios, "signed-ipa": verify_signed_ipa, "runner": runner, "android": android, "validate": validate, "stage": stage, "ipa": verify_ipa}[sys.argv[1]](*sys.argv[2:])

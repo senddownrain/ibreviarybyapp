@@ -150,23 +150,11 @@ platform :ios do
   # the API key, applied to the Runner target only and only for this build
   # (CocoaPods targets keep their own settings; the project is restored).
   def signed_archive(api_key)
-    if dev_mobile
-      setup_ci(force: true)
-      cert = secret_file(path_var: "DEV_P12_PATH", base64_var: "DEV_P12", name: "distribution.p12")
-      import_certificate(certificate_path: cert, certificate_password: ENV.fetch("DEV_P12_PASSWORD"),
-                         keychain_name: ENV.fetch("MATCH_KEYCHAIN_NAME"), keychain_password: ENV.fetch("MATCH_KEYCHAIN_PASSWORD"))
-      path = secret_file(path_var: "DEV_PROFILE_PATH", base64_var: "DEV_PROFILE", name: "test.mobileprovision")
-      data = FastlaneCore::ProvisioningProfile.parse(path)
-      UI.user_error!("Wrong MyBrev Test profile") unless data.dig("Entitlements", "application-identifier") == "#{IOS_TEAM_ID}.#{IOS_BUNDLE_ID}"
-      install_provisioning_profile(path: path)
-      profile = data.fetch("Name")
-    else
-      get_certificates(api_key: api_key, team_id: IOS_TEAM_ID, development: false,
+    get_certificates(api_key: api_key, team_id: IOS_TEAM_ID, development: false,
                      output_path: File.join(ROOT, "build/ios/signing"))
-      get_provisioning_profile(api_key: api_key, app_identifier: IOS_BUNDLE_ID, team_id: IOS_TEAM_ID,
+    get_provisioning_profile(api_key: api_key, app_identifier: IOS_BUNDLE_ID, team_id: IOS_TEAM_ID,
                              output_path: File.join(ROOT, "build/ios/signing"))
-      profile = lane_context[SharedValues::SIGH_NAME]
-    end
+    profile = lane_context[SharedValues::SIGH_NAME]
     project = File.join(ROOT, "ios/Runner.xcodeproj")
     begin
       update_code_signing_settings(
@@ -183,7 +171,6 @@ platform :ios do
         skip_package_dependencies_resolution: true,
         export_options: {
           signingStyle: "manual",
-          **(dev_mobile ? { manageAppVersionAndBuildNumber: false, testFlightInternalTestingOnly: true } : {}),
           teamID: IOS_TEAM_ID,
           provisioningProfiles: { IOS_BUNDLE_ID => profile },
         },
@@ -216,8 +203,27 @@ platform :ios do
        File.join(ROOT, "build/ios/iphoneos/Runner.app"))
   end
 
+  desc "Upload a verified Codemagic IPA for internal TestFlight"
+  lane :deliver_dev do
+    ipa = ENV.fetch("DEV_IPA")
+    build = ENV.fetch("DEV_IOS_BUILD")
+    sh("python3", File.join(ROOT, "tool/release/dev_mobile.py"), "signed-ipa", ipa, build)
+    api_key = asc_api_key
+    UI.user_error!("Build number already used in TestFlight") if build.to_i <= latest_build(api_key)
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: ipa,
+      app_identifier: IOS_BUNDLE_ID,
+      distribute_external: false,
+      submit_beta_review: false,
+      skip_submission: true,
+      wait_processing_timeout_duration: 900,
+    )
+  end
+
   desc "Signed IPA → App Store Connect → TestFlight (never App Store review)"
   lane :beta do
+    UI.user_error!("Use Codemagic ios-dev and the deliver_dev lane for DEV") if dev_mobile
     require_clean_tree
     api_key = asc_api_key
     name, pubspec_build = pubspec_version

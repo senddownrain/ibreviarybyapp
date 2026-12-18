@@ -33,7 +33,7 @@ jobs:
           echo "flutter=$(bash tool/release/flutter_version.sh)" >> "$GITHUB_OUTPUT"
           android=false
           ios=false
-          if ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- lib assets fonts android ios pubspec.yaml pubspec.lock fastlane Gemfile Gemfile.lock tool/release .github/workflows/dev-infra.yml; then
+          if ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- lib assets fonts android ios pubspec.yaml pubspec.lock fastlane Gemfile Gemfile.lock tool/release codemagic.yaml .github/workflows/dev-infra.yml; then
             android=true
             ios=true
           else
@@ -143,22 +143,78 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  ios:
+  ios-build:
     needs: verify
-    if: needs.verify.outputs.ios == 'true'
+    if: needs.verify.outputs.ios == 'true' && github.event.head_commit.message != 'dev-ios-check'
     environment: development
     permissions: {contents: read}
-    concurrency: dev-mobile-ios
+    concurrency: dev-mobile-ios-build
+    outputs:
+      artifact: ${{ steps.ipa.outputs.artifact }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dev-sdk-${{ github.run_id }}
+          path: .dev-config
+      - name: Build and sign with Codemagic
+        env:
+          DEV_CODEMAGIC_API_TOKEN: ${{ secrets.DEV_CODEMAGIC_API_TOKEN }}
+          READY: ${{ secrets.DEV_APP_STORE_CONNECT_ISSUER_ID != '' && secrets.DEV_APP_STORE_CONNECT_KEY_ID != '' && secrets.DEV_APP_STORE_CONNECT_PRIVATE_KEY_BASE64 != '' }}
+        run: |
+          test "$READY" = true && test -n "$DEV_CODEMAGIC_API_TOKEN" || { echo "::error::Missing DEV Codemagic or App Store Connect secrets"; exit 1; }
+          python3 tool/release/dev_codemagic.py
+      - id: ipa
+        run: echo "artifact=mybrev-test-ipa-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.ipa.outputs.artifact }}
+          path: dev-ios/
+          if-no-files-found: error
+          retention-days: 7
+
+  ios-deliver:
+    needs: ios-build
+    environment: development
+    permissions: {contents: read}
+    concurrency: dev-mobile-ios-delivery
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dev-sdk-${{ github.run_id }}
+          path: .dev-config
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.ios-build.outputs.artifact }}
+          path: dev-ios
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: Deliver to internal TestFlight
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.DEV_APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.DEV_APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_BASE64: ${{ secrets.DEV_APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
+        run: bundle exec fastlane ios deliver_dev
+
+  ios-check:
+    needs: verify
+    if: needs.verify.outputs.ios == 'true' && github.event.head_commit.message == 'dev-ios-check'
+    environment: development
+    permissions: {contents: read}
     runs-on: macos-15
     timeout-minutes: 60
-    env:
-      CHECK_ONLY: ${{ github.event.head_commit.message == 'dev-ios-check' }}
     steps:
-      - name: Check DEV signing before installing tools
-        if: env.CHECK_ONLY != 'true'
-        env:
-          READY: ${{ secrets.DEV_IOS_DISTRIBUTION_P12_BASE64 != '' && secrets.DEV_IOS_DISTRIBUTION_PASSWORD != '' && secrets.DEV_IOS_PROFILE_BASE64 != '' && secrets.DEV_APP_STORE_CONNECT_ISSUER_ID != '' && secrets.DEV_APP_STORE_CONNECT_KEY_ID != '' && secrets.DEV_APP_STORE_CONNECT_PRIVATE_KEY_BASE64 != '' }}
-        run: test "$READY" = true || { echo "::error::Missing development iOS secrets (DEV_MOBILE_RUNBOOK.md)"; exit 1; }
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
@@ -175,18 +231,6 @@ jobs:
           ruby-version: '3.4'
           bundler-cache: true
       - name: Verify the packaged Runner without signing or publishing
-        if: env.CHECK_ONLY == 'true'
         env:
           MYBREV_DEV_MOBILE: 'true'
         run: bundle exec fastlane ios dev_check
-      - name: Sign Runner and upload to internal TestFlight
-        if: env.CHECK_ONLY != 'true'
-        env:
-          MYBREV_DEV_MOBILE: 'true'
-          DEV_P12: ${{ secrets.DEV_IOS_DISTRIBUTION_P12_BASE64 }}
-          DEV_P12_PASSWORD: ${{ secrets.DEV_IOS_DISTRIBUTION_PASSWORD }}
-          DEV_PROFILE: ${{ secrets.DEV_IOS_PROFILE_BASE64 }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.DEV_APP_STORE_CONNECT_ISSUER_ID }}
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.DEV_APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_PRIVATE_KEY_BASE64: ${{ secrets.DEV_APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
-        run: bundle exec fastlane ios beta

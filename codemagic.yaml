@@ -180,6 +180,26 @@ workflows:
         # Connect → TestFlight; the App Store version is never submitted.
         submit_to_testflight: false
 
+  ios-dev:
+    name: MyBrev Test DEV IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.41.4
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        certificates:
+          - mybrev-existing-distribution
+        provisioning_profiles:
+          - profile: malitounik-dev-app-store
+            environment_variable: DEV_IOS_PROFILE_PATH
+    scripts:
+      - name: Build and verify signed DEV IPA
+        script: python3 tool/release/dev_mobile.py codemagic-ios
+    artifacts:
+      - build/ios/ipa/*.ipa
+
   ios-production-build:
     name: iOS production IPA (build only)
     instance_type: mac_mini_m2

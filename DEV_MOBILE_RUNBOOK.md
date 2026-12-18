@@ -1,6 +1,6 @@
 # MyBrev Test · DEV
 
-GitHub Actions → DEV infrastructure, ветка `develop`, environment `development`. WIF принимает только push из этого репозитория через `.github/workflows/dev-infra.yml`. Изменения приложения запускают iOS и, если включена доставка Android, Android. Очереди платформ независимы. Номер выбирается выше доступных номеров магазина с учётом времени UTC и pubspec. При конфликте перед отправкой сборка останавливается.
+GitHub Actions → DEV infrastructure, ветка `develop`, environment `development`. WIF принимает только push из этого репозитория через `.github/workflows/dev-infra.yml`. Изменения приложения запускают Codemagic для iOS и, если включена доставка Android, сборку Android. Очереди платформ независимы. Номер выбирается выше доступных номеров магазина с учётом времени UTC и pubspec. При конфликте перед отправкой сборка останавливается.
 
 Для доставки только iOS включите workflow командой `gh workflow enable dev-infra.yml`. В актуальном чистом `develop` создайте пустой коммит `git commit --allow-empty -m dev-ios` и отправьте его через `git push origin develop`. Для проверки упаковки Runner без подписи, ключей и загрузки используйте сообщение `dev-ios-check`.
 
@@ -11,7 +11,8 @@ GitHub Actions → DEV infrastructure, ветка `develop`, environment `develo
 Добавить только в [development](https://github.com/senddownrain/ibreviarybyapp/settings/environments) следующие secrets. Имена DEV_ не дублировать на уровне repository или organization. Файлы кодировать base64 без переноса строк.
 
 - Существующий upload key by.mybrev.playtest2026 — `DEV_ANDROID_KEYSTORE_BASE64`, `DEV_ANDROID_KEYSTORE_PASSWORD`, `DEV_ANDROID_KEY_ALIAS`, `DEV_ANDROID_KEY_PASSWORD`. Для Google Play alpha — `DEV_GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64` с правами на тестовые релизы только MyBrev Test.
-- App Store Connect для by.mybrev.testflight2026 — `DEV_APP_STORE_CONNECT_ISSUER_ID`, `DEV_APP_STORE_CONNECT_KEY_ID`, `DEV_APP_STORE_CONNECT_PRIVATE_KEY_BASE64` (p8). Для чистого macOS runner экспортировать существующий Apple Distribution с приватным ключом команды QYGFV6QH5U в `DEV_IOS_DISTRIBUTION_P12_BASE64`, пароль в `DEV_IOS_DISTRIBUTION_PASSWORD`, действующий App Store profile MyBrev Test с App Attest в `DEV_IOS_PROFILE_BASE64`. Проверить автоматическую раздачу внутренней группе TestFlight. Экспорт IPA использует testFlightInternalTestingOnly. Внешние группы и App Store Review не используются.
+- GitHub Actions использует `DEV_CODEMAGIC_API_TOKEN` для запуска `ios-dev` на точном коммите `develop`. Codemagic подписывает IPA сохранёнными `mybrev-existing-distribution` и `malitounik-dev-app-store`. В Codemagic передаются только команды запуска и параметры сборки, включая публичный Firebase SDK plist. Подписанный IPA возвращается в Actions для проверки подписи, Bundle ID, номера сборки и Firebase SDK plist.
+- Для загрузки в App Store Connect используются `DEV_APP_STORE_CONNECT_ISSUER_ID`, `DEV_APP_STORE_CONNECT_KEY_ID` и `DEV_APP_STORE_CONNECT_PRIVATE_KEY_BASE64`. IPA экспортируется для внутреннего TestFlight. В App Store Connect включите автоматическое распространение для существующей внутренней группы MyBrev Test.
 
 ## Проверка
 
