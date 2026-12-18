@@ -70,9 +70,9 @@ jobs:
             echo "::error::Dispatch on main and supply the full approved Git SHA."
             exit 1
           fi
-          if ! git merge-base --is-ancestor "$APPROVED_SHA" "$GITHUB_SHA" ||
+          if [[ "$APPROVED_SHA" != "$GITHUB_SHA" ]] ||
             ! git cat-file -e "$APPROVED_SHA:tool/release/mobile_production.py"; then
-            echo "::error::The approved commit must be in main history and contain the production build tool."
+            echo "::error::The approved commit must match the current main tip and contain the production build tool."
             exit 1
           fi
           case "$PLATFORM:$DESTINATION" in
@@ -86,7 +86,7 @@ jobs:
 
   build:
     needs: authorize
-    environment: mobile-production-${{ inputs.platform }}
+    environment: production
     # Register an isolated runner for this approved run only. Signing material is local.
     runs-on: [self-hosted, "mobile-production-${{ inputs.platform }}-${{ github.run_id }}"]
     timeout-minutes: 60
