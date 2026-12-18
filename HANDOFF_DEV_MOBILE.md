@@ -23,3 +23,7 @@ firebase apps:sdkconfig IOS 1:1014733316034:ios:b7888019eeb8de6f2ec05b -o .dev-c
 **Осталось** подключить SDK к playtest и тестовой схеме Xcode. В main тестовые конфиги и `lib/firebase_options.dart` ещё указывают на production. Разделить bootstrap в `lib/services/firebase_bootstrap.dart`, сохранить production guard и emulator. При обновлении старого тестового приложения исключить повторное использование Auth, grant, кэшей и очередей другого проекта, сохранить пользовательские данные на устройстве. Проверить App Check отдельно для DEV.
 
 **Приёмка** — неверные ID и ROOT останавливают запуск до сети. Проверить упакованные конфиги и подписи, native smoke Android/iOS, CDN и офлайн, активацию и отказ чужому профилю. Production остаётся com.prayerbook.app / ibreviaryby. Публикация в магазины в DEV-1 не выполнялась.
+
+## DEV-1.1
+
+Flutter, CDN, Auth и активация кодов работают на Spark. Переход DEV на Blaze не требует новых Dart defines, SDK-конфигов, секретов или WIF-ролей. `canonicalCatalog` нужен Web-редактору. [Биллинг DEV](https://github.com/senddownrain/mybrev/blob/develop/docs/dev-blaze.md).
