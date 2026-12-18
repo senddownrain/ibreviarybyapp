@@ -208,6 +208,14 @@ platform :ios do
     sh("python3", File.join(ROOT, "tool/release/mobile_production.py"), "check-ios-signing")
   end
 
+  desc "Build and verify the DEV Runner without store credentials"
+  lane :dev_check do
+    UI.user_error!("Requires DEV") unless dev_mobile
+    flutter("build", "ios", "--release", "--no-codesign", *dev_flags)
+    sh("python3", File.join(ROOT, "tool/release/dev_mobile.py"), "runner",
+       File.join(ROOT, "build/ios/iphoneos/Runner.app"))
+  end
+
   desc "Signed IPA → App Store Connect → TestFlight (never App Store review)"
   lane :beta do
     require_clean_tree

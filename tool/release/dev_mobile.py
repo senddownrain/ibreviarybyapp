@@ -55,6 +55,12 @@ def stage(output):
     shutil.copyfile(source / "GoogleService-Info.plist", Path(output) / "GoogleService-Info.plist")
 
 
+def runner(path):
+    app = Path(path)
+    require(plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"] == IOS)
+    ios((app / "GoogleService-Info.plist").read_bytes())
+
+
 def verify_ipa(path, build):
     with zipfile.ZipFile(path) as ipa:
         app = "Payload/Runner.app/"
@@ -82,4 +88,4 @@ def android(path, build):
 
 
 if __name__ == "__main__":
-    {"android": android, "validate": validate, "stage": stage, "ipa": verify_ipa}[sys.argv[1]](*sys.argv[2:])
+    {"runner": runner, "android": android, "validate": validate, "stage": stage, "ipa": verify_ipa}[sys.argv[1]](*sys.argv[2:])
