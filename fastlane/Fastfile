@@ -205,8 +205,9 @@ platform :ios do
 
   desc "Upload a verified Codemagic IPA for internal TestFlight"
   lane :deliver_dev do
-    ipa = ENV.fetch("DEV_IPA")
-    build = ENV.fetch("DEV_IOS_BUILD")
+    ipa = File.join(ROOT, "dev-ios/MyBrevTest.ipa")
+    build = File.read(File.join(ROOT, "dev-ios/build-number.txt")).strip
+    UI.user_error!("Invalid DEV build number") unless build.match?(/\A[1-9][0-9]{0,9}\z/)
     sh("python3", File.join(ROOT, "tool/release/dev_mobile.py"), "signed-ipa", ipa, build)
     api_key = asc_api_key
     UI.user_error!("Build number already used in TestFlight") if build.to_i <= latest_build(api_key)
