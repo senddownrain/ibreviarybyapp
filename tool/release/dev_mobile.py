@@ -115,14 +115,22 @@ def codemagic_ios():
         subprocess.run(["xcode-project", "use-profiles",
                         "--project", "ios/Runner.xcodeproj",
                         "--profile", os.environ["DEV_IOS_PROFILE_PATH"]], check=True)
-        subprocess.run([
-            "flutter", "build", "ipa", "--release", "--build-number=" + number,
-            "--export-options-plist=" + str(options),
-            "--dart-define=MYBREV_DEV_MOBILE=true",
-            "--dart-define=MYBREV_MOBILE_TRANSPORT=release-v1",
-            "--dart-define=CONTENT_DELIVERY_MODE=release-v1",
-            "--dart-define=CONTENT_RELEASE_V1_ROOT=" + ROOT,
-        ], check=True)
+        logfile = Path("build/dev-ios/flutter-build.log")
+        logfile.parent.mkdir(parents=True, exist_ok=True)
+        with logfile.open("w", encoding="utf-8") as log:
+            result = subprocess.run([
+                "flutter", "build", "ipa", "--release", "--verbose",
+                "--build-number=" + number, "--export-options-plist=" + str(options),
+                "--dart-define=MYBREV_DEV_MOBILE=true",
+                "--dart-define=MYBREV_MOBILE_TRANSPORT=release-v1",
+                "--dart-define=CONTENT_DELIVERY_MODE=release-v1",
+                "--dart-define=CONTENT_RELEASE_V1_ROOT=" + ROOT,
+            ], stdout=log, stderr=subprocess.STDOUT)
+        if result.returncode:
+            lines = logfile.read_text(encoding="utf-8", errors="replace").splitlines()
+            for line in [line for line in lines if re.search(r"error:|failed|invocation.*xcode", line, re.I)][-25:]:
+                print(line)
+            raise SystemExit("Flutter could not archive or export the DEV IPA")
     (ipa,) = Path("build/ios/ipa").glob("*.ipa")
     verify_signed_ipa(ipa, number)
 
