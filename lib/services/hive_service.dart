@@ -308,8 +308,9 @@ class HiveService {
   /// interrupted before the person answers.
   static Future<void> _markFirstLaunch() async {
     if (await Hive.boxExists(metaBoxName) ||
-        (devMobile && await Hive.boxExists("meta")))
+        (devMobile && await Hive.boxExists('meta'))) {
       return;
+    }
     final settings = await Hive.openBox(_settingsBoxName);
     if (settings.isNotEmpty) return;
     await settings.put(onboardingKey, onboardingPending);

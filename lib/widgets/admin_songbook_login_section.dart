@@ -84,15 +84,17 @@ class _AdminLoginDialogState extends State<_AdminLoginDialog> {
       }
       if (mounted) Navigator.of(context).pop();
     } on FirebaseAuthException {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error = 'Не атрымалася ўвайсці. Праверце email і пароль.',
         );
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error = 'Не атрымалася праверыць доступ. Праверце злучэнне.',
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

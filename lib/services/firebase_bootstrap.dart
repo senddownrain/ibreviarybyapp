@@ -65,8 +65,12 @@ Future<void> ensureFirebaseInitialized({
 
 FirebaseApp get clientApp =>
     devMobile ? Firebase.app('malitounik-dev') : Firebase.app();
-FirebaseAuth get clientAuth => FirebaseAuth.instanceFor(app: clientApp);
-FirebaseFirestore get clientDb => FirebaseFirestore.instanceFor(app: clientApp);
+FirebaseAuth get clientAuth => devMobile
+    ? FirebaseAuth.instanceFor(app: clientApp)
+    : FirebaseAuth.instance;
+FirebaseFirestore get clientDb => devMobile
+    ? FirebaseFirestore.instanceFor(app: clientApp)
+    : FirebaseFirestore.instance;
 
 void checkDevMobile(
   TargetPlatform platform,

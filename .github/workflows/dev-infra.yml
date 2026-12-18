@@ -116,8 +116,9 @@ jobs:
       - run: |
           ruby -c fastlane/Fastfile
           flutter pub get
+          flutter analyze --no-fatal-infos
           flutter test --dart-define=MYBREV_DEV_MOBILE=true test/services/dev_mobile_test.dart
-          flutter test test/services/firebase_bootstrap_test.dart test/services/firebase_app_check_test.dart test/content_release_v1_updater_test.dart test/content_offline_test.dart test/priest_access_test.dart
+          flutter test test/services/firebase_bootstrap_test.dart test/services/firebase_app_check_test.dart test/content_release_v1_updater_test.dart test/content_offline_test.dart test/priest_access_test.dart test/native_offline_catalog_test.dart test/priest_access_settings_test.dart
           git restore -- ios/Runner/GeneratedPluginRegistrant.h ios/Runner/GeneratedPluginRegistrant.m linux/flutter macos/Flutter/GeneratedPluginRegistrant.swift
       - name: Build signed playtest and deliver to alpha
         env:

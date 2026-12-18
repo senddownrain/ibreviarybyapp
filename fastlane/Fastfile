@@ -183,7 +183,7 @@ platform :ios do
         skip_package_dependencies_resolution: true,
         export_options: {
           signingStyle: "manual",
-          manageAppVersionAndBuildNumber: false,
+          **(dev_mobile ? { manageAppVersionAndBuildNumber: false, testFlightInternalTestingOnly: true } : {}),
           teamID: IOS_TEAM_ID,
           provisioningProfiles: { IOS_BUNDLE_ID => profile },
         },

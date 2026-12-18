@@ -9,7 +9,7 @@ GitHub Actions → DEV infrastructure, ветка `develop`, environment `develo
 Добавить только в [development](https://github.com/senddownrain/ibreviarybyapp/settings/environments) следующие secrets. Имена DEV_ не дублировать на уровне repository или organization. Файлы кодировать base64 без переноса строк.
 
 - Существующий upload key by.mybrev.playtest2026 — `DEV_ANDROID_KEYSTORE_BASE64`, `DEV_ANDROID_KEYSTORE_PASSWORD`, `DEV_ANDROID_KEY_ALIAS`, `DEV_ANDROID_KEY_PASSWORD`. Для Google Play alpha — `DEV_GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64` с правами на тестовые релизы только MyBrev Test.
-- App Store Connect для by.mybrev.testflight2026 — `DEV_APP_STORE_CONNECT_ISSUER_ID`, `DEV_APP_STORE_CONNECT_KEY_ID`, `DEV_APP_STORE_CONNECT_PRIVATE_KEY_BASE64` (p8). Для чистого macOS runner экспортировать существующий Apple Distribution с приватным ключом команды QYGFV6QH5U в `DEV_IOS_DISTRIBUTION_P12_BASE64`, пароль в `DEV_IOS_DISTRIBUTION_PASSWORD`, действующий App Store profile MyBrev Test с App Attest в `DEV_IOS_PROFILE_BASE64`. Проверить автоматическую раздачу внутренней группе TestFlight. Внешние группы и App Store Review не используются.
+- App Store Connect для by.mybrev.testflight2026 — `DEV_APP_STORE_CONNECT_ISSUER_ID`, `DEV_APP_STORE_CONNECT_KEY_ID`, `DEV_APP_STORE_CONNECT_PRIVATE_KEY_BASE64` (p8). Для чистого macOS runner экспортировать существующий Apple Distribution с приватным ключом команды QYGFV6QH5U в `DEV_IOS_DISTRIBUTION_P12_BASE64`, пароль в `DEV_IOS_DISTRIBUTION_PASSWORD`, действующий App Store profile MyBrev Test с App Attest в `DEV_IOS_PROFILE_BASE64`. Проверить автоматическую раздачу внутренней группе TestFlight. Экспорт IPA использует testFlightInternalTestingOnly. Внешние группы и App Store Review не используются.
 
 ## Проверка
 
@@ -27,5 +27,5 @@ flutter test test/services/firebase_bootstrap_test.dart test/services/firebase_a
 ```
 
 1. На прежней установке сохранить молитву, заметку и закладку. Обновить без удаления через Play alpha или TestFlight. APK из Actions подписан upload key и может не совпадать с Play App Signing. Не удалять данные для обхода несовпадения.
-2. Проверить личные данные, отсутствие прежнего сеанса и защищённых текстов. Активировать dev-alpha, проверить отказ для чужого профиля dev-beta. Проверить метрики App Check в malitounik-dev для Play Integrity и App Attest. Не ослаблять enforcement.
+2. Проверить личные данные, отсутствие прежнего сеанса и защищённых текстов. Активировать dev-alpha, проверить отказ для чужого профиля dev-beta. Сверить строки `[AppCheck] DEV` в логах устройства и метрики App Check в malitounik-dev для Play Integrity и App Attest. Не ослаблять enforcement.
 3. Проверить трафик Firebase только malitounik-dev, CDN https://malitounik-dev.web.app/content-release/v1/ и отсутствие production, аналитики и Sentry. Отключить сеть, перезапустить и прочитать сохранённое поколение. При первой установке офлайн доступен встроенный контент. После восстановления сети проверить обновление.
