@@ -28,18 +28,21 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           ANDROID_DELIVERY_ENABLED: ${{ vars.DEV_ANDROID_DELIVERY_ENABLED }}
+          RESUME_REQUESTED: ${{ github.event.head_commit.message == 'dev-ios-resume' }}
         run: |
           set -euo pipefail
           echo "flutter=$(bash tool/release/flutter_version.sh)" >> "$GITHUB_OUTPUT"
           android=false
           ios=false
-          if ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- lib assets fonts android ios pubspec.yaml pubspec.lock fastlane Gemfile Gemfile.lock tool/release codemagic.yaml .github/workflows/dev-infra.yml; then
+          if [[ "$RESUME_REQUESTED" == true ]]; then
+            ios=true
+          elif ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- lib assets fonts android ios pubspec.yaml pubspec.lock fastlane Gemfile Gemfile.lock tool/release codemagic.yaml .github/workflows/dev-infra.yml; then
             android=true
             ios=true
           else
             case "$(git log -1 --format=%s)" in
               dev-android) android=true ;;
-              dev-ios|dev-ios-check) ios=true ;;
+              dev-ios|dev-ios-check|dev-ios-resume) ios=true ;;
               dev-mobile) android=true; ios=true ;;
             esac
           fi
@@ -164,9 +167,12 @@ jobs:
       - name: Build and sign with Codemagic
         env:
           DEV_CODEMAGIC_API_TOKEN: ${{ secrets.DEV_CODEMAGIC_API_TOKEN }}
+          DEV_CODEMAGIC_RESUME_BUILD: ${{ github.event.head_commit.message == 'dev-ios-resume' && vars.DEV_CODEMAGIC_RESUME_BUILD || '' }}
+          RESUME_REQUESTED: ${{ github.event.head_commit.message == 'dev-ios-resume' }}
           READY: ${{ secrets.DEV_APP_STORE_CONNECT_ISSUER_ID != '' && secrets.DEV_APP_STORE_CONNECT_KEY_ID != '' && secrets.DEV_APP_STORE_CONNECT_PRIVATE_KEY_BASE64 != '' }}
         run: |
           test "$READY" = true && test -n "$DEV_CODEMAGIC_API_TOKEN" || { echo "::error::Missing DEV Codemagic or App Store Connect secrets"; exit 1; }
+          if [[ "$RESUME_REQUESTED" == true ]]; then test -n "$DEV_CODEMAGIC_RESUME_BUILD"; fi
           python3 tool/release/dev_codemagic.py
       - id: ipa
         run: echo "artifact=mybrev-test-ipa-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
