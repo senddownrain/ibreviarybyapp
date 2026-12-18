@@ -1,8 +1,10 @@
 # MyBrev Test · DEV
 
-GitHub Actions → DEV infrastructure, ветка `develop`, environment `development`. WIF принимает только push из этого репозитория через `.github/workflows/dev-infra.yml`. Изменения приложения запускают оба задания. Очереди платформ независимы. Номер выбирается выше доступных номеров магазина с учётом времени UTC и pubspec. При конфликте перед отправкой сборка останавливается.
+GitHub Actions → DEV infrastructure, ветка `develop`, environment `development`. WIF принимает только push из этого репозитория через `.github/workflows/dev-infra.yml`. Изменения приложения запускают iOS и, если включена доставка Android, Android. Очереди платформ независимы. Номер выбирается выше доступных номеров магазина с учётом времени UTC и pubspec. При конфликте перед отправкой сборка останавливается.
 
-Для повтора одного задания выберите Re-run job в исходном push (SDK artifact хранится 7 дней) или из чистого актуального develop выполните `git commit --allow-empty -m dev-android` и `git push origin develop`. Для iOS укажите `dev-ios`, для обоих — `dev-mobile`. Ручное подтверждение не требуется. Для проверки упаковки Runner без подписи, ключей и загрузки используйте пустой коммит с сообщением `dev-ios-check`.
+Для доставки только iOS включите workflow командой `gh workflow enable dev-infra.yml`. В актуальном чистом `develop` создайте пустой коммит `git commit --allow-empty -m dev-ios` и отправьте его через `git push origin develop`. Для проверки упаковки Runner без подписи, ключей и загрузки используйте сообщение `dev-ios-check`.
+
+Пока Google не активировал новый upload key, оставьте переменную `DEV_ANDROID_DELIVERY_ENABLED` в environment `development` равной `false` или незаданной. Для первой доставки Android после активации установите переменную в `true` и отправьте новый пустой коммит с сообщением `dev-android`. Для обеих платформ используйте `dev-mobile`. После изменения переменной используйте новый push. Старые запуски могут использовать прежний workflow или ранее выбранные задания.
 
 ## Однократная настройка владельцем
 

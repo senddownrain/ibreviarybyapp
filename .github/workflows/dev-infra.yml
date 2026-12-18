@@ -27,6 +27,7 @@ jobs:
       - id: plan
         env:
           BEFORE: ${{ github.event.before }}
+          ANDROID_DELIVERY_ENABLED: ${{ vars.DEV_ANDROID_DELIVERY_ENABLED }}
         run: |
           set -euo pipefail
           echo "flutter=$(bash tool/release/flutter_version.sh)" >> "$GITHUB_OUTPUT"
@@ -41,6 +42,9 @@ jobs:
               dev-ios|dev-ios-check) ios=true ;;
               dev-mobile) android=true; ios=true ;;
             esac
+          fi
+          if [[ "$ANDROID_DELIVERY_ENABLED" != true ]]; then
+            android=false
           fi
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
