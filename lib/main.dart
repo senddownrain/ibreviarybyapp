@@ -1,8 +1,8 @@
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -42,19 +42,28 @@ void main() async {
   // Bundled Belarusian hyphenation patterns (no network); prose falls back to
   // the adaptive alignment until they are loaded.
   unawaited(BelarusianHyphenation.ensureLoaded());
-  if (appFlavor == 'production') {
+  if (devMobile) {
+    if (appFlavor == 'production' ||
+        const bool.fromEnvironment('PRIEST_USE_EMULATORS')) {
+      throw StateError('Mixed mobile environments');
+    }
+    await initializeDevMobile();
+  } else if (appFlavor == 'production') {
     await ensureProductionFirebaseInitialized();
+  } else if (!kIsWeb &&
+      ((appFlavor == 'playtest' &&
+              !const bool.fromEnvironment('PRIEST_USE_EMULATORS')) ||
+          kReleaseMode)) {
+    throw StateError('Test releases require DEV mobile configuration');
   } else {
     await ensureFirebaseInitialized(
       options: DefaultFirebaseOptions.currentPlatform,
     );
   }
   // Start provider registration while local startup continues.
-  unawaited(activateFirebaseAppCheck(Firebase.app()));
+  unawaited(activateFirebaseAppCheck(clientApp));
   if (!kIsWeb) {
-    FirebaseFirestore.instance.settings = const Settings(
-      persistenceEnabled: true,
-    );
+    clientDb.settings = const Settings(persistenceEnabled: true);
   }
   if (const bool.fromEnvironment('PRIEST_USE_EMULATORS')) {
     const host = String.fromEnvironment('FIREBASE_EMULATOR_HOST');
@@ -63,11 +72,11 @@ void main() async {
         'Firebase emulators require a debug build and a local host',
       );
     }
-    FirebaseFirestore.instance.useFirestoreEmulator(
+    clientDb.useFirestoreEmulator(
       host,
       const int.fromEnvironment('FIRESTORE_EMULATOR_PORT', defaultValue: 8089),
     );
-    await FirebaseAuth.instance.useAuthEmulator(
+    await clientAuth.useAuthEmulator(
       host,
       const int.fromEnvironment(
         'FIREBASE_AUTH_EMULATOR_PORT',
@@ -78,9 +87,7 @@ void main() async {
   await HiveService.init();
   if (!kIsWeb) {
     try {
-      await HiveService.sanitizeLegacyFirestoreCache(
-        FirebaseFirestore.instance.clearPersistence,
-      );
+      await HiveService.sanitizeLegacyFirestoreCache(clientDb.clearPersistence);
     } catch (_) {
       debugPrint('[PriestAccess] Legacy Firestore cache cleanup will retry.');
     }

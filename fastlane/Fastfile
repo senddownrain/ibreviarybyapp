@@ -56,6 +56,23 @@ def flutter(*args, **options)
   end
 end
 
+def dev_mobile
+  ENV["MYBREV_DEV_MOBILE"] == "true"
+end
+
+def dev_flags
+  return [] unless dev_mobile
+
+  %w[--dart-define=MYBREV_DEV_MOBILE=true --dart-define=MYBREV_MOBILE_TRANSPORT=release-v1
+             --dart-define=CONTENT_DELIVERY_MODE=release-v1
+             --dart-define=CONTENT_RELEASE_V1_ROOT=https://malitounik-dev.web.app/content-release/v1/]
+end
+
+# Re-runs can arrive before the last upload appears in a store query.
+def dev_floor
+  dev_mobile ? Time.now.utc.to_i - 1_700_000_000 : 0
+end
+
 def git_sha
   sh("git", "-C", ROOT, "rev-parse", "--short=12", "HEAD", log: false).strip
 end
@@ -133,11 +150,23 @@ platform :ios do
   # the API key, applied to the Runner target only and only for this build
   # (CocoaPods targets keep their own settings; the project is restored).
   def signed_archive(api_key)
-    get_certificates(api_key: api_key, team_id: IOS_TEAM_ID, development: false,
+    if dev_mobile
+      setup_ci(force: true)
+      cert = secret_file(path_var: "DEV_P12_PATH", base64_var: "DEV_P12", name: "distribution.p12")
+      import_certificate(certificate_path: cert, certificate_password: ENV.fetch("DEV_P12_PASSWORD"),
+                         keychain_name: ENV.fetch("MATCH_KEYCHAIN_NAME"), keychain_password: ENV.fetch("MATCH_KEYCHAIN_PASSWORD"))
+      path = secret_file(path_var: "DEV_PROFILE_PATH", base64_var: "DEV_PROFILE", name: "test.mobileprovision")
+      data = FastlaneCore::ProvisioningProfile.parse(path)
+      UI.user_error!("Wrong MyBrev Test profile") unless data.dig("Entitlements", "application-identifier") == "#{IOS_TEAM_ID}.#{IOS_BUNDLE_ID}"
+      install_provisioning_profile(path: path)
+      profile = data.fetch("Name")
+    else
+      get_certificates(api_key: api_key, team_id: IOS_TEAM_ID, development: false,
                      output_path: File.join(ROOT, "build/ios/signing"))
-    get_provisioning_profile(api_key: api_key, app_identifier: IOS_BUNDLE_ID, team_id: IOS_TEAM_ID,
+      get_provisioning_profile(api_key: api_key, app_identifier: IOS_BUNDLE_ID, team_id: IOS_TEAM_ID,
                              output_path: File.join(ROOT, "build/ios/signing"))
-    profile = lane_context[SharedValues::SIGH_NAME]
+      profile = lane_context[SharedValues::SIGH_NAME]
+    end
     project = File.join(ROOT, "ios/Runner.xcodeproj")
     begin
       update_code_signing_settings(
@@ -154,6 +183,7 @@ platform :ios do
         skip_package_dependencies_resolution: true,
         export_options: {
           signingStyle: "manual",
+          manageAppVersionAndBuildNumber: false,
           teamID: IOS_TEAM_ID,
           provisioningProfiles: { IOS_BUNDLE_ID => profile },
         },
@@ -183,18 +213,19 @@ platform :ios do
     require_clean_tree
     api_key = asc_api_key
     name, pubspec_build = pubspec_version
-    build = [latest_build(api_key) + 1, pubspec_build].max
+    build = [latest_build(api_key) + 1, pubspec_build, dev_floor].max
     sha = git_sha
     UI.message("iOS #{name} (#{build}) from #{sha}")
 
-    flutter("build", "ios", "--release", "--no-codesign",
+    flutter("build", "ios", "--release", "--no-codesign", *dev_flags,
             "--build-name=#{name}", "--build-number=#{build}")
     ipa = signed_archive(api_key)
     verify_ipa(ipa)
+    sh("python3", File.join(ROOT, "tool/release/dev_mobile.py"), "ipa", ipa, build.to_s) if dev_mobile
     # Re-check right before the upload (another upload may have taken the number).
     latest = latest_build(api_key)
     UI.user_error!("Build number conflict: #{build} is not above TestFlight build #{latest}; run the release again") if build <= latest
-    groups = ENV["IOS_TESTFLIGHT_GROUPS"].to_s.split(",").map(&:strip).reject(&:empty?)
+    groups = dev_mobile ? [] : ENV["IOS_TESTFLIGHT_GROUPS"].to_s.split(",").map(&:strip).reject(&:empty?)
     upload_to_testflight(
       api_key: api_key,
       ipa: ipa,
@@ -203,7 +234,7 @@ platform :ios do
       # Groups need the processed build; without groups the upload is enough.
       skip_waiting_for_build_processing: groups.empty?,
       groups: groups.empty? ? nil : groups,
-      distribute_external: ENV["IOS_DISTRIBUTE_EXTERNAL"] == "true",
+      distribute_external: !dev_mobile && ENV["IOS_DISTRIBUTE_EXTERNAL"] == "true",
       submit_beta_review: ENV["IOS_DISTRIBUTE_EXTERNAL"] == "true",
     )
     report("ios", {
@@ -225,6 +256,18 @@ platform :android do
   end
 
   def used_version_codes(json_key, extra_tracks = [])
+    if dev_mobile
+      require "supply"
+      Supply.config = FastlaneCore::Configuration.create(Supply::Options.available_options,
+                                                         { json_key: json_key, package_name: ANDROID_PACKAGE })
+      client = Supply::Client.make_from_config
+      client.begin_edit(package_name: ANDROID_PACKAGE)
+      begin
+        return client.tracks.flat_map { |track| Array(track.releases).flat_map { |r| Array(r.version_codes).map(&:to_i) } }
+      ensure
+        client.abort_current_edit
+      end
+    end
     (PLAY_STANDARD_TRACKS + extra_tracks).uniq.flat_map do |track|
       google_play_track_version_codes(track: track, json_key: json_key, package_name: ANDROID_PACKAGE)
     rescue StandardError => e
@@ -285,17 +328,23 @@ platform :android do
     validate_play_store_json_key(json_key: json_key)
     name, pubspec_build = pubspec_version
     codes = used_version_codes(json_key, [track])
-    version_code = [codes.max.to_i + 1, pubspec_build].max
+    version_code = [codes.max.to_i + 1, pubspec_build, dev_floor].max
     sha = git_sha
     UI.message("Android #{name} (#{version_code}) → #{track} from #{sha}; codes in use: #{codes.sort.last(5).inspect}")
 
     prepare_upload_key
-    aab = File.join(ROOT, "build/app/outputs/bundle/release/app-release.aab")
+    variant = dev_mobile ? "playtestRelease/app-playtest-release" : "release/app-release"
+    aab = File.join(ROOT, "build/app/outputs/bundle/#{variant}.aab")
+    args = dev_mobile ? ["--flavor", "playtest", *dev_flags] : []
     FileUtils.rm_f(aab)
-    flutter("build", "appbundle", "--release",
+    flutter("build", "appbundle", "--release", *args,
             "--build-name=#{name}", "--build-number=#{version_code}",
             error_callback: ->(output) { accept_unverified_strip(output, aab) })
     verify_bundle(aab, version_code)
+    if dev_mobile
+      flutter("build", "apk", "--release", *args, "--build-name=#{name}", "--build-number=#{version_code}")
+      sh("python3", File.join(ROOT, "tool/release/dev_mobile.py"), "android", aab, version_code.to_s)
+    end
 
     # Re-check right before the upload: another release may have taken the
     # number while this one was building.

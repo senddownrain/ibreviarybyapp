@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 
@@ -34,7 +35,7 @@ class MemoryReleaseV1ObjectCache implements ReleaseV1ObjectCache {
 class HiveReleaseV1ObjectCache implements ReleaseV1ObjectCache {
   HiveReleaseV1ObjectCache({this.boxName = defaultBoxName});
 
-  static const defaultBoxName = 'content_release_v1_objects';
+  static const defaultBoxName = '${projectPrefix}content_release_v1_objects';
   final String boxName;
   LazyBox? _box;
 

@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/services/firebase_bootstrap.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -15,11 +16,13 @@ class AdminSongbookLoginSection extends ConsumerWidget {
       key: const Key('settings-admin-login'),
       contentPadding: EdgeInsets.zero,
       title: const Text('Адміністрацыйны доступ'),
-      subtitle: Text(admin ? 'Вы ўвайшлі як адміністратар' : 'Уваход па email і паролі'),
+      subtitle: Text(
+        admin ? 'Вы ўвайшлі як адміністратар' : 'Уваход па email і паролі',
+      ),
       trailing: Icon(admin ? Icons.logout : Icons.login),
       onTap: admin
           ? () async {
-              await FirebaseAuth.instance.signOut();
+              await clientAuth.signOut();
             }
           : () => showDialog<void>(
               context: context,
@@ -56,7 +59,7 @@ class _AdminLoginDialogState extends State<_AdminLoginDialog> {
       _error = null;
     });
     try {
-      final auth = FirebaseAuth.instance;
+      final auth = clientAuth;
       final credentials = await auth.signInWithEmailAndPassword(
         email: _email.text.trim(),
         password: _password.text,
@@ -65,23 +68,31 @@ class _AdminLoginDialogState extends State<_AdminLoginDialog> {
       if (uid == null) throw StateError('No authenticated user');
       // Bootstrap administrators also work without an admins/{uid} record.
       if (!legacyAdminUids.contains(uid)) {
-        final doc = await FirebaseFirestore.instance
+        final doc = await clientDb
             .collection('admins')
             .doc(uid)
             .get(const GetOptions(source: Source.server));
         if (!isAdminRecord(uid, doc.data())) {
           await auth.signOut();
           if (mounted) {
-            setState(() => _error = 'Гэты ўліковы запіс не мае правоў адміністратара.');
+            setState(
+              () => _error = 'Гэты ўліковы запіс не мае правоў адміністратара.',
+            );
           }
           return;
         }
       }
       if (mounted) Navigator.of(context).pop();
     } on FirebaseAuthException {
-      if (mounted) setState(() => _error = 'Не атрымалася ўвайсці. Праверце email і пароль.');
+      if (mounted)
+        setState(
+          () => _error = 'Не атрымалася ўвайсці. Праверце email і пароль.',
+        );
     } catch (_) {
-      if (mounted) setState(() => _error = 'Не атрымалася праверыць доступ. Праверце злучэнне.');
+      if (mounted)
+        setState(
+          () => _error = 'Не атрымалася праверыць доступ. Праверце злучэнне.',
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }

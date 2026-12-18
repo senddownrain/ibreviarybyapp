@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'dart:async';
 import 'dart:io' show File;
 
@@ -40,7 +41,7 @@ enum StorageIssue {
 /// * Hive boxes of the reader's own data: `settings` (preferences,
 ///   highlights, favourites), `localPrayers`, `meta` (update bookkeeping).
 class HiveService {
-  static const _metaBox = 'meta';
+  static const metaBoxName = '${projectPrefix}meta';
   static const _localPrayersBoxName = 'localPrayers';
   static const _settingsBoxName = 'settings';
 
@@ -93,7 +94,7 @@ class HiveService {
 
   /// The liturgical collections are decoded and readable.
   static bool get isCacheReady =>
-      Hive.isBoxOpen(_metaBox) && content.areLoaded(kLiturgicalCollections);
+      Hive.isBoxOpen(metaBoxName) && content.areLoaded(kLiturgicalCollections);
 
   static ContentCollection get prayersBox => content.collection('prayers');
   static ContentCollection get daysBox => content.collection('days');
@@ -167,7 +168,7 @@ class HiveService {
       onVolatile: (_) => storageIssues.add(StorageIssue.localPrayersVolatile),
     );
     final (meta, metaState) = await openRecoverableBox(
-      _metaBox,
+      metaBoxName,
       directory: path ?? _diskDirectory(),
     );
     _meta = meta;
@@ -306,7 +307,9 @@ class HiveService {
   /// before `meta` is opened: the durable marker then survives a launch that is
   /// interrupted before the person answers.
   static Future<void> _markFirstLaunch() async {
-    if (await Hive.boxExists(_metaBox)) return;
+    if (await Hive.boxExists(metaBoxName) ||
+        (devMobile && await Hive.boxExists("meta")))
+      return;
     final settings = await Hive.openBox(_settingsBoxName);
     if (settings.isNotEmpty) return;
     await settings.put(onboardingKey, onboardingPending);
@@ -317,6 +320,7 @@ class HiveService {
   /// frame and after the liturgical texts are decoded, so it never delays
   /// the first screen (a full old database is large).
   static Future<void> migrateFormerCache() async {
+    if (devMobile) return;
     await WidgetsBinding.instance.endOfFrame;
     // The former boxes are deleted after the move: never into memory.
     if (storageLimited) return;

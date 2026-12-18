@@ -81,7 +81,7 @@ const kContentUpdateVersionKey = 'contentUpdateVersion';
 /// Version of the texts on the device (About screen): the newer of the
 /// bundle and the last applied update.
 DateTime? contentDate() {
-  if (!Hive.isBoxOpen('meta')) return null;
+  if (!Hive.isBoxOpen(HiveService.metaBoxName)) return null;
   final bundled = HiveService.content.bundleContentVersion;
   final updated = HiveService.metaBox.get(kContentUpdateVersionKey);
   final version = updated is num && updated.toInt() > bundled

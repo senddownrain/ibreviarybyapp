@@ -23,4 +23,5 @@
 
 ## DEV
 
-Для develop см. HANDOFF_DEV_MOBILE.md. Собрать DEV можно только после проверки связки тестовый ID + malitounik-dev + DEV CDN. До подключения DEV-3 старые тестовые конфиги ведут в production. Не запускать их для проверки DEV. Сохранять отдельные production и emulator guards.
+Для develop см. HANDOFF_DEV_MOBILE.md и DEV_MOBILE_RUNBOOK.md. DEV — только MyBrev Test, malitounik-dev и DEV CDN V1. Не запускать старые конфиги для проверки DEV. Сохранять отдельные production и emulator guards. Не переносить Auth, grants, журналы и кэши между проектами. Проверять переход с прежней установки без удаления личных данных.
+WIF требует push в develop, environment development и .github/workflows/dev-infra.yml. Не менять путь и не подставлять repository secrets. Префикс DEV_ зарезервирован для environment development. Проверять тесты из runbook и содержимое подписанных пакетов до загрузки. Только alpha и внутренний TestFlight.

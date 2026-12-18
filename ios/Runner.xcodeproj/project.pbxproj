@@ -291,7 +291,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\noutput=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nmkdir -p \"$output\"\nif [ \"$CONFIGURATION\" = Release-production ]; then\n  python3 \"$SRCROOT/../tool/release/mobile_production.py\" stage-ios \"$output\"\nelse\n  cp \"$SRCROOT/Runner/GoogleService-Info.plist\" \"$output/GoogleService-Info.plist\"\nfi";
+			shellScript = "set -eu\noutput=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nmkdir -p \"$output\"\nif [ \"$CONFIGURATION\" = Release-production ]; then\n  python3 \"$SRCROOT/../tool/release/mobile_production.py\" stage-ios \"$output\"\nelse\n  python3 \"$SRCROOT/../tool/release/dev_mobile.py\" stage \"$output\"\nfi";
 			showEnvVarsInLog = 0;
 		};
 		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {

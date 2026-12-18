@@ -1,3 +1,5 @@
+import 'package:mybrev_flutter/services/firebase_bootstrap.dart';
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -40,7 +42,7 @@ class FirebasePriestAccess
     }
   }
 
-  static const appName = 'mybrev-priest';
+  static const appName = '${projectPrefix}mybrev-priest';
   static const _server = GetOptions(source: Source.server);
   static const _timeout = Duration(seconds: 15);
   static const _auditReads =
@@ -119,15 +121,12 @@ class FirebasePriestAccess
         (!kDebugMode ||
             !useEmulators ||
             !['localhost', '127.0.0.1', '10.0.2.2'].contains(host) ||
-            Firebase.app().options.projectId != 'demo-rules')) {
+            clientApp.options.projectId != 'demo-rules')) {
       throw const PriestAccessException('SERVICE_UNAVAILABLE');
     }
     _app =
         Firebase.apps.where((app) => app.name == appName).firstOrNull ??
-        await Firebase.initializeApp(
-          name: appName,
-          options: Firebase.app().options,
-        );
+        await Firebase.initializeApp(name: appName, options: clientApp.options);
     await activateFirebaseAppCheck(_app!);
     _auth = FirebaseAuth.instanceFor(app: _app!);
     // A fresh delegate is required after terminate: cloud_firestore caches its
@@ -402,7 +401,7 @@ class FirebasePriestAccess
     try {
       final marker = await _serverRead(
         'public.prayerTagRevision',
-        () => (_publicDb ?? FirebaseFirestore.instance)
+        () => (_publicDb ?? clientDb)
             .doc('priestContentControl/publicPrayerTags')
             .get(_server)
             .timeout(_timeout),
@@ -456,7 +455,7 @@ class FirebasePriestAccess
     }
     try {
       // Ordinary readers do not need Anonymous Authentication.
-      final db = _publicDb ?? FirebaseFirestore.instance;
+      final db = _publicDb ?? clientDb;
       final elapsed = Stopwatch()..start();
       // Category ancestry and assignments determine which prayers may enter
       // the public cache. Avoid a full prayer read if that input is unusable.

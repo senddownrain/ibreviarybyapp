@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/services/firebase_bootstrap.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:mybrev_flutter/content/content_bundle.dart';
 import 'package:mybrev_flutter/content/content_store.dart';
@@ -36,8 +37,7 @@ abstract class ContentRemote {
 }
 
 class FirestoreContentRemote implements ContentRemote {
-  FirestoreContentRemote([FirebaseFirestore? db])
-    : _db = db ?? FirebaseFirestore.instance;
+  FirestoreContentRemote([FirebaseFirestore? db]) : _db = db ?? clientDb;
 
   final FirebaseFirestore _db;
   static const _server = GetOptions(source: Source.server);

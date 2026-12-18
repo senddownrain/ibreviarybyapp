@@ -1,3 +1,6 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mybrev_flutter/content/release_v1/transport.dart';
@@ -58,4 +61,50 @@ Future<void> ensureFirebaseInitialized({
     if (e.code != 'duplicate-app') rethrow;
     (defaultApp ?? Firebase.app)();
   }
+}
+
+FirebaseApp get clientApp =>
+    devMobile ? Firebase.app('malitounik-dev') : Firebase.app();
+FirebaseAuth get clientAuth => FirebaseAuth.instanceFor(app: clientApp);
+FirebaseFirestore get clientDb => FirebaseFirestore.instanceFor(app: clientApp);
+
+void checkDevMobile(
+  TargetPlatform platform,
+  FirebaseOptions options, {
+  required String mode,
+  required String transport,
+  required String root,
+}) {
+  final expected = switch (platform) {
+    TargetPlatform.android => '1:1014733316034:android:e3d82eafa4759b2a2ec05b',
+    TargetPlatform.iOS => '1:1014733316034:ios:b7888019eeb8de6f2ec05b',
+    _ => throw UnsupportedError('DEV mobile requires Android or iOS'),
+  };
+  if (mode != 'release-v1' ||
+      transport != mode ||
+      root != devRoot ||
+      options.projectId != 'malitounik-dev' ||
+      options.messagingSenderId != '1014733316034' ||
+      options.appId != expected ||
+      (platform == TargetPlatform.iOS &&
+          options.iosBundleId != 'by.mybrev.testflight2026')) {
+    throw StateError('Invalid DEV mobile configuration');
+  }
+}
+
+Future<void> initializeDevMobile() async {
+  // Native build guards validate SDK inputs before packaging. A separate app
+  // name also partitions persistent Auth (including the iOS Keychain).
+  final packaged = await Firebase.initializeApp();
+  checkDevMobile(
+    defaultTargetPlatform,
+    packaged.options,
+    mode: const String.fromEnvironment('CONTENT_DELIVERY_MODE'),
+    transport: const String.fromEnvironment('MYBREV_MOBILE_TRANSPORT'),
+    root: const String.fromEnvironment('CONTENT_RELEASE_V1_ROOT'),
+  );
+  await Firebase.initializeApp(
+    name: 'malitounik-dev',
+    options: packaged.options,
+  );
 }

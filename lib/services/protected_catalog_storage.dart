@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -60,7 +61,7 @@ class SealedProtectedCatalogStorage implements ProtectedCatalogStorage {
     required this.deleteKey,
   });
 
-  static const _version = 'mybrev-offline-catalog-v1';
+  static const _version = '${projectPrefix}mybrev-offline-catalog-v1';
   static const _maxBytes = 32 * 1024 * 1024;
   final Future<Directory> Function() directory;
   final Future<String?> Function() readKey;
@@ -95,7 +96,9 @@ class SealedProtectedCatalogStorage implements ProtectedCatalogStorage {
   Future<File> _file(bool staging) async {
     final folder = await directory();
     final name = staging ? 'staging' : 'catalog';
-    return File([folder.path, '$name.bin'].join(Platform.pathSeparator));
+    return File(
+      [folder.path, '$projectPrefix$name.bin'].join(Platform.pathSeparator),
+    );
   }
 
   List<int> _derived(List<int> master, String purpose) =>

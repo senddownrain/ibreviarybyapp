@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -48,7 +49,7 @@ class ContentStore {
   final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
   /// Staged generation: every overlay write of one update, then [_readyKey].
-  static const stagingBoxName = 'content_staging';
+  static const stagingBoxName = '${projectPrefix}content_staging';
   static const _readyKey = '__ready__';
 
   /// Staged metadata of a Content Release V1 generation (see [commit]).
@@ -56,7 +57,7 @@ class ContentStore {
 
   /// The active V1 generation marker: written by the replay of the same
   /// READY generation as its overlays, switched on in the same step.
-  static const generationBoxName = 'content_generation';
+  static const generationBoxName = '${projectPrefix}content_generation';
   static const _activeGenerationKey = 'contentReleaseV1';
   Box? _generationBox;
   Map<String, dynamic>? _activeGeneration;
@@ -526,7 +527,7 @@ class ContentCollection {
   Map<String, Map<String, dynamic>?> _pending = const {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
 
-  String get overlayBoxName => 'content_$name';
+  String get overlayBoxName => '${projectPrefix}content_$name';
   bool get isLoaded => _loaded;
   int get baselineVersion => _baselineVersion;
 
