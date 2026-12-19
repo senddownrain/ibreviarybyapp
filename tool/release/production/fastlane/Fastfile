@@ -1,0 +1,41 @@
+require "base64"
+
+# Run only from the approved delivery job, with the verified candidate.
+package = "com.prayerbook.app"
+
+lane :play do
+  key = Base64.strict_decode64(ENV.fetch("PROD_PLAY_JSON_BASE64"))
+  codes = lambda do |track|
+    google_play_track_version_codes(package_name: package, track: track, json_key_data: key)
+  end
+  number = Integer(ENV.fetch("NUMBER"))
+  latest = %w[internal alpha beta production].flat_map { |track| codes.call(track) }.map(&:to_i).max
+  UI.user_error!("Play build number already used") if latest && latest >= number
+  upload_to_play_store(
+    package_name: package, json_key_data: key, aab: ENV.fetch("AAB"),
+    track: "production", release_status: "completed", skip_upload_apk: true,
+    skip_upload_metadata: true, skip_upload_images: true, skip_upload_screenshots: true,
+    skip_upload_changelogs: true, rescue_changes_not_sent_for_review: false
+  )
+  UI.user_error!("Play track readback failed") unless codes.call("production").map(&:to_i).include?(number)
+end
+
+lane :apple do
+  api = app_store_connect_api_key(
+    key_id: ENV.fetch("PROD_ASC_KEY_ID"), issuer_id: ENV.fetch("PROD_ASC_ISSUER_ID"),
+    key_content: ENV.fetch("PROD_ASC_PRIVATE_KEY_BASE64"), is_key_content_base64: true
+  )
+  version = ENV.fetch("VERSION")
+  number = Integer(ENV.fetch("NUMBER"))
+  latest = lambda do
+    latest_testflight_build_number(api_key: api, app_identifier: package, version: version, initial_build_number: 0).to_i
+  end
+  UI.user_error!("Apple build number already used") if latest.call >= number
+  upload_to_testflight(api_key: api, app_identifier: package, ipa: ENV.fetch("IPA"),
+    distribute_external: false, skip_submission: true, wait_processing_timeout_duration: 1800)
+  UI.user_error!("App Store Connect readback failed") unless latest.call == number
+  upload_to_app_store(api_key: api, app_identifier: package, app_version: version,
+    build_number: number.to_s, skip_binary_upload: true, skip_screenshots: true,
+    release_notes: { "default" => ENV.fetch("IOS_NOTES") }, precheck_include_in_app_purchases: false,
+    submit_for_review: true, automatic_release: true, force: true)
+end
