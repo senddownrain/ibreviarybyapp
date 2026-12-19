@@ -64,6 +64,16 @@ void main() {
     router = GoRouter(
       initialLocation: '/hours',
       routes: [
+        for (final path in ['/readings', '/bible'])
+          GoRoute(
+            path: path,
+            builder: (context, state) => const Scaffold(
+              body: AppReviewHost(
+                idle: Duration(seconds: 2),
+                child: Text('text'),
+              ),
+            ),
+          ),
         GoRoute(
           path: '/hours',
           builder: (context, state) => Scaffold(
@@ -149,6 +159,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 10));
     expect(adapter.requests, 0);
+  });
+
+  testWidgets('never over the readings or the Bible text', (tester) async {
+    await pump(tester);
+    for (final path in ['/readings', '/bible']) {
+      // Pushed, so that the one host on the root lives on, as in the shell.
+      router.push(path);
+      await tester.pumpAndSettle();
+      await wait(tester);
+      expect(adapter.requests, 0, reason: path);
+      router.pop();
+      await tester.pump();
+      router.push(path);
+      await tester.pumpAndSettle();
+    }
+    router.go('/hours');
+    await tester.pumpAndSettle();
+    await wait(tester);
+    expect(adapter.requests, 1, reason: 'back at a menu after reading');
   });
 
   testWidgets('a touch restarts the idle time', (tester) async {

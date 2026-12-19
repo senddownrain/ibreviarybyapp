@@ -12,13 +12,10 @@ import 'package:mybrev_flutter/discovery/tour/tour_anchor_finder.dart';
 import 'package:mybrev_flutter/discovery/tour/tour_host.dart';
 import 'package:mybrev_flutter/review/app_review_controller.dart';
 
-/// Section roots: the calm screens where a system sheet is least intrusive.
-const Set<String> kReviewRootPaths = {
-  '/hours',
-  '/readings',
-  '/prayers',
-  '/bible',
-};
+/// Section roots that are menus: the calm screens where a system sheet is
+/// least intrusive. `/readings` and `/bible` show the text itself, so they
+/// count as reading.
+const Set<String> kReviewRootPaths = {'/hours', '/prayers'};
 
 /// Counts a day of use on start and on every return to the app and, after the person comes back from a text
 /// to a section root and the screen stays still for [idle], asks the
