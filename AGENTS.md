@@ -20,3 +20,11 @@
 - Заменять страницу содержимым старой ветки или ослаблять контрактные тесты.
 
 При слиянии веток и разрешении конфликтов сохранять утверждённую структуру. Согласованное изменение сопровождается обновлением контракта, тестов и эталонных снимков.
+
+## Разработка и релизы
+
+Ведите разработку от `develop`. Для устройств и тестовых сборок используйте MyBrev Test и `malitounik-dev`. Сохраняйте привязки WIF к `.github/workflows/dev-infra.yml`, ветке `develop` и environment `development`. Запуски test-only и production для Android независимы. Пока Google не активировал DEV upload key, оставляйте `DEV_ANDROID_DELIVERY_ENABLED=false`.
+
+Срочный Android hotfix готовьте от `main`. После проверки и попадания исправления в `main` используйте **Android Production Cloud Build** для подписанного AAB. Этот workflow только собирает артефакт. Production iOS использует существующий build-only workflow Codemagic с текущими профилем и сертификатом. Отправка в магазин требует явного согласия владельца. Синхронизируйте release-файлы и переносите исправление hotfix обратно в `develop`.
+
+Общие команды для Web, Android и iOS собраны в [краткой инструкции по релизам](https://github.com/senddownrain/mybrev/blob/main/RELEASE_QUICKSTART.md).
