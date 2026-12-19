@@ -122,57 +122,21 @@ class _FullDock extends StatelessWidget {
         key: const Key('app-dock-full'),
         role: ChromeSurfaceRole.navigation,
         borderRadius: BorderRadius.circular(ios ? 30 : 24),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final painter = TextPainter(
-              textDirection: Directionality.of(context),
-              textScaler: MediaQuery.textScalerOf(context),
-              locale: Localizations.maybeLocaleOf(context),
-            );
-            // Measure the selected weight for every label so branch changes
-            // cannot reflow the dock.
-            final selectedStyle = style.copyWith(fontWeight: FontWeight.w700);
-            var minColumnWidth = 48.0;
-            for (final item in items) {
-              painter.text = TextSpan(text: item.label, style: selectedStyle);
-              painter.layout();
-              final width =
-                  painter.width + _DockDestination.horizontalPadding * 2;
-              if (width > minColumnWidth) minColumnWidth = width;
-            }
-            painter.dispose();
-            final columns = switch (constraints.maxWidth / minColumnWidth) {
-              >= 4 => 4,
-              >= 2 => 2,
-              _ => 1,
-            };
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var start = 0; start < items.length; start += columns)
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (
-                          var index = start;
-                          index < start + columns;
-                          index++
-                        )
-                          Expanded(
-                            child: _DockDestination(
-                              item: items[index],
-                              labelStyle: style,
-                              selected: index == activeBranch.index,
-                              onTap: () => onSelect(AppBranch.values[index]),
-                            ),
-                          ),
-                      ],
-                    ),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < items.length; index++)
+                Expanded(
+                  child: _DockDestination(
+                    item: items[index],
+                    labelStyle: style,
+                    selected: index == activeBranch.index,
+                    onTap: () => onSelect(AppBranch.values[index]),
                   ),
-              ],
-            );
-          },
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -192,8 +156,6 @@ class _DockDestination extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  static const horizontalPadding = 4.0;
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -210,10 +172,7 @@ class _DockDestination extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 60),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: horizontalPadding,
-              vertical: 5,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             child: DecoratedBox(
               decoration: selected
                   ? BoxDecoration(
@@ -237,16 +196,21 @@ class _DockDestination extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   ExcludeSemantics(
-                    child: Text(
-                      item.label,
-                      textAlign: TextAlign.center,
-                      style: labelStyle.copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : labelStyle.fontWeight,
-                        color: selected
-                            ? colorScheme.onSurface
-                            : colorScheme.onSurfaceVariant,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                        style: labelStyle.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : labelStyle.fontWeight,
+                          color: selected
+                              ? colorScheme.onSurface
+                              : colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
