@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mybrev_flutter/discovery/discovery_context.dart';
 import 'package:mybrev_flutter/discovery/discovery_coordinator.dart';
 import 'package:mybrev_flutter/discovery/discovery_providers.dart';
 import 'package:mybrev_flutter/discovery/discovery_repository.dart';
@@ -45,6 +46,9 @@ final tourRequestProvider = StateProvider<int>((ref) => 0);
 /// Quiet delay before the invitation, restarted by any activity.
 const Duration kTourInviteSettle = Duration(milliseconds: 1500);
 
+/// How many more quiet delays to wait out a spinner or a sheet.
+const int kTourInviteBusyRetries = 20;
+
 /// How long a step waits for its control after a section switch.
 const Duration kTourAnchorWait = Duration(milliseconds: 2500);
 
@@ -84,6 +88,7 @@ class _TourHostState extends ConsumerState<TourHost>
   Timer? _poll;
   Timer? _pending;
   int _pendingTries = 0;
+  int _busyRetries = 0;
   bool _staleChecked = false;
 
   @override
@@ -141,6 +146,7 @@ class _TourHostState extends ConsumerState<TourHost>
       hintOnScreen:
           ref.read(discoveryCoordinatorProvider).valueOrNull?.presented != null,
       tourRunning: _phase == _Phase.running,
+      appActive: appIsForeground,
     );
   }
 
@@ -152,6 +158,16 @@ class _TourHostState extends ConsumerState<TourHost>
       return;
     }
     _scheduleInvitation();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    if (state == AppLifecycleState.resumed) {
+      _scheduleInvitation();
+    } else {
+      _settle?.cancel();
+    }
   }
 
   @override
@@ -183,6 +199,7 @@ class _TourHostState extends ConsumerState<TourHost>
 
   void _scheduleInvitation() {
     _settle?.cancel();
+    _busyRetries = 0;
     if (_phase != _Phase.idle || !ref.read(tourEnabledProvider)) return;
     if (ref.read(tourInviteDeferredProvider)) return;
     final state = ref.read(discoveryStateProvider).valueOrNull;
@@ -197,6 +214,13 @@ class _TourHostState extends ConsumerState<TourHost>
     final repository = _repository;
     if (repository == null) return;
     if (tourOfferBlock(repository.state, _facts()) != null) return;
+    // Loading or a sheet: nothing is used up, look again a little later.
+    if (hasVisibleSheetOrSpinner(context)) {
+      if (++_busyRetries <= kTourInviteBusyRetries) {
+        _settle = Timer(kTourInviteSettle, _offerNow);
+      }
+      return;
+    }
     setState(() => _phase = _Phase.inviting);
     _setAutomaticBlocked(true);
     // The offer is used up as soon as it is on screen: ignoring it, leaving

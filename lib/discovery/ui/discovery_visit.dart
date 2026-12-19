@@ -97,6 +97,7 @@ class DiscoveryVisit {
       final coordinator = _coordinator;
       var visit = _visitId;
       if (_disposed || coordinator == null || visit == null) return;
+      if (!appIsForeground) return;
       // Another surface (a calendar sheet) may have taken the visit over.
       if (!coordinator.isCurrentVisit(visit, screenId)) {
         visit = _visitId = coordinator.beginVisit(screenId);

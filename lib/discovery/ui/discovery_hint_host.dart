@@ -185,7 +185,7 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
   Future<void> _tick() async {
     final coordinator = _coordinator;
     if (!mounted || coordinator == null || _requesting) return;
-    if (!_onView) {
+    if (!_onView || !appIsForeground) {
       if (_visit != null) _leave();
       return;
     }

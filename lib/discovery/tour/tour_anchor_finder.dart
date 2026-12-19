@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:mybrev_flutter/discovery/tour/tour_steps.dart';
 
@@ -33,6 +34,27 @@ Rect? _visibleRect(Element element) {
   });
   if (!visible || box.size.isEmpty) return null;
   return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// A sheet or a loading spinner is visible. Sheets of a section's own
+/// navigator leave the shell route current, so the route check misses them.
+bool hasVisibleSheetOrSpinner(BuildContext root) {
+  var found = false;
+  void visit(Element element) {
+    if (found) return;
+    final widget = element.widget;
+    if ((widget is BottomSheet ||
+            widget is CircularProgressIndicator ||
+            widget is CupertinoActivityIndicator) &&
+        _visibleRect(element) != null) {
+      found = true;
+      return;
+    }
+    element.visitChildren(visit);
+  }
+
+  (root as Element).visitChildren(visit);
+  return found;
 }
 
 /// Rectangle for one step: the first matcher with a hit, or the union of all

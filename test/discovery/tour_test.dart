@@ -317,6 +317,76 @@ void main() {
       expect(saved(storage).tourStatus, TourStatus.notOffered);
     });
 
+    testWidgets('in the background nothing is offered or used up; the card '
+        'comes after the return', (tester) async {
+      final storage = MemoryDiscoveryStorage();
+      final binding = tester.binding;
+      addTearDown(
+        () => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      await tester.pumpWidget(app(FakeShell(), storage));
+      await tester.pump(const Duration(milliseconds: 50));
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await settle(tester);
+      expect(find.byKey(const Key('tour-invitation')), findsNothing);
+      expect(saved(storage).tourStatus, TourStatus.notOffered);
+
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(find.byKey(const Key('tour-invitation')), findsOneWidget);
+    });
+
+    testWidgets('waits out a spinner or a sheet without using the offer up', (
+      tester,
+    ) async {
+      for (final busy in [
+        const CircularProgressIndicator(),
+        BottomSheet(
+          onClosing: () {},
+          builder: (_) => const SizedBox(height: 80),
+        ),
+      ]) {
+        final storage = MemoryDiscoveryStorage();
+        final shown = ValueNotifier(true);
+        await tester.pumpWidget(
+          app(
+            FakeShell(),
+            storage,
+            wrap: (child) => ValueListenableBuilder<bool>(
+              valueListenable: shown,
+              builder: (_, value, _) => TourHost(
+                shell: FakeShell(),
+                child: Material(
+                  child: Center(child: value ? busy : const SizedBox()),
+                ),
+              ),
+            ),
+          ),
+        );
+        await settle(tester);
+        expect(find.byKey(const Key('tour-invitation')), findsNothing);
+        expect(saved(storage).tourStatus, TourStatus.notOffered);
+
+        shown.value = false;
+        await settle(tester);
+        expect(find.byKey(const Key('tour-invitation')), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('an updated profile that never saw the tour is offered it', (
+      tester,
+    ) async {
+      final storage = MemoryDiscoveryStorage()
+        ..value = const DiscoveryState(
+          sessionCount: 40,
+          visits: {'branch.bible': 3},
+        ).encode();
+      await tester.pumpWidget(app(FakeShell(), storage));
+      await settle(tester);
+      expect(find.byKey(const Key('tour-invitation')), findsOneWidget);
+    });
+
     testWidgets('hints switched off: no invitation', (tester) async {
       final storage = MemoryDiscoveryStorage()
         ..value = const DiscoveryState(hintsEnabled: false).encode();
