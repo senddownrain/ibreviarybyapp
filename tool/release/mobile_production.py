@@ -126,8 +126,8 @@ def generate_android_upload(directory):
 
 def build_codemagic_ios():
     sha = setting("APPROVED_SHA")
-    require(os.environ.get("CM_PULL_REQUEST") != "true" and setting("CM_COMMIT") == sha,
-            "Start a manual build of the exact approved production commit.")
+    require(os.environ.get("CM_PULL_REQUEST") != "true" and setting("CM_BRANCH") == "main"
+            and setting("CM_COMMIT") == sha, "Build the exact approved commit from main.")
     args = argparse.Namespace(command="build", platform="ios", sha=sha,
                               flavor="production", transport="release-v1", content_release_v1_root=V1_ROOT, destination=DESTINATIONS["ios"],
                               version=setting("PROD_IOS_VERSION"), build_number=setting("PROD_IOS_BUILD"),

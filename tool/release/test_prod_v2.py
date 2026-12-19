@@ -61,6 +61,15 @@ class StoreCandidate(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "build-only"):
                 prod.ios(self.out)
 
+    def test_codemagic_rejects_non_main_or_wrong_sha_before_reading_signing_inputs(self):
+        sha = "a" * 40
+        for branch, commit, pr in (("develop", sha, "false"), ("main", "b" * 40, "false"), ("main", sha, "true")):
+            with self.subTest(branch=branch, commit=commit, pr=pr), patch.dict(
+                os.environ, APPROVED_SHA=sha, CM_BRANCH=branch, CM_COMMIT=commit, CM_PULL_REQUEST=pr,
+            ):
+                with self.assertRaisesRegex(ValueError, "approved commit from main"):
+                    prod.mobile.build_codemagic_ios()
+
     def test_codemagic_ipa_metadata(self):
         artifact = {"name": "Runner", "type": "ipa", "version_code": 72}
         self.assertEqual(prod.ipa_artifact([artifact], "72"), artifact)
