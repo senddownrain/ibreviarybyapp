@@ -54,6 +54,12 @@ val useFirebaseEmulators = "PRIEST_USE_EMULATORS=true" in dartDefines
 // Keep the default variant/output paths used by Fastlane, Codemagic and CI.
 // The production build command opts into the named store flavors.
 val useStoreFlavors = System.getenv("MYBREV_ANDROID_STORE_FLAVORS") == "1"
+val testLabOnly = System.getenv("MYBREV_TEST_LAB_ONLY") == "1"
+if (testLabOnly) {
+    check(useStoreFlavors && "MYBREV_DEV_MOBILE=true" in dartDefines) {
+        "Test Lab requires the DEV playtest flavor."
+    }
+}
 if ("MYBREV_DEV_MOBILE=true" in dartDefines) {
     check(useStoreFlavors && !useFirebaseEmulators) { "DEV requires the playtest flavor without emulators." }
 }
@@ -98,7 +104,7 @@ afterEvaluate {
             googleServicesJsonFiles.set(listOf(file("src/firebaseEmulator/google-services.json")))
         }
     }
-    if (useStoreFlavors) {
+    if (useStoreFlavors && !testLabOnly) {
         val verifyProduction = tasks.register("verifyProductionReleaseInputs") {
             doLast {
                 check(productionSourceSha.matches(Regex("[0-9a-f]{40}"))) {
@@ -254,7 +260,7 @@ android {
 androidComponents {
     if (useStoreFlavors) {
         beforeVariants(selector().withFlavor("store" to "production")) {
-            it.enable = it.buildType == "release"
+            it.enable = !testLabOnly && it.buildType == "release"
         }
     }
 }
