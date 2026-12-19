@@ -93,8 +93,14 @@ jobs:
                   sys.exit("DEV CDN missing from compiled Dart")
           print(f"Verified package by.mybrev.playtest2026, project malitounik-dev and {root}")
           PY
-          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-cert.txt"
-          grep -qi 'certificate DN: CN=Android Debug' "$RUNNER_TEMP/apk-cert.txt"
+          "$tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/apk-cert.txt"
+          expected=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" \
+            -alias androiddebugkey -storepass android | sha256sum | cut -d ' ' -f 1)
+          actual=$(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([[:xdigit:]]+)$/\1/p' "$RUNNER_TEMP/apk-cert.txt")
+          if [[ "${actual,,}" != "$expected" ]]; then
+            echo "::error::APK must have exactly one signer matching debug.keystore"
+            exit 1
+          fi
           sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
