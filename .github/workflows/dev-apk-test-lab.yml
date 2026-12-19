@@ -49,6 +49,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.41.4'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: build-tools;36.0.0
+          log-accepted-android-sdk-licenses: false
       - name: Build ARM64 playtest APK
         run: |
           set -euo pipefail
@@ -62,7 +66,6 @@ jobs:
       - name: Verify the APK
         run: |
           set -euo pipefail
-          sdkmanager --install 'build-tools;36.0.0' >/dev/null
           tools="$ANDROID_HOME/build-tools/36.0.0"
           apk=build/app/outputs/flutter-apk/app-playtest-release.apk
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
