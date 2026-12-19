@@ -14,6 +14,28 @@ import urllib.request
 import mobile_production as mobile
 
 
+def check_bucket():
+    name = os.environ["PROD_BUCKET"]
+    mobile.require(re.fullmatch("[a-z0-9-]{3,63}", name), "Invalid release bucket")
+    token = subprocess.check_output(["gcloud", "auth", "print-access-token"], text=True).strip()
+    request = urllib.request.Request("https://storage.googleapis.com/storage/v1/b/" + name,
+                                     headers={"Authorization": "Bearer " + token})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        bucket = json.load(response)
+    access = bucket["iamConfiguration"]
+    mobile.require(bucket["name"] == name and str(bucket["projectNumber"]) == "344097781816"
+                   and access["uniformBucketLevelAccess"]["enabled"] is True
+                   and access["publicAccessPrevention"] == "enforced"
+                   and int(bucket["retentionPolicy"]["retentionPeriod"]) >= 86400,
+                   "Release storage must be private and retained")
+
+
+def ipa_artifact(artifacts, number):
+    item, = [a for a in artifacts if a["type"] == "ipa"]
+    mobile.require(str(item["version_code"]) == number, "Unexpected Codemagic IPA build")
+    return item
+
+
 def secret(name):
     value = subprocess.check_output([
         "gcloud", "secrets", "versions", "access", "latest",
@@ -80,8 +102,10 @@ def ios(out):
                    and state["branch"] == "main" and state["commit"]["hash"] == sha,
                    "Unexpected Codemagic build")
     out.mkdir()
-    for suffix, name in ((".ipa", "production.ipa"), ("release-evidence.json", "release-evidence.json")):
-        item, = [a for a in state["artifacts"] if a["name"].endswith(suffix)]
+    artifacts = state["artifacts"]
+    ipa = ipa_artifact(artifacts, os.environ["NUMBER"])
+    evidence, = [a for a in artifacts if a["name"].endswith("release-evidence.json")]
+    for item, name in ((ipa, "production.ipa"), (evidence, "release-evidence.json")):
         url = item["short_lived_download_url"]
         mobile.require(url.startswith("https://"), "Invalid download URL")
         with urllib.request.urlopen(url, timeout=180) as src, (out / name).open("xb") as dst:
@@ -106,6 +130,9 @@ def verify(out, platform):
 
 if __name__ == "__main__":
     try:
+        if sys.argv[1:] == ["bucket"]:
+            check_bucket()
+            sys.exit(0)
         mode, target, folder = sys.argv[1:]
         path = Path(folder).resolve()
         mobile.require(target in mobile.DESTINATIONS and mode in ("build", "verify")

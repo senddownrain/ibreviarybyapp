@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from pathlib import Path
@@ -59,3 +60,22 @@ class StoreCandidate(unittest.TestCase):
         with patch.object(Path, "read_text", return_value="workflows:\n  ios-production-build:\n    build-codemagic-ios\n    publishing:"):
             with self.assertRaisesRegex(ValueError, "build-only"):
                 prod.ios(self.out)
+
+    def test_codemagic_ipa_metadata(self):
+        artifact = {"name": "Runner", "type": "ipa", "version_code": 72}
+        self.assertEqual(prod.ipa_artifact([artifact], "72"), artifact)
+        for entries in ([], [artifact, artifact], [{**artifact, "version_code": 71}],
+                        [{**artifact, "name": "Runner.ipa", "type": "file"}]):
+            with self.assertRaises(ValueError):
+                prod.ipa_artifact(entries, "72")
+
+    def test_private_artifact_bucket(self):
+        bucket = dict(name="release", projectNumber="344097781816", retentionPolicy=dict(retentionPeriod="86400"),
+                      iamConfiguration=dict(uniformBucketLevelAccess=dict(enabled=True), publicAccessPrevention="enforced"))
+        with patch.dict(os.environ, PROD_BUCKET="release"), patch.object(prod.subprocess, "check_output", return_value="demo"):
+            with patch.object(prod.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(bucket).encode())):
+                prod.check_bucket()
+            bucket["iamConfiguration"]["publicAccessPrevention"] = "inherited"
+            with patch.object(prod.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(bucket).encode())):
+                with self.assertRaises(ValueError):
+                    prod.check_bucket()
