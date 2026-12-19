@@ -9,6 +9,7 @@ import 'package:mybrev_flutter/discovery/discovery_context.dart';
 import 'package:mybrev_flutter/discovery/discovery_providers.dart';
 import 'package:mybrev_flutter/discovery/discovery_state.dart';
 import 'package:mybrev_flutter/discovery/tour/tour_anchor_finder.dart';
+import 'package:mybrev_flutter/discovery/tour/tour_host.dart';
 import 'package:mybrev_flutter/review/app_review_controller.dart';
 
 /// Section roots: the calm screens where a system sheet is least intrusive.
@@ -92,7 +93,9 @@ class _AppReviewHostState extends ConsumerState<AppReviewHost>
     _timer?.cancel();
   }
 
+  /// Off where the discovery box is not open; then nothing of it can show.
   bool get _discoveryOnScreen {
+    if (!ref.read(tourEnabledProvider)) return false;
     final coordinator = ref.read(discoveryCoordinatorProvider).valueOrNull;
     return coordinator != null &&
         (coordinator.automaticBlocked || coordinator.presented != null);
@@ -139,6 +142,7 @@ class _AppReviewHostState extends ConsumerState<AppReviewHost>
     // The host sits in the shell's scaffold; loading and sheets show there.
     final shell = context.findAncestorStateOfType<ScaffoldState>()?.context;
     if (shell != null && hasVisibleSheetOrSpinner(shell)) return false;
+    if (!ref.read(tourEnabledProvider)) return true;
     final tour = ref.read(discoveryStateProvider).value?.tourStatus;
     return tour != TourStatus.inProgress;
   }
@@ -166,12 +170,14 @@ class _AppReviewHostState extends ConsumerState<AppReviewHost>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<TourStatus?>(
-      discoveryStateProvider.select((state) => state.valueOrNull?.tourStatus),
-      (previous, next) {
-        if (previous != null && previous != next) _onDiscovery();
-      },
-    );
+    if (ref.watch(tourEnabledProvider)) {
+      ref.listen<TourStatus?>(
+        discoveryStateProvider.select((state) => state.valueOrNull?.tourStatus),
+        (previous, next) {
+          if (previous != null && previous != next) _onDiscovery();
+        },
+      );
+    }
     return widget.child;
   }
 }

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mybrev_flutter/discovery/discovery_providers.dart';
 import 'package:mybrev_flutter/discovery/discovery_state.dart';
 import 'package:mybrev_flutter/discovery/discovery_storage.dart';
+import 'package:mybrev_flutter/discovery/tour/tour_host.dart';
 import 'package:mybrev_flutter/review/app_review_controller.dart';
 import 'package:mybrev_flutter/review/app_review_host.dart';
 import 'package:mybrev_flutter/review/app_review_state.dart';
@@ -94,6 +95,7 @@ void main() {
       ProviderScope(
         overrides: [
           appReviewVersionProvider.overrideWithValue(() async => '1.0+6'),
+          tourEnabledProvider.overrideWithValue(true),
           discoveryStorageProvider.overrideWithValue(discovery),
           appReviewStorageProvider.overrideWithValue(storage),
           nativeReviewAdapterProvider.overrideWithValue(adapter),
