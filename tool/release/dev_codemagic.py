@@ -38,16 +38,23 @@ def build():
     number = str(int(time.time()) - 1_700_000_000)
     firebase = (CONFIG / "GoogleService-Info.plist").read_bytes()
     ios(firebase)
-    result = api(f"/apps/{APP}/builds", {
-        "workflow_id": WORKFLOW,
-        "branch": "develop",
-        "environment": {"variables": {
-            "DEV_SOURCE_SHA": sha,
-            "DEV_IOS_BUILD": number,
-            "DEV_FIREBASE_PLIST_BASE64": base64.b64encode(firebase).decode(),
-        }},
-    })
-    build_id = result["id"]
+    resume = os.environ.get("DEV_CODEMAGIC_RESUME_BUILD", "")
+    if resume:
+        parts = re.fullmatch(r"([a-f0-9]{24}):([a-f0-9]{40}):([1-9][0-9]{0,9})", resume)
+        if parts is None:
+            raise SystemExit("Expected Codemagic build ID, source SHA and build number")
+        build_id, sha, number = parts.groups()
+    else:
+        result = api(f"/apps/{APP}/builds", {
+            "workflow_id": WORKFLOW,
+            "branch": "develop",
+            "environment": {"variables": {
+                "DEV_SOURCE_SHA": sha,
+                "DEV_IOS_BUILD": number,
+                "DEV_FIREBASE_PLIST_BASE64": base64.b64encode(firebase).decode(),
+            }},
+        })
+        build_id = result["id"]
     if re.fullmatch(r"[a-f0-9]{24}", build_id) is None:
         raise SystemExit("Codemagic returned an invalid build ID")
     print(f"Codemagic build {build_id}, iOS build {number}", flush=True)
@@ -71,7 +78,9 @@ def build():
     if (status["app_id"] != APP or status["workflow"]["id"] != WORKFLOW
             or status["branch"] != "develop" or status["commit"]["hash"] != sha):
         raise SystemExit("Unexpected source or workflow for the Codemagic build")
-    (artifact,) = [a for a in status["artifacts"] if a["name"].endswith(".ipa")]
+    (artifact,) = [a for a in status["artifacts"] if a["type"] == "ipa"]
+    if str(artifact["version_code"]) != number:
+        raise SystemExit("Unexpected build number for the Codemagic IPA")
     out = Path("dev-ios")
     out.mkdir(exist_ok=True)
     ipa = out / "MyBrevTest.ipa"

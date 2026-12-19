@@ -6,6 +6,8 @@ GitHub Actions → DEV infrastructure, ветка `develop`, environment `develo
 
 Пока Google не активировал новый upload key, оставьте переменную `DEV_ANDROID_DELIVERY_ENABLED` в environment `development` равной `false` или незаданной. Для первой доставки Android после активации установите переменную в `true` и отправьте новый пустой коммит с сообщением `dev-android`. Для обеих платформ используйте `dev-mobile`. После изменения переменной используйте новый push. Старые запуски могут использовать прежний workflow или ранее выбранные задания.
 
+Если Codemagic закончил сборку, а Actions не получил IPA, задайте в `development` переменную `DEV_CODEMAGIC_RESUME_BUILD` в формате `build_id:commit_sha:build_number`. Отправьте пустой коммит `dev-ios-resume` и удалите переменную после завершения доставки. Actions сверяет исходный коммит, номер сборки и подпись готового IPA.
+
 ## Однократная настройка владельцем
 
 Добавить только в [development](https://github.com/senddownrain/ibreviarybyapp/settings/environments) следующие secrets. Имена DEV_ не дублировать на уровне repository или organization. Файлы кодировать base64 без переноса строк.
