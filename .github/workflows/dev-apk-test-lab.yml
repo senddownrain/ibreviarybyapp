@@ -1,0 +1,100 @@
+name: Build DEV APK for Test Lab
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/dev-apk-test-lab]
+    paths: [.github/workflows/dev-apk-test-lab.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  apk:
+    if: github.repository == 'senddownrain/ibreviarybyapp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MYBREV_ANDROID_STORE_FLAVORS: '1'
+      DEV_ROOT: https://malitounik-dev.web.app/content-release/v1/
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dev-sdk-50523883603
+          run-id: '50523883603'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/dev-sdk
+      - name: Validate and stage the Android configuration
+        run: |
+          set -euo pipefail
+          config="$RUNNER_TEMP/dev-sdk/google-services.json"
+          jq -e '
+            .project_info.project_id == "malitounik-dev"
+            and .project_info.project_number == "1014733316034"
+            and any(.client[];
+              .client_info.android_client_info.package_name == "by.mybrev.playtest2026"
+              and .client_info.mobilesdk_app_id == "1:1014733316034:android:e3d82eafa4759b2a2ec05b")
+          ' "$config" >/dev/null
+          install -D -m 600 "$config" .dev-config/google-services.json
+          test ! -f android/key.properties
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.4'
+      - name: Build ARM64 playtest APK
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --flavor playtest \
+            --target-platform android-arm64 \
+            --dart-define=MYBREV_DEV_MOBILE=true \
+            --dart-define=MYBREV_MOBILE_TRANSPORT=release-v1 \
+            --dart-define=CONTENT_DELIVERY_MODE=release-v1 \
+            --dart-define="CONTENT_RELEASE_V1_ROOT=$DEV_ROOT"
+      - name: Verify the APK
+        run: |
+          set -euo pipefail
+          sdkmanager --install 'build-tools;36.0.0' >/dev/null
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=build/app/outputs/flutter-apk/app-playtest-release.apk
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -q "^package: name='by.mybrev.playtest2026'" "$RUNNER_TEMP/badging.txt"
+          "$tools/aapt" dump --values resources "$apk" > "$RUNNER_TEMP/apk-resources.txt"
+          python3 - "$apk" "$RUNNER_TEMP/apk-resources.txt" <<'PY'
+          import os
+          import re
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          resources = Path(sys.argv[2]).read_text()
+          for resource, expected in {
+              "project_id": "malitounik-dev",
+              "google_app_id": "1:1014733316034:android:e3d82eafa4759b2a2ec05b",
+          }.items():
+              matches = re.findall(rf':string/{resource}: t=.*\n\s+\(string(?:8|16)\) "([^"]+)"', resources)
+              if not matches or set(matches) != {expected}:
+                  sys.exit(f"Unexpected APK resource {resource}")
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              snapshot = apk.read("lib/arm64-v8a/libapp.so")
+              root = os.environ["DEV_ROOT"]
+              if all(root.encode(encoding) not in snapshot for encoding in ("ascii", "utf-16-le")):
+                  sys.exit("DEV CDN missing from compiled Dart")
+          print(f"Verified package by.mybrev.playtest2026, project malitounik-dev and {root}")
+          PY
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-cert.txt"
+          grep -qi 'certificate DN: CN=Android Debug' "$RUNNER_TEMP/apk-cert.txt"
+          sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dev-apk-test-lab
+          path: build/app/outputs/flutter-apk/app-playtest-release.apk
+          if-no-files-found: error
+          retention-days: 7
