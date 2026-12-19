@@ -109,10 +109,6 @@ void main() {
         isTrue,
       );
       expect(tester.widget<Text>(find.text('Малітоўнік')).style?.fontSize, 12);
-      expect(
-        tester.getCenter(find.text('Малітоўнік')).dy,
-        greaterThan(tester.getCenter(find.text('Літургія')).dy),
-      );
       await tester.tap(prayerbook);
       expect(selected.last, AppBranch.prayerbook);
       expect(tester.takeException(), isNull);
@@ -120,14 +116,14 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('dock labels stay complete across widths and text scales', (
+  testWidgets('dock keeps four equal buttons in one row with full labels', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      for (final width in [320.0, 360.0, 390.0, 430.0, 700.0]) {
+      for (final width in [280.0, 320.0, 360.0, 390.0, 430.0, 700.0]) {
         for (final scale in [1.0, 1.5, 2.0]) {
           tester.view.physicalSize = Size(width, 640);
           await tester.pumpWidget(
@@ -139,17 +135,44 @@ void main() {
             ),
           );
           await tester.pump();
+          Rect? previous;
           for (final label in ['Літургія', 'Чытанні', 'Малітоўнік', 'Біблія']) {
-            final paragraph = tester.renderObject<RenderParagraph>(
-              find.descendant(
-                of: find.text(label),
-                matching: find.byType(RichText),
-              ),
+            final reason = '$platform $width/$scale $label';
+            final button = tester.getRect(
+              find.byKey(Key('app-destination-$label')),
             );
+            expect(button.width, greaterThanOrEqualTo(48), reason: reason);
+            expect(button.height, greaterThanOrEqualTo(48), reason: reason);
+            if (previous != null) {
+              expect(button.top, closeTo(previous.top, 0.01), reason: reason);
+              expect(
+                button.width,
+                closeTo(previous.width, 0.01),
+                reason: reason,
+              );
+              expect(
+                button.height,
+                closeTo(previous.height, 0.01),
+                reason: reason,
+              );
+              expect(
+                button.left,
+                closeTo(previous.right, 0.01),
+                reason: reason,
+              );
+            }
+            previous = button;
+
+            final text = find.descendant(
+              of: find.text(label),
+              matching: find.byType(RichText),
+            );
+            final paragraph = tester.renderObject<RenderParagraph>(text);
+            expect(paragraph.didExceedMaxLines, isFalse, reason: reason);
             expect(
-              paragraph.didExceedMaxLines,
-              isFalse,
-              reason: '$platform $width/$scale $label',
+              tester.getRect(text).width,
+              lessThanOrEqualTo(button.width - 8 + 0.01),
+              reason: reason,
             );
           }
           expect(
