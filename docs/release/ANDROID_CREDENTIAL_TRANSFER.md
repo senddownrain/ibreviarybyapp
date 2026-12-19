@@ -1,5 +1,7 @@
 # Одноразовый перенос production Android signing
 
+Перенос завершён. Оба целевых секрета получили включённую версию `1`. Временный доступ закрыт. Команды ниже сохранены для истории операции. [Проверка PKCS#12](https://github.com/senddownrain/ibreviarybyapp/actions/runs/50505054818) · [Перенос](https://github.com/senddownrain/ibreviarybyapp/actions/runs/50505466477)
+
 Источник — environment `mobile-production-android-cloud` репозитория `senddownrain/ibreviarybyapp`. Назначение — две существующие записи Secret Manager в `ibreviaryby`, `PROD_ANDROID_KEYSTORE_BASE64` и `PROD_ANDROID_KEYSTORE_PASSWORD`. Проверяется действующая пара приватного ключа и сертификата alias `upload` для `com.prayerbook.app`. SHA-256 закреплён в Gradle и в release tooling.
 
 ## Проверка на защищённой main
@@ -36,7 +38,7 @@ for secret in "${targets[@]}"; do
 done
 
 gcloud iam workload-identity-pools create "$pool" --project="$project" --location=global \
-  --display-name='One-time Android credential transfer'
+  --display-name='Android credential transfer'
 condition="assertion.repository_id == '690581669' && assertion.repository_owner_id == '8506065' && assertion.ref == 'refs/heads/main' && assertion.ref_protected == 'true' && assertion.workflow_ref == '$repo/.github/workflows/$workflow@refs/heads/main' && assertion.workflow_sha == '$sha' && assertion.sha == '$sha' && assertion.event_name == 'workflow_dispatch' && assertion.actor_id in ['8506065', '65718268'] && assertion.runner_environment == 'github-hosted' && assertion.run_attempt == '1' && assertion.run_number == '$next' && assertion.sub == 'repo:$repo:environment:mobile-production-android-cloud'"
 gcloud iam workload-identity-pools providers create-oidc github --project="$project" \
   --location=global --workload-identity-pool="$pool" --display-name='Single signed Android transfer' \
