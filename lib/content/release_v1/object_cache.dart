@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
+import 'package:mybrev_flutter/content/hive_batches.dart';
 
 /// Verified immutable V1 artifacts (manifests and objects) by SHA-256, kept
 /// for reuse by later releases (unchanged SHA: no download) and for the
@@ -54,7 +55,7 @@ class HiveReleaseV1ObjectCache implements ReleaseV1ObjectCache {
   Future<void> putAll(Map<String, Uint8List> objects) async {
     if (objects.isEmpty) return;
     final box = await _open();
-    await box.putAll(objects);
+    await putContentBatches(box, objects);
     await box.flush();
   }
 
