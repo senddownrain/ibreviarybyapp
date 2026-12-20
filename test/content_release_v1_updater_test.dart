@@ -3,6 +3,7 @@
 // parity-checked Dart encoder (format identical to C3, see
 // content_release_v1_codec_test.dart), served by an in-memory transport.
 // No network, no Firestore.
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -19,6 +20,24 @@ import 'package:mybrev_flutter/services/hive_service.dart';
 
 import 'support/release_v1_access.dart';
 import 'support/release_v1_builder.dart';
+
+class _SlowTransport extends FakeTransport {
+  final waiting = Completer<void>();
+  final resume = Completer<void>();
+
+  @override
+  Future<Uint8List> fetch(
+    String path, {
+    required int maxBytes,
+    bool revalidate = false,
+  }) async {
+    if (path.startsWith('objects/') && !waiting.isCompleted) {
+      waiting.complete();
+      await resume.future;
+    }
+    return super.fetch(path, maxBytes: maxBytes, revalidate: revalidate);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -46,6 +65,131 @@ void main() {
     await store.idle();
     await Hive.close();
     await directory.delete(recursive: true);
+  });
+
+  test(
+    'a stalled shard leaves the old generation readable and shares one update',
+    () async {
+      final one = build(corpus(), seq: 1)..publish(transport);
+      await updater().update();
+      final slow = _SlowTransport();
+      build(corpus(antiphon: 'changed'), seq: 2, parent: one).publish(slow);
+      final client = ContentReleaseV1Updater(transport: slow, cache: cache);
+      final run = client.update();
+      await slow.waiting.future;
+      try {
+        expect(client.update(), same(run));
+        expect(store.activeGeneration!['releaseSeq'], 1);
+        expect(effective('days', 'day-3')!['laudesAnt1'], 'Ant. 1');
+      } finally {
+        slow.resume.complete();
+      }
+      expect((await run).status, ReleaseV1Status.installed);
+      expect(effective('days', 'day-3')!['laudesAnt1'], 'changed');
+    },
+  );
+
+  test(
+    'written generation replays multiple batches idempotently after restart',
+    () async {
+      final days = store.collection('days');
+      final rows = {
+        for (var i = 0; i < 140; i++)
+          'row-$i': <String, dynamic>{
+            'id': 'row-$i',
+            'title': '$i ${"a" * 4000}',
+          },
+      };
+      final plan = days.planReplaceAll(rows, 1);
+      await store.commit(
+        {'days': plan},
+        1,
+        generation: {'schema': 1, 'releaseSeq': 7, 'manifestSha': 'a' * 64},
+        stopAfter: ContentCommitPhase.written,
+      );
+      expect(days.keys, isEmpty);
+      expect(store.activeGeneration, isNull);
+      for (var i = 0; i < 2; i++) {
+        await store.idle();
+        await Hive.close();
+        await HiveService.init(path: directory.path);
+        expect(store.activeGeneration!['releaseSeq'], 7);
+        expect(store.collection('days').keys, unorderedEquals(rows.keys));
+        expect(store.collection('days').planReplaceAll(rows, 1), isEmpty);
+        expect(Hive.box(ContentStore.stagingBoxName).isEmpty, isTrue);
+      }
+    },
+  );
+
+  test(
+    '4044 documents stay invisible until one switch and reopen offline',
+    () async {
+      final records = corpus();
+      final count = records.values.fold<int>(0, (n, rows) => n + rows.length);
+      for (var i = count; i < 4044; i++) {
+        records['days']!['extra-$i'] = {
+          'id': 'extra-$i',
+          '_date': '01.12',
+          'title': '$i ${"Хвала Богу. " * 8}',
+        };
+      }
+      final release = build(records, seq: 1)..publish(transport);
+      final days = store.collection('days');
+      final revision = store.revision.value;
+      var sawPartialWrite = false;
+      final box = Hive.box(days.overlayBoxName);
+      final sub = box.watch().listen((event) {
+        if (box.length >= records['days']!.length) return;
+        sawPartialWrite = true;
+        expect(store.activeGeneration, isNull);
+        expect(days.keys, isEmpty);
+        expect(store.revision.value, revision);
+      });
+      try {
+        final result = await ContentReleaseV1Updater(
+          transport: transport,
+        ).update();
+        expect(result.status, ReleaseV1Status.installed);
+        expect(sawPartialWrite, isTrue);
+        expect(store.revision.value, revision + 1);
+      } finally {
+        await sub.cancel();
+      }
+      await Hive.close();
+      await HiveService.init(path: directory.path);
+      transport.files.clear();
+      final client = ContentReleaseV1Updater(transport: transport);
+      await expectLater(client.update(), throwsA(isA<ReleaseV1Error>()));
+      expect(store.activeGeneration!['manifestSha'], release.manifestSha);
+      for (final entry in records.entries) {
+        expect(
+          store.collection(entry.key).keys,
+          unorderedEquals(entry.value.keys),
+        );
+      }
+      expect(effective('days', 'extra-4043'), records['days']!['extra-4043']);
+      expect(
+        await HiveReleaseV1ObjectCache().get(release.manifestSha),
+        isNotNull,
+      );
+    },
+  );
+
+  test('a queued commit cannot install an obsolete replacement plan', () async {
+    final revision = store.revision.value;
+    final days = store.collection('days');
+    final plan = await days.planReplacementInBackground(corpus()['days']!, 2);
+    expect(plan, days.planReplaceAll(corpus()['days']!, 2));
+    final first = store.commit({
+      'days': days.planReplaceAll({
+        'new': {'id': 'new'},
+      }, 1),
+    }, 1);
+    final stale = store.commit({'days': plan}, 2, expectedRevision: revision);
+    await first;
+    await expectLater(stale, throwsStateError);
+    expect(days.keys, ['new']);
+    expect(Hive.box(ContentStore.stagingBoxName).isEmpty, isTrue);
   });
 
   test(
