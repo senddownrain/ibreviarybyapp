@@ -134,11 +134,9 @@ class ContentReleaseV1Updater {
     }
     final ReleaseManifest manifest;
     try {
-      manifest = readManifest(
+      manifest = await _manifest(
         await _load(pointer.manifest, pointer.manifestPath, true),
         pointer,
-        expectedCollections: collections,
-        bits: bits,
       );
     } on ReleaseV1Incompatible {
       return ReleaseV1Result(
@@ -146,23 +144,66 @@ class ContentReleaseV1Updater {
         releaseSeq: pointer.releaseSeq,
       );
     }
+    // The verified manifest bounds total bytes. Only wire data crosses
+    // isolates. Transport, cache and Hive stay on their owning isolate.
+    final objects = <String, Uint8List>{};
     var downloaded = 0;
-    final generation = await verifyGeneration(pointer, manifest, (ref) async {
+    for (final ref in manifest.objects) {
+      if (objects.containsKey(ref.sha256)) continue;
       final local = await _local(ref);
-      if (local != null) return local;
-      downloaded++;
-      return _transport.fetch(
-        objectPath(ref.sha256),
-        maxBytes: ReleaseV1Limits.object,
-      );
-    }, bits: bits);
-    _requirePublic(generation.records);
+      if (local == null) downloaded++;
+      final bytes =
+          local ??
+          await _transport.fetch(objectPath(ref.sha256), maxBytes: ref.bytes);
+      if (bytes.length != ref.bytes) {
+        throw const ReleaseV1Error('bytes', 'Artifact byte length mismatch');
+      }
+      objects[ref.sha256] = bytes;
+    }
+    final generation = await compute(_verify, (
+      pointer,
+      manifest,
+      objects,
+      bits,
+    ), debugLabel: 'V1 verify');
     await _activate(generation);
     return ReleaseV1Result(
       ReleaseV1Status.installed,
       releaseSeq: pointer.releaseSeq,
       downloaded: downloaded,
     );
+  }
+
+  Future<ReleaseManifest> _manifest(Uint8List raw, ReleasePointer pointer) =>
+      compute(_parseManifest, (
+        raw,
+        pointer,
+        collections,
+        bits,
+      ), debugLabel: 'V1 manifest');
+
+  static ReleaseManifest _parseManifest(
+    (Uint8List, ReleasePointer, List<String>, Map<String, int>) input,
+  ) => readManifest(
+    input.$1,
+    input.$2,
+    expectedCollections: input.$3,
+    bits: input.$4,
+  );
+
+  static Future<VerifiedGeneration> _verify(
+    (ReleasePointer, ReleaseManifest, Map<String, Uint8List>, Map<String, int>)
+    input,
+  ) async {
+    final (pointer, manifest, objects, bits) = input;
+    final generation = await verifyGeneration(
+      pointer,
+      manifest,
+      (ref) async => objects[ref.sha256]!,
+      bits: bits,
+    );
+    _requirePublic(generation.records);
+    return generation;
   }
 
   /// Cache, then seed, verified by length and SHA; null when neither has
@@ -172,7 +213,8 @@ class ContentReleaseV1Updater {
       final bytes = await source(ref.sha256);
       if (bytes != null &&
           bytes.length == ref.bytes &&
-          sha256Hex(bytes) == ref.sha256) {
+          await compute(sha256Hex, bytes, debugLabel: 'V1 cache SHA') ==
+              ref.sha256) {
         return bytes;
       }
     }
@@ -217,11 +259,12 @@ class ContentReleaseV1Updater {
     final version = published > _store.bundleContentVersion
         ? published
         : _store.bundleContentVersion + 1;
+    final revision = _store.revision.value;
     final ops = <String, Map<String, Map<String, dynamic>?>>{};
     for (final name in names) {
-      final planned = _store
+      final planned = await _store
           .collection(name)
-          .planReplaceAll(generation.records[name]!, version);
+          .planReplacementInBackground(generation.records[name]!, version);
       if (planned.isNotEmpty) ops[name] = planned;
     }
     final previous = _store.activeGeneration;
@@ -234,6 +277,7 @@ class ContentReleaseV1Updater {
     await _store.commit(
       ops,
       version,
+      expectedRevision: revision,
       generation: {
         'schema': 1,
         'releaseSeq': generation.releaseSeq,
@@ -283,12 +327,7 @@ class ContentReleaseV1Updater {
       ArtifactRef(sha, raw.length),
       Uint8List(0),
     );
-    final manifest = readManifest(
-      raw,
-      pointer,
-      expectedCollections: collections,
-      bits: bits,
-    );
+    final manifest = await _manifest(raw, pointer);
     final records = await verifyCollections(
       manifest,
       const ['prayers', 'prayerCategories'],

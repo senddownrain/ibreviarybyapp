@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:mybrev_flutter/content/content_bundle.dart';
+import 'package:mybrev_flutter/content/hive_batches.dart';
 import 'package:mybrev_flutter/services/storage_recovery.dart';
 
 /// The app's canonical content: the bundle shipped inside the package plus
@@ -334,11 +335,17 @@ class ContentStore {
     Map<String, Map<String, Map<String, dynamic>?>> ops,
     int version, {
     Map<String, dynamic>? generation,
+    int? expectedRevision,
     @visibleForTesting ContentCommitPhase? stopAfter,
   }) {
     final run = (_commitTail ?? Future<void>.value()).then(
-      (_) =>
-          _commit(ops, version, generation: generation, stopAfter: stopAfter),
+      (_) => _commit(
+        ops,
+        version,
+        generation: generation,
+        expectedRevision: expectedRevision,
+        stopAfter: stopAfter,
+      ),
     );
     _commitTail = run.catchError((Object _) {});
     return run;
@@ -350,6 +357,7 @@ class ContentStore {
     Map<String, Map<String, Map<String, dynamic>?>> ops,
     int version, {
     Map<String, dynamic>? generation,
+    int? expectedRevision,
     ContentCommitPhase? stopAfter,
   }) async {
     final staging = await _stagingBox();
@@ -364,13 +372,21 @@ class ContentStore {
       // restore an older calendar revision); the schema stays required.
       _validateCalendarGeneration(ops, ordered: generation == null);
     }
+    if (expectedRevision != null && revision.value != expectedRevision) {
+      throw StateError("Content changed during preparation");
+    }
     await staging.clear();
-    await staging.putAll({
+    final staged = <String, dynamic>{
       for (final MapEntry(key: name, value: entries) in ops.entries)
         for (final MapEntry(key: id, value: entry) in entries.entries)
           '$name\u0000$id': entry ?? const {'drop': true},
       _generationKey: ?generation,
-    });
+    };
+    if (generation == null) {
+      await staging.putAll(staged);
+    } else {
+      await putContentBatches(staging, staged);
+    }
     await staging.flush();
     if (stopAfter == ContentCommitPhase.staged) return;
     await staging.put(_readyKey, {'v': version, 'n': staging.length});
@@ -472,7 +488,7 @@ class ContentStore {
       if (stopAfter == ContentCommitPhase.ready) return;
       for (final MapEntry(key: name, value: entries) in byCollection.entries) {
         final item = collection(name);
-        await item._writeOverlay(entries);
+        await item._writeOverlay(entries, batched: generation != null);
         await item._overlay!.flush();
       }
       if (generation != null) {
@@ -609,7 +625,10 @@ class ContentCollection {
 
   /// Writes overlay entries ([ops] value null = remove the entry) without
   /// touching what readers see; [_reloadView] switches them on.
-  Future<void> _writeOverlay(Map<String, Map<String, dynamic>?> ops) async {
+  Future<void> _writeOverlay(
+    Map<String, Map<String, dynamic>?> ops, {
+    bool batched = false,
+  }) async {
     final overlay = _overlay!;
     final puts = <String, Map<String, dynamic>>{
       for (final MapEntry(:key, :value) in ops.entries) key: ?value,
@@ -618,7 +637,11 @@ class ContentCollection {
       for (final MapEntry(:key, :value) in ops.entries)
         if (value == null) key,
     ];
-    if (puts.isNotEmpty) await overlay.putAll(puts);
+    if (batched) {
+      await putContentBatches(overlay, puts);
+    } else if (puts.isNotEmpty) {
+      await overlay.putAll(puts);
+    }
     if (drops.isNotEmpty) await overlay.deleteAll(drops);
   }
 
@@ -729,16 +752,47 @@ class ContentCollection {
     Map<String, Map<String, dynamic>> docs,
     int version,
   ) {
-    final overlay = _overlay;
-    Map? stored(String id) {
-      final raw = overlay == null || !overlay.isOpen ? null : overlay.get(id);
-      return raw is Map ? raw : null;
-    }
+    return _planReplacement((docs, version, _baseline, _storedEntries()));
+  }
 
+  Map<String, Map?> _storedEntries() {
+    final overlay = _overlay;
+    if (overlay == null || !overlay.isOpen) return {};
+    return {
+      for (final key in overlay.keys)
+        key.toString(): switch (overlay.get(key)) {
+          final Map row => row,
+          _ => null,
+        },
+    };
+  }
+
+  // Pass only the collection snapshot. Hive boxes and their streams stay on
+  // the owning isolate. Process one collection at a time to bound copying.
+  Future<Map<String, Map<String, dynamic>?>> planReplacementInBackground(
+    Map<String, Map<String, dynamic>> docs,
+    int version,
+  ) => compute(_planReplacement, (
+    docs,
+    version,
+    _baseline,
+    _storedEntries(),
+  ), debugLabel: 'V1 plan $name');
+
+  static Map<String, Map<String, dynamic>?> _planReplacement(
+    (
+      Map<String, Map<String, dynamic>>,
+      int,
+      Map<String, Map<String, dynamic>>,
+      Map<String, Map?>,
+    )
+    input,
+  ) {
+    final (docs, version, baseline, overlay) = input;
     final ops = <String, Map<String, dynamic>?>{};
     for (final MapEntry(key: id, value: row) in docs.entries) {
-      final entry = stored(id);
-      final base = _baseline[id];
+      final entry = overlay[id];
+      final base = baseline[id];
       if (base != null && sameDocumentContent(base, row)) {
         if (entry != null) ops[id] = null;
         continue;
@@ -751,15 +805,11 @@ class ContentCollection {
       }
       ops[id] = {'d': row, 'h': documentHash(row), 'v': version};
     }
-    final present = <String>{
-      ..._baseline.keys,
-      if (overlay != null && overlay.isOpen)
-        for (final key in overlay.keys) key.toString(),
-    };
+    final present = <String>{...baseline.keys, ...overlay.keys};
     for (final id in present) {
       if (docs.containsKey(id)) continue;
-      if (_baseline.containsKey(id)) {
-        if (stored(id)?['x'] != true) {
+      if (baseline.containsKey(id)) {
+        if (overlay[id]?['x'] != true) {
           ops[id] = {'x': true, 'h': null, 'v': version};
         }
       } else {
