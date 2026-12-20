@@ -194,6 +194,8 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
       _visit = coordinator.beginVisit(widget.screenId);
       _visibleSinceTick = _tickNo;
     }
+    // No hint may appear over a moving text: don't walk the tree for one.
+    if (_scrolling) return;
     final visit = _visit!;
     final probe = widget.probe(context, ref, _metrics);
     _lastProbe = probe;
