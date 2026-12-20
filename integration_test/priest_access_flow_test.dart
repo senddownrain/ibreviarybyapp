@@ -146,7 +146,16 @@ void main() {
       await controller.initialize();
       Future<void> registerBeforeRetirement() async {
         await seedLegacyGrant(await gateway.ensureAnonymousSession());
-        await controller.refresh();
+        // A session check already in flight may predate the seeded grant.
+        for (var i = 0; i < 100 && !controller.state.registered; i++) {
+          await controller.refresh();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        expect(
+          controller.state.registered,
+          true,
+          reason: controller.state.error,
+        );
       }
 
       final container = ProviderContainer(
@@ -270,6 +279,8 @@ void main() {
             .read(settingsProvider.notifier)
             .toggleFavorite('spark-single');
       }
+      // The catalog is decoded asynchronously on first use.
+      await waitFor(() => container.read(prayerCatalogProvider).isNotEmpty);
       expect(
         container
             .read(favoritePrayersProvider)
