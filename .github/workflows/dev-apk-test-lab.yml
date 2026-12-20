@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/download-artifact@v4
         with:
           name: dev-sdk-50523883603
@@ -56,9 +57,10 @@ jobs:
       - name: Build ARM64 playtest APK
         run: |
           set -euo pipefail
+          python3 tool/hotfix2_baseline.py
           flutter pub get --enforce-lockfile
           flutter build apk --release --flavor playtest \
-            --target-platform android-arm64 \
+            --target tool/hotfix2_probe.dart --target-platform android-arm64 \
             --dart-define=MYBREV_DEV_MOBILE=true \
             --dart-define=MYBREV_MOBILE_TRANSPORT=release-v1 \
             --dart-define=CONTENT_DELIVERY_MODE=release-v1 \
