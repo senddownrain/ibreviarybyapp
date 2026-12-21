@@ -214,14 +214,16 @@ class _TourHostState extends ConsumerState<TourHost>
   // A nested navigator can open a filter while the shell remains current.
   // Check after layout, when an incoming sheet has its own render box.
   void _surfaceChanged() {
-    if (_phase == _Phase.running || !ref.read(tourEnabledProvider)) return;
-    if (_phase == _Phase.idle &&
-        _repository?.state.tourStatus != TourStatus.notOffered) {
-      return;
-    }
+    if (_phase == _Phase.running) return;
     _settle?.cancel();
+    // A loading child also notifies when the entire shell is being removed.
+    // Wait until after disposal before looking up any inherited providers.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !ref.read(tourEnabledProvider)) return;
+      if (_phase == _Phase.idle &&
+          _repository?.state.tourStatus != TourStatus.notOffered) {
+        return;
+      }
       if (_phase == _Phase.inviting &&
           (hasVisibleLoading(_loads) || hasVisibleSheetOrSpinner(context))) {
         _closeInvitation();

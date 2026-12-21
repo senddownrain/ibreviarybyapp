@@ -428,6 +428,43 @@ void main() {
       },
     );
 
+    for (final hidden in [false, true]) {
+      testWidgets('leave shell during first load (offstage: $hidden)', (
+        tester,
+      ) async {
+        final shell = FakeShell();
+        final storage = MemoryDiscoveryStorage();
+        await tester.pumpWidget(
+          app(
+            shell,
+            storage,
+            wrap: (_) => TourHost(
+              shell: shell,
+              child: Material(
+                child: Offstage(
+                  offstage: hidden,
+                  child: const Center(
+                    child: DataLoadingNotice(label: 'Адкрываем тэксты'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await settle(tester);
+        expect(
+          find.byKey(const Key('tour-invitation')),
+          hidden ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox());
+        expect(tester.takeException(), isNull);
+        expect(
+          saved(storage).tourStatus,
+          hidden ? TourStatus.declined : TourStatus.notOffered,
+        );
+      });
+    }
+
     testWidgets('waits out a spinner or a sheet without using the offer up', (
       tester,
     ) async {
