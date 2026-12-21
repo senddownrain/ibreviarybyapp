@@ -17,6 +17,7 @@ import 'package:mybrev_flutter/theme/app_theme_preference.dart';
 import 'package:mybrev_flutter/widgets/app_navigation_dock.dart';
 import 'package:mybrev_flutter/widgets/app_overflow_menu.dart';
 import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
+import 'package:mybrev_flutter/widgets/data_loading_notice.dart';
 
 void main() => runApp(
   ProviderScope(
@@ -60,11 +61,20 @@ class _SmokeAppState extends ConsumerState<_SmokeApp> {
   final _page = GlobalKey();
   final _query = Uri.base.queryParameters;
 
+  late bool _loading;
+
   int get _step => int.tryParse(_query['step'] ?? '') ?? 0;
 
   @override
   void initState() {
     super.initState();
+    final delay = int.tryParse(_query['loading'] ?? '') ?? 0;
+    _loading = delay > 0;
+    if (_loading) {
+      Future<void>.delayed(Duration(milliseconds: delay), () {
+        if (mounted) setState(() => _loading = false);
+      });
+    }
     if (_step > 0) _open();
   }
 
@@ -111,7 +121,13 @@ class _SmokeAppState extends ConsumerState<_SmokeApp> {
           shell: _shell,
           // One step at a time: its card reads «1 з 1».
           steps: _step > 0 ? [defaultTourSteps[_step - 1]] : defaultTourSteps,
-          child: _FakeScreens(shell: _shell),
+          child: _loading
+              ? const Scaffold(
+                  body: Center(
+                    child: DataLoadingNotice(label: 'Адкрываем тэксты'),
+                  ),
+                )
+              : _FakeScreens(shell: _shell),
         ),
       ),
     );
