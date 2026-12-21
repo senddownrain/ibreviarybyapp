@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:mybrev_flutter/discovery/hint_definition.dart';
 import 'package:mybrev_flutter/discovery/hints/p1_hints.dart';
-import 'package:mybrev_flutter/discovery/ui/anchor_finder.dart';
 import 'package:mybrev_flutter/discovery/ui/discovery_hint_host.dart';
 import 'package:mybrev_flutter/discovery/ui/p2_hint_hosts.dart';
 import 'package:mybrev_flutter/providers/prayers_provider.dart';
 
 // Existing keys of the real controls; nothing here adds a widget on top of
-// prayer or Scripture text.
+// prayer or Scripture text. Control presence is enforced by the host when it
+// measures each required anchor. Only additional conditions belong here.
 const _readerOverflow = Key('reader-chrome-overflow');
 const _overflowButton = Key('app-overflow-open');
 const _nextHour = Key('ora-next-hour');
@@ -15,9 +15,6 @@ const _psalmModes = Key('text-scale-psalmody-modes');
 const _biblePicker = Key('bible-book-chapter-picker');
 const _bibleSelection = Key('bible-highlight-palette');
 const _prayerSearch = Key('prayerbook-search-action');
-
-bool _mounted(BuildContext context, Key key) =>
-    findAnchorElement(context, key) != null;
 
 /// Hour text (`display.font_scale`, `hours.next_hour`).
 class HoursHintHost extends StatelessWidget {
@@ -29,15 +26,12 @@ class HoursHintHost extends StatelessWidget {
   Widget build(BuildContext context) => DiscoveryHintHost(
     screenId: 'hours',
     child: child,
-    probe: (context, ref, metrics) {
+    probe: (context, ref, metrics, candidates) {
       // The font hint belongs to the start of the text; at the end of the
       // document the next-hour hint must be able to win.
       final atStart = (metrics?.pixels ?? 0) < 120;
       return DiscoveryProbe(
-        facts: {
-          kFactFontControlReady: atStart && _mounted(context, _readerOverflow),
-          kFactNextHourReady: _mounted(context, _nextHour),
-        },
+        facts: {kFactFontControlReady: atStart, kFactNextHourReady: true},
         anchors: {
           'display.font.button': [_readerOverflow],
           'hours.next_hour.button': [_nextHour],
@@ -67,8 +61,8 @@ class _PsalmLayoutHintHostState extends State<PsalmLayoutHintHost> {
     inline: _slot,
     dwell: const Duration(milliseconds: 900),
     child: widget.child,
-    probe: (context, ref, metrics) => DiscoveryProbe(
-      facts: {kFactPsalmChipsReady: _mounted(context, _psalmModes)},
+    probe: (context, ref, metrics, candidates) => DiscoveryProbe(
+      facts: {kFactPsalmChipsReady: true},
       anchors: {
         'hours.psalm_chips': [_psalmModes],
       },
@@ -86,8 +80,8 @@ class BibleHintHost extends StatelessWidget {
   Widget build(BuildContext context) => DiscoveryHintHost(
     screenId: 'bible',
     child: child,
-    probe: (context, ref, metrics) => DiscoveryProbe(
-      facts: {kFactBibleNavigationReady: _mounted(context, _biblePicker)},
+    probe: (context, ref, metrics, candidates) => DiscoveryProbe(
+      facts: {kFactBibleNavigationReady: true},
       anchors: {
         'bible.book_picker.button': [_biblePicker],
       },
@@ -107,14 +101,16 @@ class PrayersHintHost extends StatelessWidget {
   Widget build(BuildContext context) => DiscoveryHintHost(
     screenId: 'prayers',
     child: child,
-    probe: (context, ref, metrics) {
+    probe: (context, ref, metrics, candidates) {
       // P1 (prayer search) and P2 (other sections) share this screen; the
       // engine lets P1 win and shows at most one hint per visit.
-      final p2 = p2Probe(context, ref, onLiturgyRoot: false);
+      final p2 = p2Probe(context, ref, candidates, onLiturgyRoot: false);
       return DiscoveryProbe(
         ready: p2.ready,
         facts: {
-          kFactSearchReady: ref.read(prayerCatalogProvider).isNotEmpty,
+          kFactSearchReady:
+              candidates.contains('app.search') &&
+              ref.watch(prayerCatalogProvider).isNotEmpty,
           ...p2.facts,
         },
         anchors: {

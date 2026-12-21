@@ -1,4 +1,12 @@
 import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
+
+/// The app is in front: no system dialog, app switcher or background.
+/// `null` is the state before the first lifecycle message: the app is up.
+bool get appIsForeground {
+  final state = WidgetsBinding.instance.lifecycleState;
+  return state == null || state == AppLifecycleState.resumed;
+}
 
 /// Reliability of the facts a screen reports. Only `ready` can show a hint.
 enum DiscoveryDataStatus { loading, ready, error, unknown }

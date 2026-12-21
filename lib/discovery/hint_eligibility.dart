@@ -110,6 +110,16 @@ class HintPolicy {
     if (!context.anchors.contains(hint.anchorId)) {
       return SuppressionReason.anchorMissing;
     }
+    return historyReason(hint, state, sessionIndex, context.visitId);
+  }
+
+  /// Also used before the host reads providers or looks for controls.
+  SuppressionReason? historyReason(
+    HintDefinition hint,
+    DiscoveryState state,
+    int sessionIndex,
+    int visitId,
+  ) {
     final record = state.record(hint.id);
     if (record.dismissed) return SuppressionReason.dismissed;
     if (record.completed) return SuppressionReason.completed;
@@ -119,11 +129,14 @@ class HintPolicy {
       return SuppressionReason.maxShows;
     }
     if (record.snoozedSession == sessionIndex &&
-        record.snoozedVisit == context.visitId) {
+        record.snoozedVisit == visitId) {
       return SuppressionReason.snoozedThisVisit;
     }
     return null;
   }
+
+  Duration interval(HintPriority priority) =>
+      priority == HintPriority.p2 ? config.p2MinInterval : config.minInterval;
 
   /// Rules shared by every hint: switches, calm UI, quotas, cooldown.
   SuppressionReason? globalReason({
@@ -156,9 +169,7 @@ class HintPolicy {
     }
     final last = state.lastAutoShownAtMs;
     if (last != null) {
-      final gap = priority == HintPriority.p2
-          ? config.p2MinInterval
-          : config.minInterval;
+      final gap = interval(priority);
       // A negative difference (clock moved back) is also inside the cooldown.
       if (nowMs - last < gap.inMilliseconds) {
         return SuppressionReason.cooldown;
