@@ -8,7 +8,8 @@ import 'package:mybrev_flutter/services/access_sets_v2_code.dart';
 import 'package:mybrev_flutter/services/access_sets_v2_gateway.dart';
 import 'package:mybrev_flutter/services/priest_access_gateway.dart';
 
-import 'priest_access_test.dart' show MemoryStorage, SparkGateway, validCode;
+import 'priest_access_test.dart'
+    show MemoryStorage, SparkGateway, registerLegacy;
 
 const syntheticCode = 'MARI-20261124-ABCDEFGHJKLMNPQR-STUVWXYZ23456789ABCDEFGH';
 const privateMarker = 'S7 synthetic private text';
@@ -258,7 +259,7 @@ void main() {
     'pre-S1 disable revokes legacy and completes without a V2 registry',
     () async {
       v2.mode = null;
-      await controller.activate(validCode, 'Device');
+      await registerLegacy(legacy, controller);
       expect(controller.state.canLoadCatalog, true);
       expect(storage.record['v2RulesUid'], isNull);
       await controller.disable();
@@ -272,7 +273,7 @@ void main() {
   test(
     'a previously observed S1 registry cannot be skipped on rollback',
     () async {
-      await controller.activate(validCode, 'Device');
+      await registerLegacy(legacy, controller);
       await controller.activate(syntheticCode, 'Device');
       final uid = legacy.uid;
       v2.mode = null;
@@ -327,7 +328,7 @@ void main() {
     'prior legacy UID adds V2 without losing priest or reusing payload reads',
     () async {
       v2.mode = AccessSetsMode.legacy;
-      await controller.activate(validCode, 'Device');
+      await registerLegacy(legacy, controller);
       await controller.loadCatalog();
       final uid = legacy.uid;
       expect(controller.state.content!.prayers.keys, contains('single'));
@@ -379,7 +380,7 @@ void main() {
   test(
     'one branch revoke discards a racing reader and preserves independent rights',
     () async {
-      await controller.activate(validCode, 'Device');
+      await registerLegacy(legacy, controller);
       await controller.activate(syntheticCode, 'Device');
       final pause = v2.pauseRead = Completer<void>();
       final reader = controller.readPrayer('marian-one');
@@ -407,7 +408,7 @@ void main() {
   test(
     'partial offline revocation retries both branches with the same UID',
     () async {
-      await controller.activate(validCode, 'Device');
+      await registerLegacy(legacy, controller);
       await controller.activate(syntheticCode, 'Device');
       await controller.loadCatalog();
       final uid = legacy.uid;

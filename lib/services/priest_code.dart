@@ -1,7 +1,5 @@
-import 'dart:convert';
-import 'package:crypto/crypto.dart';
-
-/// Web contract v3: mybrev/src/utils/priestCode.mjs (7122bb2).
+/// Shape of a retired code (mybrev/src/utils/priestCode.mjs). It no longer
+/// activates anything; this only lets the app explain why.
 /// Validate ASCII before uppercasing; Unicode lookalikes never normalize.
 String? normalizePriestCode(String value) {
   if (!RegExp(r'^[A-Za-z2-9\- \t\r\n]*$').hasMatch(value)) return null;
@@ -16,11 +14,4 @@ String? normalizePriestCode(String value) {
   }
   final normalized = code.replaceAll('-', '');
   return normalized.length >= 24 && normalized.length <= 64 ? normalized : null;
-}
-
-String? priestCodeProof(String value) {
-  final normalized = normalizePriestCode(value);
-  return normalized == null
-      ? null
-      : sha256.convert(utf8.encode(normalized)).toString();
 }

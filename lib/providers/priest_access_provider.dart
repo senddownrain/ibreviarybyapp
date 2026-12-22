@@ -1017,13 +1017,17 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         _quotaBlocked) {
       return;
     }
+    // Only Access Sets V2 codes activate. Grants issued for older codes stay
+    // valid and are read above; they are never created here again.
     final code = parseAccessSetsV2Code(input);
-    final legacyProof = code == null ? priestCodeProof(input) : null;
-    if ((code == null && legacyProof == null) ||
-        (code != null && _accessSets == null)) {
+    if (code == null || _accessSets == null) {
       _set(
         content: state.content,
-        error: const PriestAccessException('INVALID_CODE').message,
+        error: PriestAccessException(
+          code == null && normalizePriestCode(input) != null
+              ? 'LEGACY_CODE'
+              : 'INVALID_CODE',
+        ).message,
       );
       return;
     }
@@ -1041,28 +1045,14 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
       final uid = _uid = await gateway.ensureAnonymousSession();
       if (!_current(generation)) return;
       final name = String.fromCharCodes(deviceName.trim().runes.take(120));
-      if (code != null) {
-        if (await _accessSets!.readMode(uid) != AccessSetsMode.canonical) {
-          throw const PriestAccessException('INVALID_CODE');
-        }
-        if (!_current(generation)) return;
-        _record['v2RulesUid'] = uid;
-        await _save();
-        if (!_current(generation)) return;
-        await _accessSets.activate(uid, code, name);
-      } else {
-        final existing = await gateway.grant(uid);
-        if (existing != null && !existing.active) {
-          throw const PriestAccessException('REVOKED');
-        }
-        if (!_current(generation)) return;
-        if (existing == null) {
-          await gateway.createGrant(uid, legacyProof!, name);
-        }
-        if ((await gateway.grant(uid))?.active != true) {
-          throw const PriestAccessException('ACCESS_REQUIRED');
-        }
+      if (await _accessSets.readMode(uid) != AccessSetsMode.canonical) {
+        throw const PriestAccessException('INVALID_CODE');
       }
+      if (!_current(generation)) return;
+      _record['v2RulesUid'] = uid;
+      await _save();
+      if (!_current(generation)) return;
+      await _accessSets.activate(uid, code, name);
     }();
     _activation = operation;
     try {
