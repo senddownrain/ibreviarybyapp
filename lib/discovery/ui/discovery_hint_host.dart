@@ -11,6 +11,7 @@ import 'package:mybrev_flutter/discovery/hint_definition.dart';
 import 'package:mybrev_flutter/discovery/ui/anchor_finder.dart';
 import 'package:mybrev_flutter/discovery/ui/coachmark.dart';
 import 'package:mybrev_flutter/discovery/ui/integrated_presenter.dart';
+import 'package:mybrev_flutter/widgets/loading/app_load_states.dart';
 
 /// What a screen knows right now, handed to [DiscoveryHintHost].
 class DiscoveryProbe {
@@ -52,6 +53,7 @@ typedef DiscoveryProbeBuilder =
       BuildContext context,
       WidgetRef ref,
       ScrollMetrics? metrics,
+      Set<String> candidates,
     );
 
 /// Binds one screen to the discovery engine. Everything the person sees comes
@@ -85,21 +87,17 @@ class DiscoveryHintHost extends ConsumerStatefulWidget {
   ConsumerState<DiscoveryHintHost> createState() => _DiscoveryHintHostState();
 }
 
-class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
-  static const _period = Duration(milliseconds: 600);
-
-  int _ticksFor(Duration d) =>
-      (d.inMilliseconds / _period.inMilliseconds).ceil();
-
-  Timer? _timer;
+class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost>
+    with WidgetsBindingObserver {
   DiscoveryCoordinator? _coordinator;
+  Animation<double>? _animation;
   int? _visit;
-  // Time is counted in poll ticks, so it follows the (fake) timer clock.
-  int _tickNo = 0;
-  int _visibleSinceTick = 0;
-  int? _scrollEndedTick;
+  Timer? _settle;
+  Timer? _quota;
   bool _scrolling = false;
-  bool _requesting = false;
+  bool _settled = false;
+  bool _lastBlocked = false;
+  final _loads = <BuildContext>{};
   ScrollMetrics? _metrics;
   DiscoveryProbe _lastProbe = const DiscoveryProbe();
   HintSurface? _surface;
@@ -107,6 +105,7 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_attach());
   }
 
@@ -120,11 +119,9 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
       }
       final coordinator = await ref.read(discoveryCoordinatorProvider.future);
       if (!mounted) return;
+      if (coachOf(coordinator.presenter) == null) return;
       _coordinator = coordinator;
-      _timer = Timer.periodic(
-        const Duration(milliseconds: 600),
-        (_) => _tick(),
-      );
+      _syncVisit();
     } catch (error) {
       debugPrint('[Discovery] host disabled: $error');
     }
@@ -132,7 +129,8 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _animation?.removeStatusListener(_onTransition);
     _leave();
     super.dispose();
   }
@@ -146,7 +144,62 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
     return routeReady && TickerMode.valuesOf(context).enabled;
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.animation;
+    if (_animation != animation) {
+      _animation?.removeStatusListener(_onTransition);
+      _animation = animation?..addStatusListener(_onTransition);
+    }
+    // Register the keyboard and branch dependencies even while hidden.
+    MediaQuery.viewInsetsOf(context);
+    TickerMode.valuesOf(context);
+    _syncVisit();
+  }
+
+  void _onTransition(AnimationStatus _) => _syncVisit();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _syncVisit();
+
+  void _syncVisit() {
+    final coordinator = _coordinator;
+    if (!mounted || coordinator == null) return;
+    if (!_onView || !appIsForeground) {
+      _leave();
+      return;
+    }
+    _visit ??= coordinator.beginVisit(widget.screenId);
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+      _interrupt();
+    } else if (!_settled && _settle == null) {
+      _schedule(widget.dwell);
+    }
+  }
+
+  void _interrupt() {
+    _settle?.cancel();
+    _settle = null;
+    _quota?.cancel();
+    _settled = false;
+  }
+
+  void _schedule(Duration delay) {
+    _interrupt();
+    if (_visit == null || _scrolling || _loads.isNotEmpty || _surface != null) {
+      return;
+    }
+    _settle = Timer(delay, () {
+      _settle = null;
+      if (mounted) setState(() => _settled = true);
+    });
+  }
+
   void _leave() {
+    _interrupt();
+    _scrolling = false;
+    _lastBlocked = false;
     final visit = _visit;
     final surface = _surface;
     final presenter = _presenter;
@@ -160,8 +213,6 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
     final presenter = _coordinator?.presenter;
     return presenter == null ? null : coachOf(presenter);
   }
-
-  Rect? _rectOf(Key key) => findAnchorRect(context, key);
 
   bool _fullyOnScreen(Rect rect, {bool chrome = false}) {
     final media = MediaQuery.of(context);
@@ -182,66 +233,103 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
         rect.bottom <= size.height - media.padding.bottom;
   }
 
-  Future<void> _tick() async {
+  // Read only relevant providers during build. Their changes wake the host
+  // when data arrives. Geometry is checked once, after this frame's layout.
+  void _considerHints() {
     final coordinator = _coordinator;
-    if (!mounted || coordinator == null || _requesting) return;
-    if (!_onView || !appIsForeground) {
-      if (_visit != null) _leave();
+    final visit = _visit;
+    if (!_settled ||
+        coordinator == null ||
+        visit == null ||
+        _scrolling ||
+        _loads.isNotEmpty ||
+        !_onView ||
+        !appIsForeground ||
+        MediaQuery.viewInsetsOf(context).bottom > 0) {
       return;
     }
-    _tickNo++;
-    if (_visit == null) {
-      _visit = coordinator.beginVisit(widget.screenId);
-      _visibleSinceTick = _tickNo;
+    if (!ref.watch(discoveryStateProvider).hasValue) return;
+    final candidates = coordinator.candidates(visit, widget.screenId);
+    _quota?.cancel();
+    if (candidates.retry case final delay?) {
+      _quota = Timer(delay, () => setState(() {}));
     }
-    // No hint may appear over a moving text: don't walk the tree for one.
-    if (_scrolling) return;
-    final visit = _visit!;
-    final probe = widget.probe(context, ref, _metrics);
-    _lastProbe = probe;
-    final blocked = probe.blockedBy.any((key) => _rectOf(key) != null);
-    final scrollSettled =
-        _scrollEndedTick == null ||
-        _tickNo - _scrollEndedTick! >= _ticksFor(widget.settle);
-    final ui = DiscoveryUiState(
-      scrolling: _scrolling || !scrollSettled,
-      keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
-      modalOpen: blocked,
-      transitioning: _tickNo - _visibleSinceTick < _ticksFor(widget.dwell),
-    );
-    final anchors = <String>{
-      for (final entry in probe.anchors.entries)
-        if (entry.value.isNotEmpty &&
-            entry.value.every((key) {
-              final rect = _rectOf(key);
-              return rect != null &&
-                  _fullyOnScreen(
-                    rect,
-                    chrome: probe.chromeAnchors.contains(entry.key),
-                  );
-            }))
-          entry.key,
+    if (candidates.ids.isEmpty) return;
+    final probe = widget.probe(context, ref, _metrics, candidates.ids);
+    if (!probe.ready) return;
+    final possible = <String>{
+      for (final id in candidates.ids)
+        if (coordinator.catalog.byId(id) case final hint?)
+          if (probe.anchors.containsKey(hint.anchorId) &&
+              hint.requirements.every(
+                (r) =>
+                    probe.facts.containsKey(r.key) &&
+                    r.test(probe.facts[r.key]),
+              ))
+            hint.anchorId,
     };
-    final context_ = probe.ready
-        ? DiscoveryContext(
-            screenId: widget.screenId,
-            visitId: visit,
-            status: DiscoveryDataStatus.ready,
-            anchors: anchors,
-            facts: probe.facts,
-            ui: ui,
-          )
-        : DiscoveryContext.loading(
-            screenId: widget.screenId,
-            visitId: visit,
-            ui: ui,
-          );
-    if (coordinator.peek(context_).isNone) return;
+    if (possible.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_settled ||
+          _visit != visit ||
+          !_onView ||
+          !appIsForeground ||
+          coordinator.automaticBlocked ||
+          !coordinator.isCurrentVisit(visit, widget.screenId)) {
+        return;
+      }
+      _show(coordinator, visit, probe, possible);
+    });
+  }
+
+  void _show(
+    DiscoveryCoordinator coordinator,
+    int visit,
+    DiscoveryProbe probe,
+    Set<String> possible,
+  ) {
     final presenter = _presenter;
     if (presenter == null) return;
+    final elements = findAnchorElements(
+      context,
+      {...probe.blockedBy, for (final id in possible) ...probe.anchors[id]!},
+      shell: {
+        for (final id in possible)
+          if (probe.chromeAnchors.contains(id)) ...probe.anchors[id]!,
+      },
+    );
+    _lastBlocked = probe.blockedBy.any(elements.containsKey);
+    if (_lastBlocked) return;
+    final rects = <String, Rect>{};
+    for (final id in possible) {
+      Rect? union;
+      for (final key in probe.anchors[id]!) {
+        final rect = anchorRect(elements[key]);
+        if (rect == null ||
+            !_fullyOnScreen(rect, chrome: probe.chromeAnchors.contains(id))) {
+          union = null;
+          break;
+        }
+        union = union == null ? rect : union.expandToInclude(rect);
+      }
+      if (union != null) rects[id] = union;
+    }
+    if (rects.isEmpty) return;
+    final context_ = DiscoveryContext(
+      screenId: widget.screenId,
+      visitId: visit,
+      status: DiscoveryDataStatus.ready,
+      anchors: rects.keys.toSet(),
+      facts: probe.facts,
+    );
+    if (coordinator.peek(context_).isNone) return;
+    _quota?.cancel();
+    _lastProbe = probe;
     final surface = HintSurface(
       context: context,
       anchors: probe.anchors,
+      initialRects: rects,
       inline: widget.inline,
       canSnooze: (hint) => coordinator.policy.canSnooze(
         hint,
@@ -251,12 +339,14 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
     );
     presenter.bind(surface);
     _surface = surface;
-    _requesting = true;
-    try {
-      await coordinator.request(context_);
-    } finally {
-      _requesting = false;
-    }
+    unawaited(
+      coordinator.request(context_).then((result) {
+        if (!result.presented && identical(_surface, surface)) {
+          presenter.unbind(surface);
+          _surface = null;
+        }
+      }),
+    );
   }
 
   Future<void> _onResponse(HintDefinition hint, HintResponse response) async {
@@ -282,11 +372,14 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
     _metrics = notification.metrics;
     if (notification is ScrollStartNotification ||
         notification is ScrollUpdateNotification) {
-      if (!_scrolling) _presenter?.dismiss();
-      _scrolling = true;
+      if (!_scrolling) {
+        _scrolling = true;
+        _interrupt();
+        if (_surface != null) _presenter?.dismiss();
+      }
     } else if (notification is ScrollEndNotification) {
       _scrolling = false;
-      _scrollEndedTick = _tickNo;
+      _schedule(widget.settle);
     }
     return false;
   }
@@ -295,6 +388,9 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
   void _onPointerUp(PointerUpEvent event) {
     final presenter = _presenter;
     final shown = presenter?.shown;
+    if (shown == null && _lastBlocked) {
+      _schedule(widget.settle);
+    }
     final rect = presenter?.shownAnchorRect;
     if (shown == null || rect == null || !rect.contains(event.position)) {
       return;
@@ -304,6 +400,7 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
 
   @override
   Widget build(BuildContext context) {
+    _considerHints();
     final child = widget.inline == null
         ? NotificationListener<ScrollNotification>(
             onNotification: _onScroll,
@@ -313,7 +410,22 @@ class _DiscoveryHintHostState extends ConsumerState<DiscoveryHintHost> {
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerUp: _onPointerUp,
-      child: _HintInlineScope(inline: widget.inline, host: this, child: child),
+      child: NotificationListener<AppLoadingChanged>(
+        onNotification: (event) {
+          if (event.loading) {
+            _loads.add(event.source);
+          } else {
+            _loads.remove(event.source);
+          }
+          _schedule(widget.dwell);
+          return false;
+        },
+        child: _HintInlineScope(
+          inline: widget.inline,
+          host: this,
+          child: child,
+        ),
+      ),
     );
   }
 }

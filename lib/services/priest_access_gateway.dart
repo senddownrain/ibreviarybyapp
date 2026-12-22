@@ -7,6 +7,8 @@ class PriestAccessException implements Exception {
   bool get quotaExhausted => code == 'QUOTA_EXHAUSTED';
   String get message => switch (code) {
     'INVALID_CODE' => 'Няправільны код актывацыі.',
+    'LEGACY_CODE' =>
+      'Гэты код старога ўзору больш не дзейнічае. Папрасіце новы код у адміністратара.',
     'OFFLINE' => 'Няма злучэння з інтэрнэтам. Паспрабуйце пазней.',
     'ACCESS_REQUIRED' => 'Доступ гэтай прылады адкліканы.',
     'REVOKED' => 'Доступ адкліканы. Звяжыцеся з адміністратарам.',
@@ -38,7 +40,6 @@ abstract class PriestAccessGateway {
   Future<String> ensureAnonymousSession();
   Future<PriestDeviceGrant?> grant(String uid);
   Stream<PriestDeviceGrant?> watchGrant(String uid);
-  Future<void> createGrant(String uid, String proof, String deviceName);
   Future<void> disable(String uid);
   Future<void> signOut();
   Future<void> recordActivity(String uid);

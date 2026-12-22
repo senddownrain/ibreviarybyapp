@@ -36,6 +36,10 @@ Rect? _visibleRect(Element element) {
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
+bool hasVisibleLoading(Iterable<BuildContext> loads) => loads.any(
+  (source) => source.mounted && _visibleRect(source as Element) != null,
+);
+
 /// A sheet or a loading spinner is visible. Sheets of a section's own
 /// navigator leave the shell route current, so the route check misses them.
 bool hasVisibleSheetOrSpinner(BuildContext root) {
@@ -44,6 +48,7 @@ bool hasVisibleSheetOrSpinner(BuildContext root) {
     if (found) return;
     final widget = element.widget;
     if ((widget is BottomSheet ||
+            widget is Dialog ||
             widget is CircularProgressIndicator ||
             widget is CupertinoActivityIndicator) &&
         _visibleRect(element) != null) {
