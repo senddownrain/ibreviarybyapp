@@ -13,7 +13,8 @@ import 'package:mybrev_flutter/services/priest_access_gateway.dart';
 
 import 'content_offline_test.dart' show FakeRemote;
 import 'prayer_category_contract_test.dart' show fixtureContent;
-import 'priest_access_test.dart' show SparkGateway, MemoryStorage, validCode;
+import 'priest_access_test.dart'
+    show SparkGateway, MemoryStorage, registerLegacy;
 
 class _CategoryGateway extends SparkGateway {
   final fixture = fixtureContent();
@@ -131,7 +132,7 @@ void main() {
           HiveService.prayerCategoriesBox.get('root')['prayerIds'],
           contains('shared-private'),
         );
-        await controller.activate(validCode, 'Synthetic device');
+        await registerLegacy(gateway, controller);
         await controller.loadCatalog();
         expect(controller.state.content!.prayers, contains('shared-private'));
         expect(controller.state.content!.categories['closed']!['prayerIds'], [

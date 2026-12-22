@@ -30,18 +30,16 @@ T? _loaded<T>(AsyncValue<T> value) => value.hasValue ? value.value : null;
 /// completed or already known is not even loaded for the sake of a hint.
 DiscoveryProbe p2Probe(
   BuildContext context,
-  WidgetRef ref, {
+  WidgetRef ref,
+  Set<String> candidates, {
   required bool onLiturgyRoot,
 }) {
   final state = _loaded(ref.read(discoveryRepositoryProvider))?.state;
   if (state == null) return const DiscoveryProbe(ready: false);
-  final switches = ref.read(navigationSwitchCountProvider);
+  final switches = ref.watch(navigationSwitchCountProvider);
   final active = switches >= kP2MinNavSwitches;
   bool wanted(String id, String visitKey) =>
-      active &&
-      state.visitCount(visitKey) == 0 &&
-      !state.record(id).dismissed &&
-      !state.record(id).completed;
+      active && candidates.contains(id) && state.visitCount(visitKey) == 0;
 
   final facts = <String, Object?>{
     kFactNavSwitches: switches,
@@ -57,7 +55,7 @@ DiscoveryProbe p2Probe(
   if (onLiturgyRoot) {
     facts[kFactPrayersAvailable] =
         wanted('discover.prayers', kVisitPrayerbook) &&
-        ref.read(prayerCatalogProvider).isNotEmpty;
+        ref.watch(prayerCatalogProvider).isNotEmpty;
     return DiscoveryProbe(
       facts: facts,
       anchors: {
@@ -67,10 +65,12 @@ DiscoveryProbe p2Probe(
       actions: {'discover.prayers': () => open(kPrayersRoute, replace: true)},
     );
   }
-  final isAdmin = ref.watch(adminSongbookAccessProvider).valueOrNull == true;
+  final isAdmin =
+      wanted('discover.songbook', kVisitSongs) &&
+      ref.watch(adminSongbookAccessProvider).valueOrNull == true;
   // Data is read only while its hint can still win: songs, Compendium and the
   // Bible are decoded from bundled assets, so everything works offline.
-  facts[kFactSongbookLoaded] = isAdmin && wanted('discover.songbook', kVisitSongs)
+  facts[kFactSongbookLoaded] = isAdmin
       ? (_loaded(ref.watch(songsProvider))?.isNotEmpty ?? false)
       : false;
   facts[kFactCompendiumAvailable] =
@@ -108,7 +108,7 @@ class LiturgyRootHintHost extends StatelessWidget {
   Widget build(BuildContext context) => DiscoveryHintHost(
     screenId: 'hours_root',
     child: child,
-    probe: (context, ref, metrics) =>
-        p2Probe(context, ref, onLiturgyRoot: true),
+    probe: (context, ref, metrics, candidates) =>
+        p2Probe(context, ref, candidates, onLiturgyRoot: true),
   );
 }

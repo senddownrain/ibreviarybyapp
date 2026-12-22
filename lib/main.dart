@@ -112,6 +112,7 @@ void main() async {
 
   // The hint hosts stay silent until the active storage box is open.
   String? discoveryBoxPath;
+  var discoveryBoxReady = false;
   final discoveryStorage = discoveryQaActive
       ? qaDiscoveryStorage()
       : HiveDiscoveryStorage();
@@ -119,6 +120,7 @@ void main() async {
     discoveryBoxPath = (await Hive.openBox<String>(
       discoveryQaActive ? kDiscoveryQaBox : HiveDiscoveryStorage.defaultBoxName,
     )).path;
+    discoveryBoxReady = true;
   } catch (error) {
     debugPrint('[Discovery] hint box unavailable: $error');
   }
@@ -157,11 +159,10 @@ void main() async {
   runApp(
     ProviderScope(
       overrides: [
-        if (discoveryQaActive) ...[
-          ...discoveryAppOverrides(),
-          discoveryRouteOpenerProvider.overrideWithValue(openDiscoveryRoute),
-        ] else
-          tourEnabledProvider.overrideWithValue(false),
+        ...discoveryAppOverrides(),
+        discoveryRouteOpenerProvider.overrideWithValue(openDiscoveryRoute),
+        // Without the box an answer could not be kept, so never invite.
+        if (!discoveryBoxReady) tourEnabledProvider.overrideWithValue(false),
       ],
       child: const MyBrevApp(),
     ),

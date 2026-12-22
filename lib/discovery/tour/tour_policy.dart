@@ -12,6 +12,7 @@ class TourScreenFacts {
     this.scrolling = false,
     this.hintOnScreen = false,
     this.tourRunning = false,
+    this.appActive = true,
   });
 
   /// The shell is the top route (no sheet, dialog, menu or pushed page).
@@ -25,8 +26,12 @@ class TourScreenFacts {
   final bool hintOnScreen;
   final bool tourRunning;
 
+  /// In front of the person, not in the background or under a system dialog.
+  final bool appActive;
+
   /// Nothing is competing for the person's attention.
   bool get isCalm =>
+      appActive &&
       routeIsCurrent &&
       !keyboardVisible &&
       !scrolling &&

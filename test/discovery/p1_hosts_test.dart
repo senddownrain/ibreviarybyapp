@@ -5,7 +5,9 @@ import 'package:mybrev_flutter/discovery/discovery.dart';
 import 'package:mybrev_flutter/discovery/ui/coachmark.dart';
 import 'package:mybrev_flutter/dev/discovery_qa_flags.dart';
 import 'package:mybrev_flutter/discovery/discovery_qa_mode.dart';
+import 'package:mybrev_flutter/discovery/ui/discovery_hint_host.dart';
 import 'package:mybrev_flutter/discovery/ui/p1_hint_hosts.dart';
+import 'package:mybrev_flutter/widgets/data_loading_notice.dart';
 import 'package:mybrev_flutter/models/prayer.dart';
 import 'package:mybrev_flutter/models/psalmody_preferences.dart';
 import 'package:mybrev_flutter/providers/prayers_provider.dart';
@@ -86,6 +88,125 @@ void main() {
   test('QA switches are off in a normal build', () {
     expect(discoveryQaActive, isFalse);
     expect(discoveryQaResetRequested(), isFalse);
+  });
+
+  group('event-driven host', () {
+    late int probes;
+    setUp(() => probes = 0);
+    Widget host(Widget child) => DiscoveryHintHost(
+      screenId: 'bible',
+      probe: (_, _, _, _) {
+        probes++;
+        return const DiscoveryProbe(
+          facts: {'bible.navigation_ready': true},
+          anchors: {
+            'bible.book_picker.button': [Key('picker')],
+          },
+        );
+      },
+      child: Scaffold(body: child),
+    );
+
+    testWidgets(
+      'no polling while loading, idle, dragging or after the visit quota',
+      (tester) async {
+        final loading = ValueNotifier(true);
+        await tester.pumpWidget(
+          _app(
+            MemoryDiscoveryStorage(),
+            host(
+              ValueListenableBuilder<bool>(
+                valueListenable: loading,
+                builder: (_, busy, _) => busy
+                    ? const DataLoadingNotice(label: 'Адкрываем Біблію')
+                    : ListView(
+                        children: const [
+                          SizedBox(height: 900),
+                          SizedBox(height: 64, key: Key('picker')),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        );
+        await _wait(tester, 6);
+        expect(probes, 0);
+        loading.value = false;
+        await tester.pump();
+        await _wait(tester, 10);
+        expect(probes, 1);
+        expect(find.byKey(_hint), findsNothing);
+        final drag = await tester.startGesture(const Offset(150, 500));
+        await drag.moveBy(const Offset(0, -450));
+        await _wait(tester, 4);
+        expect(probes, 1);
+        await drag.up();
+        await tester.pumpAndSettle();
+        await _wait(tester, 4);
+        expect(probes, 2);
+        expect(find.byKey(_hint), findsOneWidget);
+        await tester.tap(find.byKey(const Key('discovery-hint-never')));
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(ListView), const Offset(0, 300));
+        await _wait(tester, 6);
+        expect(probes, 2);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'hidden branch, background, keyboard and disabled hints never probe',
+      (tester) async {
+        final enabled = ValueNotifier(false);
+        addTearDown(tester.view.resetViewInsets);
+        addTearDown(
+          () => tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          ),
+        );
+        await tester.pumpWidget(
+          _app(
+            MemoryDiscoveryStorage(),
+            ValueListenableBuilder<bool>(
+              valueListenable: enabled,
+              builder: (_, visible, child) =>
+                  TickerMode(enabled: visible, child: child!),
+              child: host(const SizedBox()),
+            ),
+          ),
+        );
+        await _wait(tester);
+        expect(probes, 0);
+        enabled.value = true;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await _wait(tester);
+        expect(probes, 0);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 100);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await _wait(tester);
+        expect(probes, 0);
+        final ref = ProviderScope.containerOf(
+          tester.element(find.byType(DiscoveryHintHost)),
+          listen: false,
+        );
+        final repo = await ref.read(discoveryRepositoryProvider.future);
+        await repo.setHintsEnabled(false);
+        tester.view.resetViewInsets();
+        await _wait(tester);
+        expect(probes, 0);
+        await repo.setHintsEnabled(true);
+        await _wait(tester);
+        expect(probes, 1);
+        await repo.dismiss('bible.navigation');
+        await _wait(tester);
+        expect(probes, 1);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
   });
 
   group('display.font_scale', () {
