@@ -33,6 +33,7 @@ jobs:
       - name: Verify the production packaging contract
         run: |
           python3 -B tool/release/test_ios_stage.py
+          python3 -B tool/release/test_dev_codemagic.py
           flutter build ios --config-only --release --no-codesign --no-pub --flavor production \
             --dart-define=MYBREV_MOBILE_TRANSPORT=release-v1 --dart-define=CONTENT_DELIVERY_MODE=release-v1 \
             --dart-define=CONTENT_RELEASE_V1_ROOT=https://malitounik.by/content-release/v1/
