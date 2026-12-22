@@ -16,6 +16,7 @@ import 'package:mybrev_flutter/discovery/ui/discovery_visit.dart';
 import 'package:mybrev_flutter/ordo/dates.dart';
 import 'package:mybrev_flutter/ordo/day_union.dart';
 import 'package:mybrev_flutter/ordo/definitions.dart';
+import 'package:mybrev_flutter/ordo/notes.dart';
 import 'package:mybrev_flutter/ordo/reading_references.dart';
 import 'package:mybrev_flutter/ordo/runtime.dart';
 import 'package:mybrev_flutter/providers/diocese_provider.dart';
@@ -325,11 +326,10 @@ class _OrdoScreenState extends ConsumerState<OrdoScreen> {
         showOverflow: true,
         title: const Text(''),
         actions: [
-          IconButton(
+          TextButton(
             key: const Key('ordo-open-month'),
-            tooltip: 'Літургічны каляндар',
-            icon: const PhosphorIcon(PhosphorIconsRegular.listBullets),
             onPressed: _openMonth,
+            child: const Text('Месяц'),
           ),
         ],
       ),
@@ -453,22 +453,15 @@ class _DayDetail extends ConsumerWidget {
     final notes = <String, (Json, List<String>, Set<String>)>{};
     if (notesReady) {
       for (final ordo in union.days) {
+        final seen = <String>{};
         for (final note in engine.notesOf(ordo)) {
-          final variants = note['variants'];
-          final variant = variants is List
-              ? variants
-                    .whereType<Map>()
-                    .where((item) => item['diocese'] == ordo.diocese)
-                    .firstOrNull
-              : null;
-          final display = {...note, 'text': variant?['text'] ?? note['text']};
-          final text = '${display['text'] ?? display['title'] ?? ''}'.trim();
-          if (text.isEmpty) continue;
-          final selector = display['selector'];
-          final period =
-              selector is Map &&
-              const ['period', 'period-phase'].contains(selector['type']);
-          final id = '${display['category']}|$period|$text';
+          final text = displayOrdoNoteText(note, ordo.date, ordo.diocese);
+          if (text == null) continue;
+          final key = '${note['category']}|${text.toLowerCase()}';
+          if (!seen.add(key)) continue;
+          final display = {...note, 'text': text};
+          final period = isPeriodNote(note['selector']);
+          final id = '$period|$key';
           final entry = notes[id] ??= (display, <String>[], <String>{});
           if (!entry.$2.contains(ordo.diocese)) entry.$2.add(ordo.diocese);
           final source = _noteSource(display, ordo.diocese);
@@ -476,8 +469,6 @@ class _DayDetail extends ConsumerWidget {
         }
       }
     }
-    // Keep book volumes available in the collapsed additional information.
-    final books = notesReady ? _ordoBookFacts(union) : const <_OrdoFact>[];
     final index = ReadingReferenceIndex.current();
     final references = {
       for (final ordo in union.days)
@@ -521,6 +512,9 @@ class _DayDetail extends ConsumerWidget {
     final chosenDiocese = chosen.dioceses.contains(contextDiocese)
         ? contextDiocese!
         : chosen.dioceses.first;
+    final books = notesReady
+        ? _ordoBookFacts(union, chosen.option.id, chosenDiocese)
+        : const <_OrdoFact>[];
     final officeContent = LiturgicalContentService().contentForDate(
       date,
       diocese: chosenDiocese,
@@ -568,10 +562,7 @@ class _DayDetail extends ConsumerWidget {
       'other': 'Іншыя заўвагі',
     };
     for (final (note, dioceses, sources) in notes.values) {
-      final selector = note['selector'];
-      final periodNote =
-          selector is Map &&
-          ['period', 'period-phase'].contains(selector['type']);
+      final periodNote = isPeriodNote(note['selector']);
       final category = '${note['category'] ?? 'other'}';
       final group = periodNote
           ? 'Агульныя ўказанні перыяду'
@@ -707,8 +698,39 @@ class _DayDetail extends ConsumerWidget {
               ),
             );
           }
+          final sourceDiocese = entry.value.$3.contains(diocese)
+              ? diocese
+              : entry.value.$3.first;
+          final sourceDay = union.dayOf(sourceDiocese);
+          final engine = OrdoRuntime.engine;
+          final defaultBooks = engine
+              .booksForReadings(
+                sourceDay,
+                main ? row.option.id : sourceDay.primary.id,
+              )
+              ?.label;
+          final labels = <String, String>{};
+          if (notesReady) {
+            for (final doc in [...refs.documents, ...refs.alternatives]) {
+              final label = engine
+                  .booksForReadings(
+                    sourceDay,
+                    refs.optionId,
+                    purpose: doc.purpose,
+                    variant: doc.variant,
+                  )
+                  ?.label;
+              if (label != null && label.isNotEmpty && label != defaultBooks) {
+                labels[doc.id] = label;
+              }
+            }
+          }
           rowReferences.add(
-            _References(references: refs, cycle: day.readingCycle.sunday),
+            _References(
+              references: refs,
+              cycle: day.readingCycle.sunday,
+              books: labels,
+            ),
           );
         }
       }
@@ -1078,7 +1100,7 @@ class _DayDetail extends ConsumerWidget {
         ListTile(
           key: const Key('ordo-bottom-month'),
           leading: const Icon(Icons.calendar_month_outlined),
-          title: const Text('Літургічны каляндар'),
+          title: const Text('Месяц'),
           trailing: const Icon(Icons.chevron_right),
           onTap: onMonthTap,
         ),
@@ -1268,14 +1290,29 @@ List<_OrdoFact> _ordoDirections(OrdoDayUnion union) => _mergeFacts(union, [
   ],
 ]);
 
-List<_OrdoFact> _ordoBookFacts(OrdoDayUnion union) => _mergeFacts(union, [
+List<_OrdoFact> _ordoBookFacts(
+  OrdoDayUnion union,
+  String optionId,
+  String selectedDiocese,
+) => _mergeFacts(union, [
   for (final day in union.days)
-    if (OrdoRuntime.engine.booksOf(day) case final books?) ...[
+    if (OrdoRuntime.engine.booksOf(
+          day,
+          optionId: day.diocese == selectedDiocese ? optionId : null,
+        )
+        case final books?) ...[
       if (books.lectionaryVolume case final volume?)
         ('Лекцыянарый', 'Том $volume', null, day.diocese),
+      if (books.lectionarySupplement case final title?)
+        ('Лекцыянарый', title, null, day.diocese),
       if (books.hoursVolume case final volume?)
         ('Літургія гадзінаў', 'Том $volume', null, day.diocese),
     ],
+  for (final day in union.days)
+    if (OrdoRuntime.engine.booksForFirstVespers(day)?.hoursVolume
+        case final volume?)
+      if (volume != OrdoRuntime.engine.booksOf(day)?.hoursVolume)
+        ('Літургія гадзінаў', 'Том $volume · I Нешпары', null, day.diocese),
 ]);
 
 class _FactRow extends StatelessWidget {
@@ -1730,9 +1767,14 @@ String _citationText(String label, String citation) {
 }
 
 class _References extends StatelessWidget {
-  const _References({required this.references, required this.cycle});
+  const _References({
+    required this.references,
+    required this.cycle,
+    required this.books,
+  });
   final OptionReadingReferences references;
   final String cycle;
+  final Map<String, String> books;
 
   @override
   Widget build(BuildContext context) {
@@ -1773,6 +1815,7 @@ class _References extends StatelessWidget {
             ),
           if (documents.length > 1 && doc.title.isNotEmpty)
             Text(doc.title, style: small),
+          if (books[doc.id] case final book?) Text(book, style: small),
           if (_massSets(doc.id) case final sets?)
             _MassSetReferences(sets: sets, cycle: cycle)
           else if (doc.rows.isEmpty)

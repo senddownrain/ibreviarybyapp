@@ -248,6 +248,23 @@ class ContentStore {
     return raw is Map ? (raw['revision'] as num?)?.toInt() ?? 0 : 0;
   }
 
+  /// Older legacy downloads cannot replace bundled Ordo notes. Release V1
+  /// selects the whole generation by release sequence, including rollbacks.
+  bool get ordoNotesUseBaseline {
+    if (releaseV1Mode && _activeGeneration != null) return false;
+    final meta = collection('liturgicalCalendarMeta');
+    final bundled = meta.baselineDocument('current');
+    if (bundled == null) return false;
+    final current = meta.get('current');
+    if (calendarUsesBaseline ||
+        current is! Map ||
+        current['schemaVersion'] != 1) {
+      return true;
+    }
+    return ((current['notesRevision'] as num?)?.toInt() ?? 0) <=
+        ((bundled['notesRevision'] as num?)?.toInt() ?? 0);
+  }
+
   void _validateCalendarGeneration(
     Map<String, Map<String, Map<String, dynamic>?>> ops, {
     bool ordered = true,

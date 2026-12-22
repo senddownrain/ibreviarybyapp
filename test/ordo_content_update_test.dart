@@ -94,6 +94,50 @@ void main() {
     expect(observed(), ('ruber', marker));
   });
 
+  test('legacy Ordo notes activate only with a newer notes revision', () async {
+    await open();
+    final store = ContentStore.instance;
+    final meta = store.collection('liturgicalCalendarMeta');
+    final baseline = meta.baselineDocument('current')!;
+    final bundled = baseline['notesRevision'] as int;
+    final notes = store.collection('liturgicalOrdoNotes');
+    const id = 'ordo-03-test-exact';
+    const date = '2026-12-26';
+    final note = {
+      'id': id,
+      'scope': {'level': 'diocese', 'dioceseId': 'vitebsk'},
+      'selector': {'type': 'exact-date', 'date': date},
+      'category': 'liturgical-rule',
+      'text': 'Умова праверанай дыспенсацыі.',
+    };
+    bool visible(String iso, String diocese) {
+      final engine = OrdoRuntime.engine;
+      return engine
+          .notesOf(engine.resolve(iso, diocese: diocese))
+          .any((note) => note['id'] == id);
+    }
+
+    await store.commit({
+      'liturgicalOrdoNotes': notes.planUpdate(
+        {id: note},
+        {id: documentHash(note)},
+        version,
+      ),
+    }, version);
+    expect(visible(date, 'vitebsk'), isFalse);
+    final advanced = {...baseline, 'notesRevision': bundled + 1};
+    await store.commit({
+      'liturgicalCalendarMeta': meta.planUpdate(
+        {'current': advanced},
+        {'current': documentHash(advanced)},
+        version + 1,
+      ),
+    }, version + 1);
+    expect(visible(date, 'vitebsk'), isTrue);
+    expect(visible('2027-12-26', 'vitebsk'), isFalse);
+    expect(visible(date, 'pinsk'), isFalse);
+  });
+
   for (final phase in ContentCommitPhase.values) {
     test('crash after ${phase.name}: never new colour with old text', () async {
       await open();

@@ -9,9 +9,15 @@ import 'package:mybrev_flutter/ordo/engine.dart';
 
 /// Documents of a bundled collection (`assets/content/<name>.json.gz`).
 Map<String, Map<String, dynamic>> bundledCollection(String name) =>
-    decodeContentCollection(
-      File('$kContentAssetDir/$name.json.gz').readAsBytesSync(),
-    ).docs;
+    decodeContentCollection(_collectionFile(name).readAsBytesSync()).docs;
+
+File _collectionFile(String name) {
+  final review = Platform.environment['ORDO_03_ACCEPTANCE'];
+  if (review != null && kOrdoNotesCollections.contains(name)) {
+    return File('$review/collections/$name.json.gz');
+  }
+  return File('$kContentAssetDir/$name.json.gz');
+}
 
 OrdoEngine? _engine;
 
@@ -53,15 +59,18 @@ List<String> ordoParityFieldRuleKinds() => [
   ...?(ordoParityFixture()['fieldRuleKinds'] as List?)?.map((e) => '$e'),
 ];
 
-Map<String, dynamic> _decodeFixture() =>
-    jsonDecode(
-          utf8.decode(
-            GZipDecoder().decodeBytes(
-              File('test/fixtures/ordo_parity.json.gz').readAsBytesSync(),
-            ),
-          ),
-        )
-        as Map<String, dynamic>;
+Map<String, dynamic> _decodeFixture() {
+  final review = Platform.environment['ORDO_03_ACCEPTANCE'];
+  final fixture = File(
+    review == null
+        ? 'test/fixtures/ordo_parity.json.gz'
+        : '$review/ordo_parity.json.gz',
+  );
+  return jsonDecode(
+        utf8.decode(GZipDecoder().decodeBytes(fixture.readAsBytesSync())),
+      )
+      as Map<String, dynamic>;
+}
 
 /// Seeds the Ordo collections of the bundle into a store opened without
 /// the bundle (tests that build their own `days`).
