@@ -271,6 +271,7 @@ class _BiblePlanJournalEditorState extends ConsumerState<BiblePlanJournalEditor>
       },
       child: PersonalPage(
         title: 'Нататка да дня',
+        header: const SizedBox.shrink(),
         actions: [
           if (note != null)
             IconButton(
