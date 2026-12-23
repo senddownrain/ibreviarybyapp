@@ -1,8 +1,6 @@
 // Actual Firebase SDK + mybrev Rules, exclusively local demo emulators.
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart'
-    as platform;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -17,13 +15,10 @@ import 'package:mybrev_flutter/providers/prayers_provider.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/router/router.dart';
 import 'package:mybrev_flutter/services/firebase_priest_access.dart';
-import 'package:mybrev_flutter/services/priest_access_gateway.dart';
 import 'package:mybrev_flutter/services/priest_access_storage.dart';
-import 'package:mybrev_flutter/services/priest_code.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
 
 const code = 'A2B3-C4D5-E6F7-G8H9-J2K3-L4M5';
-const nextCode = 'N2P3-Q4R5-S6T7-U8V9-W2X3-Y4Z5';
 const host = String.fromEnvironment('FIREBASE_EMULATOR_HOST');
 const port = int.fromEnvironment('FIRESTORE_EMULATOR_PORT', defaultValue: 8088);
 const base =
@@ -68,40 +63,22 @@ Future<http.Response> deviceRead(String uid, String collection) async {
   );
 }
 
-// Test-only adversarial CACHE read: no request to the unreadable server claim.
-// A full SDK can otherwise read its own successful write despite server Rules.
-Future<void> expectNoCachedClaim(String uid) async {
-  final db = platform.FirebaseFirestorePlatform.instanceFor(
-    app: Firebase.app(FirebasePriestAccess.appName),
-    databaseId: '(default)',
-  );
-  db.settings = Settings(
-    persistenceEnabled: false,
-    host: '$host:$port',
-    sslEnabled: false,
-  );
-  try {
-    final cached = await db
-        .collection('priestActivationClaims')
-        .doc(uid)
-        .get(const GetOptions(source: Source.cache));
-    expect(
-      cached.data() == null,
-      true,
-      reason: 'Claim must leave no SDK cache',
-    );
-  } on FirebaseException catch (error) {
-    expect(
-      error.code,
-      'unavailable',
-    ); // No cached document in the fresh client.
-  }
+// Devices registered before legacy codes were retired already hold a grant.
+Future<void> seedLegacyGrant(String uid) async {
+  final now = DateTime.now();
+  await seed('priestDeviceGrants/$uid', {
+    'uid': uid,
+    'label': '',
+    'status': 'active',
+    'activatedAt': now,
+    'lastActiveAt': now,
+  });
 }
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
-    'Spark Auth/Rules, UI/catalog, session restore, rotation, offline, revoke and disable',
+    'Spark Auth/Rules, UI/catalog, session restore, offline, revoke and disable',
     (tester) async {
       expect(const bool.fromEnvironment('PRIEST_USE_EMULATORS'), true);
       expect(['127.0.0.1', 'localhost', '10.0.2.2'], contains(host));
@@ -123,8 +100,8 @@ void main() {
         await gateway.signOut();
         await storage.write({});
         await seed('priestAccess/settings', {
-          'activeCodeProof': priestCodeProof(code),
-          'changedAt': DateTime.now(),
+          'activeCodeProof': '',
+          'changedAt': null,
           'helpText': '',
         });
         await seed('priestAccessPublic/help', {
@@ -167,6 +144,20 @@ void main() {
         persistPublic: persistPublicPrayerContent,
       );
       await controller.initialize();
+      Future<void> registerBeforeRetirement() async {
+        await seedLegacyGrant(await gateway.ensureAnonymousSession());
+        // A session check already in flight may predate the seeded grant.
+        for (var i = 0; i < 100 && !controller.state.registered; i++) {
+          await controller.refresh();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        expect(
+          controller.state.registered,
+          true,
+          reason: controller.state.error,
+        );
+      }
+
       final container = ProviderContainer(
         overrides: [priestAccessProvider.overrideWith((_) => controller)],
       );
@@ -252,68 +243,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('priest-code')));
       await screen('inactive');
-      await controller.activate(nextCode, 'Pixel 7 Spark');
-      expect(controller.state.registered, false);
-      expect(controller.state.error, contains('Няправільны'));
-      final rejectedUid = await gateway.restoreSession();
-      await expectNoCachedClaim(rejectedUid!);
-      for (final collection in [
-        'priestDeviceGrants',
-        'priestActivationClaims',
-      ]) {
-        final response = await http.get(
-          Uri.parse('$base/$collection/$rejectedUid'),
-          headers: {'Authorization': 'Bearer owner'},
-        );
-        expect(
-          response.statusCode,
-          404,
-          reason: 'Rejected batch must leave neither document',
-        );
-      }
-      // Queue a real SDK batch while its network is disabled. Its timeout must
-      // finish destroying the memory client before returning, preserve Auth,
-      // and prevent the queued proof from being replayed after reconnection.
-      final pausedDb = platform.FirebaseFirestorePlatform.instanceFor(
-        app: Firebase.app(FirebasePriestAccess.appName),
-        databaseId: '(default)',
-      );
-      pausedDb.settings = Settings(
-        persistenceEnabled: false,
-        host: '$host:$port',
-        sslEnabled: false,
-      );
-      await pausedDb.disableNetwork();
-      await expectLater(
-        gateway.createGrant(
-          rejectedUid,
-          priestCodeProof(code)!,
-          'Timeout test',
-        ),
-        throwsA(
-          isA<PriestAccessException>().having((e) => e.code, 'code', 'OFFLINE'),
-        ),
-      );
-      expect(
-        Firebase.apps.any((a) => a.name == FirebasePriestAccess.appName),
-        false,
-        reason: 'Cleanup must complete before the timeout is reported',
-      );
-      expect(await gateway.restoreSession(), rejectedUid);
-      await expectNoCachedClaim(rejectedUid);
-      expect(await gateway.grant(rejectedUid), null);
+      // A retired code is refused before an account or any write exists.
       await controller.activate(code, 'Pixel 7 Spark');
+      expect(controller.state.registered, false);
+      expect(controller.state.error, contains('старога ўзору'));
+      expect(await gateway.restoreSession(), null);
+      await registerBeforeRetirement();
       await controller.loadCatalog();
       await waitFor(() => controller.state.content != null);
       final uid = await gateway.restoreSession();
       expect(uid, isNotNull);
-      expect(
-        uid,
-        rejectedUid,
-        reason: 'Neither denial nor timeout replaces UID',
-      );
-      await expectNoCachedClaim(uid!);
-      final ownGrant = await deviceRead(uid, 'priestDeviceGrants');
+      final ownGrant = await deviceRead(uid!, 'priestDeviceGrants');
       expect(ownGrant.statusCode, 200);
       expect(
         (jsonDecode(ownGrant.body)['fields'] as Map).keys,
@@ -339,6 +279,8 @@ void main() {
             .read(settingsProvider.notifier)
             .toggleFavorite('spark-single');
       }
+      // The catalog is decoded asynchronously on first use.
+      await waitFor(() => container.read(prayerCatalogProvider).isNotEmpty);
       expect(
         container
             .read(favoritePrayersProvider)
@@ -354,14 +296,6 @@ void main() {
             find.textContaining('PRIVATE-SPARK-SENTINEL').evaluate().isNotEmpty,
       );
       await screen('reader');
-      await seed('priestAccess/settings', {
-        'activeCodeProof': priestCodeProof(nextCode),
-        'changedAt': DateTime.now(),
-        'helpText': '',
-      });
-      await controller.refresh();
-      await controller.loadCatalog();
-      expect(controller.state.content, isNotNull);
       controller.suspend(online: false);
       await tester.pump();
       expect(controller.state.content, null);
@@ -393,7 +327,7 @@ void main() {
       );
       await screen('revoked');
       await gateway.signOut();
-      await controller.activate(nextCode, 'Second installation');
+      await registerBeforeRetirement();
       await controller.loadCatalog();
       expect(controller.state.content, isNotNull);
       final secondUid = await gateway.restoreSession();
@@ -404,7 +338,7 @@ void main() {
       await controller.resume(online: true);
       expect((await storage.read())['pendingDisableUid'], null);
       expect(await gateway.restoreSession(), null);
-      await controller.activate(nextCode, 'Restart installation');
+      await registerBeforeRetirement();
       await controller.loadCatalog();
       expect(controller.state.content, isNotNull);
       router.go('/settings');
