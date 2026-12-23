@@ -6,6 +6,8 @@ import 'package:mybrev_flutter/bible_personal/bible_personal_models.dart';
 import 'package:mybrev_flutter/bible_personal/bible_personal_providers.dart';
 import 'package:mybrev_flutter/bible_personal/ui/bible_personal_routes.dart';
 import 'package:mybrev_flutter/bible_personal/ui/personal_widgets.dart';
+import 'package:mybrev_flutter/bible_plans/ui/journal/journal_provider.dart';
+import 'package:mybrev_flutter/bible_plans/ui/journal/journal_widgets.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 enum NoteSort { updated, created, bible }
@@ -55,6 +57,7 @@ class BibleNotesScreen extends ConsumerStatefulWidget {
 class _BibleNotesScreenState extends ConsumerState<BibleNotesScreen> {
   final _search = TextEditingController();
   var _sort = NoteSort.updated;
+  var _plans = false;
 
   static const _sortLabels = {
     NoteSort.updated: 'Нядаўна змененыя',
@@ -71,6 +74,8 @@ class _BibleNotesScreenState extends ConsumerState<BibleNotesScreen> {
   @override
   Widget build(BuildContext context) {
     final all = ref.watch(biblePersonalProvider).notes;
+    final withPlans = ref.watch(biblePlanNotesEnabledProvider);
+    final plans = withPlans && _plans;
     final items = visibleNotes(all, query: _search.text, sort: _sort);
     final mixed = mixedTranslations(all.map((note) => note.anchor));
     return PersonalPage(
@@ -87,23 +92,56 @@ class _BibleNotesScreenState extends ConsumerState<BibleNotesScreen> {
           onSelected: (value) => setState(() => _sort = value),
           itemBuilder: (context) => [
             for (final option in _sortLabels.entries)
-              CheckedPopupMenuItem(
-                value: option.key,
-                checked: option.key == _sort,
-                child: Text(option.value),
-              ),
+              // The note of a day has no single place in the Bible.
+              if (!plans || option.key != NoteSort.bible)
+                CheckedPopupMenuItem(
+                  value: option.key,
+                  checked: option.key == _sort,
+                  child: Text(option.value),
+                ),
           ],
         ),
       ],
-      header: all.isEmpty
+      header: all.isEmpty && !withPlans
           ? null
-          : PersonalSearchField(
-              controller: _search,
-              hint: 'Пошук у нататках',
-              onChanged: (_) => setState(() {}),
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PersonalSearchField(
+                  controller: _search,
+                  hint: 'Пошук у нататках',
+                  onChanged: (_) => setState(() {}),
+                ),
+                if (withPlans)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(
+                          key: const Key('notes-filter-verses'),
+                          label: const Text('Да вершаў'),
+                          selected: !_plans,
+                          onSelected: (_) => setState(() => _plans = false),
+                        ),
+                        ChoiceChip(
+                          key: const Key('notes-filter-plans'),
+                          label: const Text('Планы'),
+                          selected: _plans,
+                          onSelected: (_) => setState(() => _plans = true),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
       children: [
-        if (all.isEmpty)
+        if (plans)
+          BiblePlanNotesList(
+            query: _search.text,
+            byCreation: _sort == NoteSort.created,
+          )
+        else if (all.isEmpty)
           const PersonalEmptyState(
             icon: PhosphorIconsRegular.notePencil,
             title: 'Нататак пакуль няма',
