@@ -115,17 +115,21 @@ void main() {
       return result.catalog!;
     }
 
-    Map<String, Object> plan(String id, List<Object> days) => {
+    Map<String, Object> plan(
+      String id,
+      List<Object> days, {
+      String description = 'Апісанне',
+    }) => {
       'id': id,
       'kind': 'thematic',
       'revision': 1,
       'title': 'План $id',
-      'description': 'Апісанне',
+      'description': description,
       'days': days,
     };
     catalog = await load(
       [
-        plan('other', [
+        plan('other', description: 'Тэкст\nhttps://example.org/x', [
           {
             'id': 'x',
             'readings': [
@@ -460,6 +464,15 @@ void main() {
     expect(store.runs().single.status, BiblePlanRunStatus.active);
   });
 
+  testWidgets('an address in another description is never a link', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tap(tester, 'bible-plan-other');
+    expect(find.textContaining('https://example.org/x'), findsOneWidget);
+    expect(find.byKey(const Key('bible-plan-attribution-link')), findsNothing);
+  });
+
   testWidgets('without storage plans can be viewed but not started', (
     tester,
   ) async {
@@ -502,6 +515,10 @@ void main() {
     (tester) async {
       await pump(tester, plans: real, size: const Size(390, 844));
       await tap(tester, 'bible-plan-bible-365-malitounik');
+      // The approved attribution: the paragraph as text, the address as a link.
+      expect(find.textContaining('афіцыйны пераклад'), findsOneWidget);
+      expect(find.textContaining('https://'), findsNothing);
+      expect(find.text('The Bible in a Year · Ascension'), findsOneWidget);
       await tap(tester, 'bible-plan-start');
       await tap(tester, 'bible-plan-all-days');
       // Rows are built lazily.

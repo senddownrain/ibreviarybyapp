@@ -5,6 +5,7 @@ import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'journey_hooks.dart';
 import 'journey_widgets.dart';
@@ -370,10 +371,7 @@ class _BiblePlanAboutScreenState extends ConsumerState<BiblePlanAboutScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        SelectableText(
-          plan.description,
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
-        ),
+        _Description(plan.description),
         const SizedBox(height: 16),
         if (store.hasError)
           Text(biblePlanErrorText(store.error!))
@@ -414,6 +412,57 @@ class _BiblePlanAboutScreenState extends ConsumerState<BiblePlanAboutScreen> {
         const PersonalSectionLabel('Дні'),
         for (var i = 0; i < plan.days.length; i++)
           BiblePlanDayRow(number: i + 1, day: plan.days[i]),
+      ],
+    );
+  }
+}
+
+/// The approved attribution of the annual plan ends with this address. No other
+/// text of a catalog ever becomes a link.
+const _ascensionUrl =
+    'https://ascensionpress.com/pages/media-season/the-bible-in-a-year';
+
+class _Description extends StatelessWidget {
+  const _Description(this.text);
+
+  final String text;
+
+  Future<void> _open(BuildContext context) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        Uri.parse(_ascensionUrl),
+        mode: LaunchMode.externalApplication,
+      );
+    } on Exception {
+      // Told below: the text itself stays readable offline.
+    }
+    if (!opened) {
+      showPersonalMessageOn(messenger, 'Не ўдалося адкрыць спасылку.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const line = '\n$_ascensionUrl';
+    final linked = text.endsWith(line);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SelectableText(
+          linked ? text.substring(0, text.length - line.length) : text,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
+        ),
+        if (linked)
+          Semantics(
+            link: true,
+            child: TextButton(
+              key: const Key('bible-plan-attribution-link'),
+              onPressed: () => _open(context),
+              child: const Text('The Bible in a Year · Ascension'),
+            ),
+          ),
       ],
     );
   }
