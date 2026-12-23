@@ -120,19 +120,30 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
           ),
         ),
       ],
-      children: [
-        Text(
+      // Pinned, so that long texts do not run under the title.
+      header: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Text(
           widget.session.plan.plan.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: text.labelLarge?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
+      ),
+      children: [
         if (day.title case final title?)
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: text.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         if (archived)

@@ -33,6 +33,8 @@ class BiblePlansScreen extends ConsumerWidget {
     return PersonalPage(
       title: 'Планы чытання',
       scrollKey: const PageStorageKey('bible-plans'),
+      // Clips the list below the title.
+      header: const SizedBox.shrink(),
       children: [
         if (store.hasError)
           _Notice(
@@ -356,6 +358,7 @@ class _BiblePlanAboutScreenState extends ConsumerState<BiblePlanAboutScreen> {
     );
     return PersonalPage(
       title: 'План чытання',
+      header: const SizedBox.shrink(),
       children: [
         Semantics(
           header: true,

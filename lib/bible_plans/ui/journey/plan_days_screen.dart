@@ -148,6 +148,7 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
           ],
         ),
       ],
+      header: const SizedBox.shrink(),
       children: [
         Text(
           plan.title,
