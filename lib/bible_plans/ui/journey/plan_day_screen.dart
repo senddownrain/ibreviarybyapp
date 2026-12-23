@@ -121,7 +121,8 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
         ),
       ],
       // Pinned, so that long texts do not run under the title.
-      header: Padding(
+      header: Container(
+        alignment: AlignmentDirectional.centerStart,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Text(
           widget.session.plan.plan.title,
