@@ -2,7 +2,6 @@ import 'package:mybrev_flutter/utils/picked_feast_readings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'package:mybrev_flutter/discovery/p2_navigation.dart';
 import 'package:mybrev_flutter/discovery/tour/tour_host.dart';
@@ -301,15 +300,21 @@ class _FloatingDayButton extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => AdaptiveChromeSurface(
-    role: ChromeSurfaceRole.control,
-    borderRadius: BorderRadius.circular(24),
-    child: SizedBox.square(
-      dimension: 48,
-      child: IconButton(
+    role: ChromeSurfaceRole.group,
+    child: SizedBox(
+      height: 48,
+      child: TextButton.icon(
         key: const Key('hours-calendar-action'),
-        tooltip: 'Літургічны дзень',
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.symmetric(
+            horizontal: (28 - MediaQuery.textScalerOf(context).scale(14))
+                .clamp(0, 12)
+                .toDouble(),
+          ),
+        ),
         onPressed: onTap,
-        icon: const PhosphorIcon(PhosphorIconsRegular.calendarDots, size: 24),
+        icon: const Icon(Icons.calendar_month_outlined, size: 18),
+        label: const Text('Каляндар'),
       ),
     ),
   );

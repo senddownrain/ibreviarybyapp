@@ -1134,8 +1134,10 @@ void main() {
         final entry = alternatives.evaluate().isNotEmpty
             ? alternatives
             : find.byKey(const Key('hours-date-action'));
-        await tester.ensureVisible(entry);
+        // Keep the tap below the floating app bar when switching dates.
+        await Scrollable.ensureVisible(tester.element(entry), alignment: .25);
         await tester.pumpAndSettle();
+        expect(entry.hitTestable(), findsOneWidget, reason: '$date');
         await tester.tap(entry);
         await tester.pumpAndSettle();
         expect(

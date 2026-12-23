@@ -411,7 +411,6 @@ void main() {
     expect(find.byType(HoursOptionsSheet), findsNothing);
     expect(container.read(hoursLiturgicalSelectionProvider).dayId, template.id);
     await openOrdo(tester);
-    await tapVisible(tester, find.text('Літургія гадзінаў').first);
     expect(find.text(template.label), findsOneWidget);
     expect(
       find.descendant(
@@ -781,19 +780,14 @@ void main() {
 
   for (final inset in [24.0, 48.0]) {
     testWidgets(
-      'ORDO last action clears Android bottom obstruction $inset at 200 percent text',
+      'ORDO month action remains reachable with bottom inset $inset at 200 percent text',
       (tester) async {
         await start(tester, location: '/hours/ordo?date=2026-10-09', scale: 2);
         tester.view.physicalSize = const Size(320, 720);
         tester.view.viewPadding = FakeViewPadding(bottom: inset);
         tester.view.systemGestureInsets = FakeViewPadding(bottom: inset);
         await tester.pumpAndSettle();
-        final action = find.byKey(const Key('ordo-bottom-month'));
-        await tester.scrollUntilVisible(
-          action,
-          400,
-          scrollable: find.byType(Scrollable).first,
-        );
+        final action = find.byKey(const Key('ordo-open-month'));
         await tester.drag(
           find.byKey(const Key('ordo-scroll')),
           const Offset(0, -500),
@@ -1334,7 +1328,6 @@ void main() {
           find.byKey(const Key('ordo-row-all-faithful-departed-primary')),
           findsOneWidget,
         );
-        await tapVisible(tester, find.text('Літургія гадзінаў').first);
         expect(find.byKey(const Key('ordo-office-split')), findsOneWidget);
         expect(
           find.byKey(const ValueKey('ordo-mass-set-first')),

@@ -201,6 +201,56 @@ List<Json> selectOrdoNotes(
       {...note, 'displayOnly': note['displayOnly'] ?? note['effect'] == null},
 ];
 
+bool isPeriodNote(Object? selector) {
+  if (selector is! Map) return false;
+  final type = selector['type'];
+  if (type == 'all') {
+    return isPeriodNote((selector['selectors'] as List?)?.firstOrNull);
+  }
+  return type == 'period' || type == 'period-phase';
+}
+
+const _noteMonths = [
+  'студзеня',
+  'лютага',
+  'сакавіка',
+  'красавіка',
+  'мая',
+  'чэрвеня',
+  'ліпеня',
+  'жніўня',
+  'верасня',
+  'кастрычніка',
+  'лістапада',
+  'снежня',
+];
+final _announcedNoteDate = RegExp(
+  r'(?:сёння|нядзел\S*|панядзел\S*|аўтор\S*|серад\S*|чацв\S*|пятніц\S*|субот\S*),?\s+(\d{1,2})\s+('
+  '${_noteMonths.join('|')})',
+  unicode: true,
+);
+
+String? displayOrdoNoteText(Json note, String iso, String diocese) {
+  final variants = (note['variants'] as List?)?.whereType<Map>();
+  final variant = variants
+      ?.where((item) => item['diocese'] == diocese)
+      .firstOrNull;
+  final text = '${variant?['text'] ?? note['text'] ?? note['title'] ?? ''}'
+      .trim();
+  if (text.isEmpty) return null;
+  final date = parseIso(iso);
+  final matches = _announcedNoteDate.allMatches(text.toLowerCase());
+  if (matches.isNotEmpty &&
+      !matches.any(
+        (match) =>
+            int.parse(match[1]!) == date.day &&
+            _noteMonths.indexOf(match[2]!) + 1 == date.month,
+      )) {
+    return null;
+  }
+  return text;
+}
+
 // ── Books (final phase §13.1) ───────────────────────────────────────────
 
 /// Lectionary / Liturgy of the Hours volumes of a day: notes of the
@@ -210,6 +260,7 @@ class OrdoBooks {
   const OrdoBooks({
     this.lectionaryVolume,
     this.hoursVolume,
+    this.lectionarySupplement,
     this.noteIds = const [],
   });
 
@@ -219,18 +270,23 @@ class OrdoBooks {
   /// Roman numeral of the Liturgy of the Hours volume, or null.
   final String? hoursVolume;
 
+  final String? lectionarySupplement;
+
   /// The notes the volumes come from.
   final List<String> noteIds;
 
   /// «Лекцыянарый т. III · Літургія гадзін т. III» (mybrev `booksLabel`).
   String get label => [
     if (lectionaryVolume != null) 'Лекцыянарый т. $lectionaryVolume',
+    ?lectionarySupplement,
     if (hoursVolume != null) 'Літургія гадзінаў т. $hoursVolume',
   ].join(' · ');
 
   Json toJson() => {
     'lectionaryVolume': lectionaryVolume,
     'hoursVolume': hoursVolume,
+    if (lectionarySupplement != null)
+      'lectionarySupplement': lectionarySupplement,
     'noteIds': noteIds,
   };
 }
@@ -264,7 +320,11 @@ OrdoBooks? booksFromNotes(Iterable<Json> notes) {
   });
   final values = <String, String>{};
   final ids = <String>[];
-  for (final field in const ['lectionaryVolume', 'hoursVolume']) {
+  for (final field in const [
+    'lectionaryVolume',
+    'hoursVolume',
+    'lectionarySupplement',
+  ]) {
     for (final (note, _) in ranked) {
       final value = (note['books'] as Map)[field];
       if (value == null || value == '' || value == false) continue;
@@ -277,6 +337,59 @@ OrdoBooks? booksFromNotes(Iterable<Json> notes) {
   return OrdoBooks(
     lectionaryVolume: values['lectionaryVolume'],
     hoursVolume: values['hoursVolume'],
+    lectionarySupplement: values['lectionarySupplement'],
     noteIds: ids,
+  );
+}
+
+OrdoBooks? booksForSource(
+  Iterable<Json> notes,
+  NoteDayView day,
+  Json option, {
+  required String diocese,
+  required DateOfCelebration dateOfCelebration,
+  bool weekdayReadings = false,
+  bool office = false,
+}) {
+  final source = NoteDayView(
+    date: day.date,
+    period: day.period,
+    periodPhase: day.periodPhase,
+    week: day.week,
+    dayOfWeek: day.dayOfWeek,
+    primary: option,
+    alternatives: const [],
+    commemorations: const [],
+    suppressed: const [],
+  );
+  final markers = selectOrdoNotes(
+    notes.where(isBooksNote),
+    source,
+    diocese: diocese,
+    dateOfCelebration: dateOfCelebration,
+  );
+  return booksFromNotes(
+    markers.map((note) {
+      final books = Json.from(note['books'] as Map);
+      if (note['title'] == 'Дадатак 2017') {
+        books['lectionarySupplement'] = note['title'];
+      }
+      if (office) {
+        books.remove('lectionaryVolume');
+        books.remove('lectionarySupplement');
+      } else {
+        books.remove('hoursVolume');
+        final celebration =
+            (note['selector'] as Map?)?['type'] == 'celebration';
+        if (weekdayReadings ||
+            (books['lectionaryVolume'] == 'VI' && !celebration)) {
+          books.remove('lectionarySupplement');
+          if (celebration || books['lectionaryVolume'] == 'VI') {
+            books.remove('lectionaryVolume');
+          }
+        }
+      }
+      return {...note, 'books': books};
+    }),
   );
 }

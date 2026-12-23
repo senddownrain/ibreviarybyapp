@@ -31,9 +31,8 @@ extension type OrdoOption(Json data) {
   String get id => '${data['id']}';
   // The installed offline bundle may still carry the older nominative label.
   // Match the approved canonical calendar title without changing the feast ID.
-  String get title => id == 'holy-family'
-      ? kHolyFamilyGenitiveTitle
-      : '${data['title'] ?? ''}';
+  String get title =>
+      id == 'holy-family' ? kHolyFamilyGenitiveTitle : '${data['title'] ?? ''}';
   String get kind => '${data['kind'] ?? ''}';
   String get rank => '${data['rank'] ?? ''}';
   String get rankKind => '${data['rankKind'] ?? ''}';
@@ -560,7 +559,76 @@ class OrdoEngine {
 
   /// Lectionary / Liturgy of the Hours volumes of a resolved day (notes of
   /// the category `books`; most specific selector wins), or null.
-  OrdoBooks? booksOf(OrdoDay day) => booksFromNotes(_notesSelected(day));
+  OrdoBooks? booksOf(OrdoDay day, {String? optionId}) {
+    final mass = booksForReadings(day, optionId ?? day.primary.id);
+    final option = day.officeOptions
+        .where((option) => option.id == optionId)
+        .firstOrNull;
+    final office = _booksForSource(
+      day,
+      option ?? day.officePrimary,
+      office: true,
+    );
+    if (mass == null && office == null) return null;
+    return OrdoBooks(
+      lectionaryVolume: mass?.lectionaryVolume,
+      lectionarySupplement: mass?.lectionarySupplement,
+      hoursVolume: office?.hoursVolume,
+      noteIds: {...?mass?.noteIds, ...?office?.noteIds}.toList(),
+    );
+  }
+
+  OrdoBooks? booksForReadings(
+    OrdoDay day,
+    String optionId, {
+    String? purpose,
+    String? variant,
+  }) {
+    if ((variant == 'christmas-vigil' && day.date.endsWith('-12-24')) ||
+        variant == 'pentecost-vigil') {
+      final next = resolve(addDays(day.date, 1), diocese: day.diocese);
+      if (variant == 'christmas-vigil' || next.primary.id == 'pentecost') {
+        return _booksForSource(next, next.primary, weekdayReadings: true);
+      }
+    }
+    if (variant == 'vigil' && day.season.anchors.holySaturday == day.date) {
+      return _booksForSource(day, day.primary, weekdayReadings: true);
+    }
+    final option = day.options
+        .where((option) => option.id == optionId)
+        .firstOrNull;
+    if (option == null) return null;
+    final plan = day.readingsPlan.firstWhere(
+      (plan) => plan.optionId == option.id,
+    );
+    final selected = purpose ?? (plan.isMemorial ? plan.defaultPurpose : null);
+    return _booksForSource(
+      day,
+      option,
+      weekdayReadings: selected == 'weekday' || selected == 'common',
+    );
+  }
+
+  OrdoBooks? booksForFirstVespers(OrdoDay day) {
+    if (day.evening.vespersType != 'first') return null;
+    final next = resolve(day.evening.date, diocese: day.diocese);
+    return _booksForSource(next, next.officePrimary, office: true);
+  }
+
+  OrdoBooks? _booksForSource(
+    OrdoDay day,
+    OrdoOption option, {
+    bool weekdayReadings = false,
+    bool office = false,
+  }) => booksForSource(
+    _notes,
+    day.noteView,
+    option.data,
+    diocese: day.diocese,
+    dateOfCelebration: (id) => datesOfCelebration(id, day.date, day.diocese),
+    weekdayReadings: weekdayReadings,
+    office: office,
+  );
 
   /// The civil date of a liturgical position in [year], found by the engine
   /// itself; null when the position does not exist that year (never a date

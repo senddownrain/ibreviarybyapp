@@ -118,8 +118,6 @@ void main() {
       alignment: .5,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Літургічныя кнігі'));
-    await tester.pumpAndSettle();
     expect(books, findsOneWidget);
     expect(
       find.descendant(of: books, matching: find.text('Том V')),
@@ -129,18 +127,6 @@ void main() {
       find.byKey(const Key('ordo-book-Літургія гадзінаў-Том IV')),
       findsOneWidget,
     );
-    await tester.scrollUntilVisible(
-      find.text('Літургія гадзінаў').first,
-      -300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await Scrollable.ensureVisible(
-      tester.element(find.text('Літургія гадзінаў').first),
-      alignment: .5,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Літургія гадзінаў').first);
-    await tester.pumpAndSettle();
     // The books note is not repeated among the notes.
     expect(find.text('Лекцыянарый т. V', skipOffstage: false), findsNothing);
     // Mass of All Souls is the primary celebration; the Hours are of the

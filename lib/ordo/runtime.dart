@@ -73,7 +73,11 @@ class OrdoRuntime {
                   ? ((meta['revision'] as num?)?.toInt() ?? 0)
                   : 0,
             ),
-      notes: _documents(store, 'liturgicalOrdoNotes'),
+      notes: _documents(
+        store,
+        'liturgicalOrdoNotes',
+        baseline: store.ordoNotesUseBaseline,
+      ),
     );
     _engine = engine;
     _builtAt = stamp;
