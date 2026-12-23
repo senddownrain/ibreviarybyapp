@@ -7,6 +7,7 @@ import 'package:mybrev_flutter/bible_personal/bible_personal_providers.dart';
 import 'package:mybrev_flutter/bible_personal/ui/bible_personal_routes.dart';
 import 'package:mybrev_flutter/bible_personal/ui/reader_personal.dart';
 import 'package:mybrev_flutter/bible_personal/ui/verse_selection.dart';
+import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mybrev_flutter/models/source_documents.dart';
@@ -307,6 +308,12 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen>
                     icon: PhosphorIconsRegular.bookOpenUser,
                     onSelected: _openPersonal,
                   ),
+                  if (ref.watch(biblePlansAvailableProvider))
+                    ReaderSecondaryAction(
+                      label: 'Планы чытання',
+                      icon: PhosphorIconsRegular.listChecks,
+                      onSelected: _openPlans,
+                    ),
                   ReaderSecondaryAction(
                     label: chapterBookmark == null
                         ? 'Дадаць раздзел у закладкі'
@@ -391,6 +398,11 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen>
         ),
       ),
     );
+  }
+
+  void _openPlans() {
+    clearSelection();
+    context.push(kBiblePlansLocation);
   }
 
   void _openPersonal() {

@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 
-/// Turns on «Планы» in the notes list. Off until BIBLE-03I connects it, so the
+/// Turns on «Планы» in the notes list. Off where plans are not connected, so the
 /// ordinary notes never open the plan storage by themselves.
 final biblePlanNotesEnabledProvider = Provider<bool>((ref) => false);
 

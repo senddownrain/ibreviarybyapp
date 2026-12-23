@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
@@ -7,7 +7,9 @@ import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:mybrev_flutter/repositories/bible_repository.dart';
 
-/// What a passage reader gets. BIBLE-03I maps it to the reader of BIBLE-03R.
+export 'package:mybrev_flutter/bible_plans/ui/plan_page.dart';
+
+/// What a passage reader gets. plan_app.dart maps it to the reader.
 final class BiblePlanReaderRequest {
   const BiblePlanReaderRequest({
     required this.part,
@@ -49,13 +51,16 @@ final class BiblePlanJourneyHooks {
   final Widget Function(BuildContext, BiblePlanRun)? reminder;
 }
 
+/// Shows the entries to the plans. Off where they are not connected.
+final biblePlansAvailableProvider = Provider<bool>((ref) => false);
+
 final biblePlanJourneyHooksProvider = Provider<BiblePlanJourneyHooks>(
-  (ref) => throw UnimplementedError('Connected by BIBLE-03I'),
+  (ref) => throw UnimplementedError('Connected by biblePlanAppOverrides'),
 );
 
 /// The validated plans offered for a new start.
 final biblePlanCatalogProvider = FutureProvider<BiblePlanCatalog>(
-  (ref) => throw UnimplementedError('Connected by BIBLE-03I'),
+  (ref) => throw UnimplementedError('Connected by biblePlanAppOverrides'),
 );
 
 /// Rebuilds a screen after every confirmed change of the store.
@@ -68,8 +73,3 @@ final biblePlanChangesProvider = StreamProvider<BiblePlanChange>((ref) async* {
 final biblePlanNamesProvider = FutureProvider.family<void, BiblePlanVersion>(
   (ref, version) => BibleRepository.ensureVersion(version.name),
 );
-
-/// Pages open on the navigator of the Bible branch; no plan, run or day ever
-/// becomes a part of an address. BIBLE-03I can replace this one function.
-Future<T?> openBiblePlanPage<T>(BuildContext context, Widget page) =>
-    Navigator.of(context).push<T>(MaterialPageRoute<T>(builder: (_) => page));

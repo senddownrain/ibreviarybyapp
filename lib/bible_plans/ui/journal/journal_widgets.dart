@@ -5,6 +5,7 @@ import 'package:mybrev_flutter/bible_personal/ui/personal_widgets.dart';
 import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
+import 'package:mybrev_flutter/bible_plans/ui/plan_page.dart';
 import 'package:mybrev_flutter/bible_plans/ui/plan_reference.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -16,11 +17,9 @@ Future<void> _openEditor(
   String runId,
   String dayId, [
   BiblePlanSession? session,
-]) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) =>
-        BiblePlanJournalEditor(runId: runId, dayId: dayId, session: session),
-  ),
+]) => openBiblePlanPage<void>(
+  context,
+  BiblePlanJournalEditor(runId: runId, dayId: dayId, session: session),
 );
 
 /// «Мая нататка да дня» at the end of a day. Always optional.

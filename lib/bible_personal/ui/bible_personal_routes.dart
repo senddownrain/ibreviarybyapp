@@ -8,6 +8,7 @@ import 'package:mybrev_flutter/bible_personal/ui/note_detail_screen.dart';
 import 'package:mybrev_flutter/bible_personal/ui/note_editor_screen.dart';
 import 'package:mybrev_flutter/bible_personal/ui/notes_screen.dart';
 import 'package:mybrev_flutter/bible_personal/ui/personal_home_screen.dart';
+import 'package:mybrev_flutter/bible_plans/ui/journey/plans_screen.dart';
 
 /// «Мая Біблія» lives inside the Bible branch: `/bible/personal/...`.
 const kBiblePersonalLocation = '/bible/personal';
@@ -15,6 +16,7 @@ const kBibleBookmarksLocation = '/bible/personal/bookmarks';
 const kBibleNotesLocation = '/bible/personal/notes';
 const kBibleHighlightsLocation = '/bible/personal/highlights';
 const kBibleHistoryLocation = '/bible/personal/history';
+const kBiblePlansLocation = '/bible/personal/plans';
 
 String bibleNoteLocation(String id) => '$kBibleNotesLocation/$id';
 String bibleNoteEditLocation(String id) => '$kBibleNotesLocation/$id/edit';
@@ -108,6 +110,11 @@ List<RouteBase> biblePersonalRoutes(PersonalPageBuilder page) => [
         path: 'history',
         pageBuilder: (context, state) =>
             page(state, const BibleHistoryScreen()),
+      ),
+      // Days and readings open above it without an address of their own.
+      GoRoute(
+        path: 'plans',
+        pageBuilder: (context, state) => page(state, const BiblePlansScreen()),
       ),
     ],
   ),

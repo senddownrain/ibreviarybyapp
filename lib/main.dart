@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/bible_plans/plan_app.dart';
 import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'dart:async';
 
@@ -160,6 +161,7 @@ void main() async {
     ProviderScope(
       overrides: [
         ...discoveryAppOverrides(),
+        ...biblePlanAppOverrides(),
         discoveryRouteOpenerProvider.overrideWithValue(openDiscoveryRoute),
         // Without the box an answer could not be kept, so never invite.
         if (!discoveryBoxReady) tourEnabledProvider.overrideWithValue(false),

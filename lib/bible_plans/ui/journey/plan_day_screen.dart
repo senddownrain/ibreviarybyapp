@@ -61,6 +61,7 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
         reading: reading,
         position: at,
       ),
+      reader: true,
     );
     if (!mounted) return;
     // The place and its translation are kept without an event.
@@ -349,13 +350,9 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
       OutlinedButton(
         key: const Key('bible-plan-next-day'),
         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-        onPressed: () => Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder: (_) => BiblePlanDayScreen(
-              session: widget.session,
-              dayId: days[number].id,
-            ),
-          ),
+        onPressed: () => replaceBiblePlanPage(
+          context,
+          BiblePlanDayScreen(session: widget.session, dayId: days[number].id),
         ),
         child: const Text('Наступны дзень', textAlign: TextAlign.center),
       ),

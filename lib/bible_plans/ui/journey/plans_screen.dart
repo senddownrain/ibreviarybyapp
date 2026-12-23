@@ -338,12 +338,11 @@ class _BiblePlanAboutScreenState extends ConsumerState<BiblePlanAboutScreen> {
     if (!mounted) return;
     setState(() {});
     if (session == null) return;
-    await Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => BiblePlanDayScreen(
-          session: session,
-          dayId: session.plan.plan.days.first.id,
-        ),
+    await replaceBiblePlanPage(
+      context,
+      BiblePlanDayScreen(
+        session: session,
+        dayId: session.plan.plan.days.first.id,
       ),
     );
   }
