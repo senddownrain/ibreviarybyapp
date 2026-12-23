@@ -18,6 +18,10 @@ APP = "6b2289071e25e6360c84e984"
 WORKFLOW = "ios-dev"
 
 
+class TransientError(Exception):
+    """The answer says nothing about the build itself."""
+
+
 def api(path, body=None):
     request = urllib.request.Request(
         API + path,
@@ -29,7 +33,26 @@ def api(path, body=None):
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)["data"]
     except urllib.error.HTTPError as error:
+        if body is None and (error.code == 429 or error.code >= 500):
+            raise TransientError(f"HTTP {error.code}") from None
         raise SystemExit(f"Codemagic API returned HTTP {error.code}") from None
+    except (OSError, ValueError) as error:
+        # Starting a build is never repeated: it may have been created.
+        if body is None:
+            raise TransientError(type(error).__name__) from None
+        raise SystemExit("Codemagic did not confirm the new build. Check its build list before starting another") from None
+
+
+def read_status(build_id, attempts=6, pause=20):
+    """Read a build that already exists; one bad answer must not abandon it."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return api(f"/builds/{build_id}")
+        except TransientError as error:
+            print(f"Codemagic status unavailable ({error}), attempt {attempt} of {attempts}", flush=True)
+            if attempt < attempts:
+                time.sleep(pause)
+    raise SystemExit(f"Codemagic build {build_id} exists, but its status is unavailable. Resume it, do not start another")
 
 
 def build():
@@ -63,7 +86,7 @@ def build():
     previous = None
     deadline = time.monotonic() + 75 * 60
     while time.monotonic() < deadline:
-        status = api(f"/builds/{build_id}")
+        status = read_status(build_id)
         state = status["status"]
         if state != previous:
             print(f"Codemagic status: {state}", flush=True)
