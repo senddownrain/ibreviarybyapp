@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/services/bible_seed_loader.dart';
 import 'package:mybrev_flutter/models/source_documents.dart';
 
@@ -111,19 +112,25 @@ String bibleAttribution({
 }
 
 class BibleRepository {
-  static final Map<String, Map<String, dynamic>> _data = {};
+  static final _versions =
+      <String, ({Map<String, dynamic> data, String? sha256})>{};
 
   static void setData(String versionId, Map<String, dynamic> data) {
-    _data[versionId] = data;
+    _versions[versionId] = (data: data, sha256: null);
   }
 
+  /// Fingerprint of the exact bundled gzip backing the current chapter view.
+  /// Legacy or injected data has no attested fingerprint.
+  static String? loadedSeedSha256(String versionId) =>
+      _versions[versionId]?.sha256;
+
   static Map<String, dynamic>? _versionData(String versionId) =>
-      _data[versionId];
+      _versions[versionId]?.data;
 
   static List<BibleVersionMeta> getAvailableVersions() {
     final result = <BibleVersionMeta>[];
     for (final version in kBibleVersionMeta.values) {
-      if (_data.containsKey(version.id)) result.add(version);
+      if (_versions.containsKey(version.id)) result.add(version);
     }
     if (result.isEmpty) result.add(kBibleVersionMeta['bel']!);
     return result;
@@ -163,37 +170,16 @@ class BibleRepository {
     return getBooks(versionId).where((b) => b.id == bookId).firstOrNull;
   }
 
-  /// Translates a Russian-seed book id into the shared Belarusian id scheme
-  /// (used by the `bel` seed). The Russian seed uses
-  /// different ids for several books (jn = Иона, jo = Иоанн, rm, act, …).
   static String _canonicalKey(String versionId, String bookId) {
-    if (versionId != 'ru') return bookId;
-    const ruToBel = {
-      'jn': 'jon', // ru: Иона
-      'jo': 'jn', // ru: Иоанн
-      'act': 'acts',
-      'rm': 'rom',
-      'gl': 'gal',
-      'ph': 'php',
-      'cl': 'col',
-      '1ts': '1th',
-      '2ts': '2th',
-      '1tm': '1ti',
-      '2tm': '2ti',
-      'tt': 'tit',
-      'hb': 'heb',
-      'jm': 'jas',
-      'jd': 'jud', // ru: Иуды (bel 'jud' is also Иуды; ru 'jud' is Судьи)
-      'jud': 'jdg', // ru: Судьи
-      're': 'rev',
-    };
-    return ruToBel[bookId] ?? bookId;
+    final version = BiblePlanVersion.values
+        .where((version) => version.name == versionId)
+        .firstOrNull;
+    return version == null
+        ? bookId
+        : canonicalBiblePlanBookId(bookId, version) ?? bookId;
   }
 
-  /// Finds the same canonical book in another translation. Book ids differ
-  /// between the Russian and Belarusian id schemes, so ids are matched via
-  /// [_canonicalKey]. Returns null when the target translation lacks the book
-  /// (e.g. deuterocanonical books absent from the `bel` translation).
+  /// Returns the same book in another translation, or null if unavailable.
   static BibleBookInfo? getParallelBook(
     String fromVersionId,
     String bookId,
@@ -232,8 +218,12 @@ class BibleRepository {
   static List<BibleVerse> getChapter(
     String versionId,
     String bookId,
-    int chapter,
-  ) {
+    int chapter, {
+    String? seedSha256,
+  }) {
+    if (seedSha256 != null && loadedSeedSha256(versionId) != seedSha256) {
+      return const [];
+    }
     final d = _versionData(versionId);
     if (d == null) return [];
     final books = d['books'];
@@ -291,11 +281,19 @@ class BibleRepository {
     return _loading.putIfAbsent(versionId, () async {
       try {
         // The Bible ships with the app; it is never downloaded.
-        setData(versionId, await BibleSeedLoader.load(lang: versionId));
+        final seed = await BibleSeedLoader.loadVerified(lang: versionId);
+        _versions.putIfAbsent(versionId, () => seed);
       } finally {
         _loading.remove(versionId);
       }
     });
+  }
+
+  /// Prepare the requested edition for a fingerprint-bound getChapter call.
+  /// Returns false when this repository cannot supply that edition.
+  static Future<bool> ensureEdition(String versionId, String seedSha256) async {
+    await ensureVersion(versionId);
+    return loadedSeedSha256(versionId) == seedSha256;
   }
 
   /// Offline data is decoded lazily, after the first frame.
@@ -304,7 +302,8 @@ class BibleRepository {
 
   /// Replaces missing or corrupt in-memory corpora from bundled offline data.
   static Future<void> reloadBundled() async {
-    _data['bel'] = await BibleSeedLoader.load(lang: 'bel');
-    _data['ru'] = await BibleSeedLoader.load(lang: 'ru');
+    final bel = await BibleSeedLoader.loadVerified(lang: 'bel');
+    final ru = await BibleSeedLoader.loadVerified(lang: 'ru');
+    _versions.addAll({'bel': bel, 'ru': ru});
   }
 }
