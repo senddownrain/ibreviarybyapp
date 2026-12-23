@@ -91,6 +91,7 @@ class ReaderScaffold extends StatelessWidget {
     this.hourTitle,
     this.hourTitleAnchor,
     this.onChangeHour,
+    this.measured = true,
   });
 
   final Widget content;
@@ -131,6 +132,9 @@ class ReaderScaffold extends StatelessWidget {
   final String? hourTitle;
   final GlobalKey? hourTitleAnchor;
   final VoidCallback? onChangeHour;
+
+  /// False keeps private reading out of the analytics of test builds.
+  final bool measured;
 
   @override
   Widget build(BuildContext context) {
@@ -208,7 +212,7 @@ class ReaderScaffold extends StatelessWidget {
             semanticLabel: semanticLabel,
             topSpacing: hasHourSwitcher ? 16 : 25,
             // Test builds only (ANALYTICS_LOCAL): counts the rendered text.
-            child: kAnalyticsLocal
+            child: kAnalyticsLocal && measured
                 ? AnalyticsTextMeter(child: content)
                 : content,
           ),
@@ -221,7 +225,7 @@ class ReaderScaffold extends StatelessWidget {
     );
 
     // Test builds only (ANALYTICS_LOCAL): forwards this scroll view's metrics.
-    if (kAnalyticsLocal) {
+    if (kAnalyticsLocal && measured) {
       scrollView = AnalyticsReaderScroll(
         // The same blank reserve ReaderContentSurface leaves below the text.
         trailingBlank:
