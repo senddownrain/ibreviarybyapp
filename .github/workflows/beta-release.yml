@@ -1,4 +1,4 @@
-# MyBrev Android Beta Release — manual only.
+# MyBrev Android Beta Release вЂ” manual only.
 # iOS is built and uploaded locally on the developer Mac.
 # Android uses GitHub-hosted Ubuntu and only targets closed testing alpha.
 name: MyBrev Android Beta Release
@@ -33,6 +33,9 @@ env:
 
 jobs:
   prepare:
+    if: >-
+      github.repository == 'senddownrain/ibreviarybyapp' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && contains(fromJSON('["8506065","65718268"]'), github.actor_id) && github.triggering_actor == github.actor
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -97,13 +100,34 @@ jobs:
           RUN_FULL_TESTS: ${{ inputs.run_full_tests }}
         run: tool/release/run_tests.sh || { echo "reason=tests_failed" >> "$GITHUB_OUTPUT"; exit 1; }
 
-  preflight-android:
+  android:
     needs: [prepare, quality]
+    if: >-
+      github.repository == 'senddownrain/ibreviarybyapp' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && contains(fromJSON('["8506065","65718268"]'), github.actor_id) && github.triggering_actor == github.actor
+    environment: production
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
+    concurrency:
+      group: mybrev-beta-release-android
+      cancel-in-progress: false
+    env:
+      LC_ALL: C.UTF-8
+      LANG: C.UTF-8
     outputs:
-      reason: ${{ steps.check.outputs.reason }}
+      version_code: ${{ steps.release.outputs.ANDROID_VERSION_CODE }}
+      version: ${{ steps.release.outputs.ANDROID_VERSION }}
+      track: ${{ steps.release.outputs.ANDROID_TRACK }}
+      release_status: ${{ steps.release.outputs.ANDROID_RELEASE_STATUS }}
+      preflight_reason: ${{ steps.check.outputs.reason }}
+      preflight_outcome: ${{ steps.check.outcome }}
+      error_code: ${{ steps.classify.outputs.code }}
+      error_text: ${{ steps.classify.outputs.text }}
+      error_next: ${{ steps.classify.outputs.next }}
     steps:
+      - uses: actions/checkout@v4
+      - name: Building exactly the commit of this run
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -137,7 +161,7 @@ jobs:
             [ "$HAS_BETA_TRACK" = true ] || missing+=("variable ANDROID_BETA_TRACK")
           fi
           if [ ${#missing[@]} -gt 0 ]; then
-            fail missing_secret "missing in repository secrets/variables (Settings → Secrets and variables → Actions): ${missing[*]}"
+            fail missing_secret "missing in repository secrets/variables (Settings в†’ Secrets and variables в†’ Actions): ${missing[*]}"
           fi
           case "$ANDROID_TRACK" in
             alpha) ;;
@@ -153,33 +177,6 @@ jobs:
           keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" > /dev/null 2>&1 \
             || fail keystore_invalid "the keystore does not open with ANDROID_KEYSTORE_PASSWORD or has no alias ANDROID_KEY_ALIAS"
           echo "Upload keystore OK (alias present)"
-
-  android:
-    needs: [prepare, quality, preflight-android]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    concurrency:
-      group: mybrev-beta-release-android
-      cancel-in-progress: false
-    env:
-      LC_ALL: C.UTF-8
-      LANG: C.UTF-8
-    outputs:
-      version_code: ${{ steps.release.outputs.ANDROID_VERSION_CODE }}
-      version: ${{ steps.release.outputs.ANDROID_VERSION }}
-      track: ${{ steps.release.outputs.ANDROID_TRACK }}
-      release_status: ${{ steps.release.outputs.ANDROID_RELEASE_STATUS }}
-      error_code: ${{ steps.classify.outputs.code }}
-      error_text: ${{ steps.classify.outputs.text }}
-      error_next: ${{ steps.classify.outputs.next }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Building exactly the commit of this run
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -218,7 +215,7 @@ jobs:
           { echo "code=$code"; echo "text=$text"; echo "next=$next"; } >> "$GITHUB_OUTPUT"
 
   summary:
-    needs: [prepare, quality, preflight-android, android]
+    needs: [prepare, quality, android]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -236,8 +233,8 @@ jobs:
           PREPARE_REASON: ${{ needs.prepare.outputs.reason }}
           QUALITY_RESULT: ${{ needs.quality.result }}
           QUALITY_REASON: ${{ needs.quality.outputs.reason }}
-          ANDROID_PREFLIGHT_RESULT: ${{ needs.preflight-android.result }}
-          ANDROID_PREFLIGHT_REASON: ${{ needs.preflight-android.outputs.reason }}
+          ANDROID_PREFLIGHT_RESULT: ${{ needs.android.outputs.preflight_outcome }}
+          ANDROID_PREFLIGHT_REASON: ${{ needs.android.outputs.preflight_reason }}
           ANDROID_RESULT: ${{ needs.android.result }}
           ANDROID_VERSION: ${{ needs.android.outputs.version }}
           ANDROID_VERSION_CODE: ${{ needs.android.outputs.version_code }}
