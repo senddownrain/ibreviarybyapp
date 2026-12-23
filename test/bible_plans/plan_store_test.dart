@@ -209,8 +209,9 @@ void main() {
       expect(store.resume(session, _bel), (dayId: 'one', position: null));
       now = DateTime(2027, 1, 2, 0, 30);
       final note = await store.saveNote(
-        session,
-        dayId: 'one',
+        session.run.id,
+        'one',
+        session: session,
         text: 'асабістае',
         actionId: newBiblePlanActionId(),
         expectedRev: null,
@@ -257,8 +258,9 @@ void main() {
         final first = await start(plan);
         await readDay(store, first, 'one');
         await store.saveNote(
-          first,
-          dayId: 'one',
+          first.run.id,
+          'one',
+          session: first,
           text: 'першае',
           actionId: newBiblePlanActionId(),
           expectedRev: null,
@@ -347,18 +349,14 @@ void main() {
       final id = session.run.id;
       Future<BiblePlanNote> save(String text, String action, String? rev) =>
           store.saveNote(
-            session,
-            dayId: 'one',
+            session.run.id,
+            'one',
+            session: session,
             text: text,
             actionId: action,
             expectedRev: rev,
           );
-      await store.saveDraft(
-        session,
-        dayId: 'one',
-        text: 'чарнавік',
-        baseRev: null,
-      );
+      await store.saveDraft(id, 'one', text: 'чарнавік', baseRev: null);
       box.writesLeft = 0;
       final action = newBiblePlanActionId();
       await expectLater(
@@ -371,26 +369,25 @@ void main() {
       final saved = await save('чарнавік', action, null);
       expect(box.reopened, 1);
       expect(store.journal(id, 'one').draft, isNull);
-      await store.saveDraft(
-        session,
-        dayId: 'one',
-        text: 'іншы',
-        baseRev: saved.rev,
-      );
+      await store.saveDraft(id, 'one', text: 'іншы', baseRev: saved.rev);
       now = now.add(const Duration(hours: 1));
       final next = await save('змена', newBiblePlanActionId(), saved.rev);
+      // Editing needs no plan and keeps the heading.
+      final edited = await store.saveNote(
+        id,
+        'one',
+        text: 'змена',
+        actionId: next.rev,
+        expectedRev: next.rev,
+      );
+      expect([edited.planTitle, edited.dayTitle], ['Тэст demo', 'Першы']);
       expect(next.createdAt, saved.createdAt);
       expect(next.updatedAt.isAfter(saved.updatedAt), isTrue);
       await expectLater(
         save('старое', newBiblePlanActionId(), saved.rev),
         fails(BiblePlanStoreError.conflict),
       );
-      await store.saveDraft(
-        session,
-        dayId: 'one',
-        text: 'x',
-        baseRev: saved.rev,
-      );
+      await store.saveDraft(id, 'one', text: 'x', baseRev: saved.rev);
       expect(store.journal(id, 'one').draftOutdated, isTrue);
       await expectLater(
         store.deleteNote(id, 'one', expectedRev: saved.rev),
@@ -507,8 +504,9 @@ void main() {
       final session = await store.start(plan, actionId: newBiblePlanActionId());
       await readDay(store, session, 'one');
       await store.saveNote(
-        session,
-        dayId: 'one',
+        session.run.id,
+        'one',
+        session: session,
         text: 'synthetic secret',
         actionId: newBiblePlanActionId(),
         expectedRev: null,

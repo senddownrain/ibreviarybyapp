@@ -24,7 +24,6 @@ import 'dart:typed_data';
 import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/domain/corpus_index.dart';
-import 'package:mybrev_flutter/bible_plans/domain/model.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 
 import 'plan_box.dart';
@@ -518,6 +517,9 @@ final class BiblePlanStore {
     });
   }
 
+  /// The place the reader left, also when that day is closed by now.
+  BiblePlanPosition? position(String runId) => _positions[runId];
+
   /// First day not closed; in it the reading that was left open, else the first
   /// unmarked one, else the conclusion. Null when every day is closed.
   BiblePlanResume? resume(BiblePlanSession session, BiblePlanVersion version) {
@@ -597,14 +599,14 @@ final class BiblePlanStore {
   }
 
   Future<void> saveDraft(
-    BiblePlanSession session, {
-    required String dayId,
+    String runId,
+    String dayId, {
     required String text,
     required String? baseRev,
   }) => _serial(() async {
-    _noteDay(session, dayId);
+    _run(runId);
     await _commit(
-      'w:${session.run.id}:$dayId',
+      'w:$runId:$dayId',
       BiblePlanDraft(text: text, baseRev: baseRev, updatedAt: _now).toJson(),
     );
   });
@@ -617,28 +619,27 @@ final class BiblePlanStore {
     if (_box.read(key) != null) await _guard(() => _box.remove(key));
   }
 
-  BiblePlanDay _noteDay(BiblePlanSession session, String dayId) {
-    _run(session.run.id);
-    return session.plan.plan.daysById[dayId] ??
-        _fail(BiblePlanStoreError.invalid);
-  }
-
-  /// Independent from progress: allowed for archived runs as well.
+  /// Independent from progress: allowed for archived runs as well. A new note
+  /// takes its heading from [session]; an existing one is edited without it,
+  /// so it stays editable even when the plan itself cannot be opened.
   Future<BiblePlanNote> saveNote(
-    BiblePlanSession session, {
-    required String dayId,
+    String runId,
+    String dayId, {
+    BiblePlanSession? session,
     required String text,
     required String actionId,
     required String? expectedRev,
   }) => _serial(() async {
     _action(actionId);
-    final item = _noteDay(session, dayId);
-    final runId = session.run.id;
+    _run(runId);
     final current = journal(runId, dayId).note;
     if (current?.rev == actionId) return current!;
     if (current?.rev != expectedRev) _fail(BiblePlanStoreError.conflict);
     if (text.trim().isEmpty) _fail(BiblePlanStoreError.invalid);
     final now = _now;
+    final plan = session?.run.id == runId ? session!.plan.plan : null;
+    final item = plan?.daysById[dayId];
+    if (current == null && item == null) _fail(BiblePlanStoreError.invalid);
     final note = BiblePlanNote(
       runId: runId,
       dayId: dayId,
@@ -646,10 +647,12 @@ final class BiblePlanStore {
       text: text,
       createdAt: current?.createdAt ?? now,
       updatedAt: now,
-      planTitle: session.plan.plan.title,
-      dayNumber: session.plan.plan.days.indexOf(item) + 1,
-      dayTitle: item.title,
-      readings: [for (final reading in item.readings) reading.address],
+      planTitle: current?.planTitle ?? plan!.title,
+      dayNumber: current?.dayNumber ?? plan!.days.indexOf(item!) + 1,
+      dayTitle: current == null ? item!.title : current.dayTitle,
+      readings:
+          current?.readings ??
+          [for (final reading in item!.readings) reading.address],
     );
     await _commit('n:$runId:$dayId', note.toJson());
     _emit(BiblePlanChangeKind.note, runId, dayId);
