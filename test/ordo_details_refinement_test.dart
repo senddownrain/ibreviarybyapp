@@ -50,6 +50,13 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  Future<void> loadNotes(WidgetTester tester) async {
+    if (!bundle.release.isCompleted) bundle.release.complete();
+    await tester.runAsync(
+      () => ContentStore.instance.ensureLoaded(kOrdoNotesCollections),
+    );
+  }
+
   Future<void> start(
     WidgetTester tester, {
     Future<void>? notes,
@@ -95,6 +102,7 @@ void main() {
     final title = find.descendant(of: tile, matching: find.text(label)).first;
     await Scrollable.ensureVisible(tester.element(title), alignment: .2);
     await tester.pumpAndSettle();
+    expect(title.hitTestable(), findsOneWidget);
     await tester.tap(title);
     await tester.pumpAndSettle();
   }
@@ -133,29 +141,34 @@ void main() {
   });
 
   testWidgets(
-    'one parent hairline survives closed, one, two and all expanded sections at 200 percent',
+    'permanent facts and disclosure hairlines stay stable at 200 percent',
     (tester) async {
-      bundle.release.complete();
-      await tester.runAsync(
-        () => ContentStore.instance.ensureLoaded(kOrdoNotesCollections),
-      );
+      await loadNotes(tester);
       await start(tester, scale: 2, date: DateTime(2026, 10, 11));
-      final dividers = find
-          .byType(Divider, skipOffstage: false)
-          .evaluate()
-          .length;
-      expect(dividers, greaterThanOrEqualTo(4));
-      for (final (id, label) in const [
-        ('office', 'Літургія гадзінаў'),
-        ('directions', 'Асаблівыя ўказанні'),
-        ('notes', 'Літургічныя заўвагі'),
-        ('books', 'Літургічныя кнігі'),
-      ]) {
-        await open(tester, id, label, date: '2026-10-11');
-        expect(
-          find.byType(Divider, skipOffstage: false).evaluate().length,
-          dividers,
-        );
+      const date = '2026-10-11';
+      const directions = 'Асаблівыя ўказанні';
+      const notes = 'Літургічныя заўвагі';
+      final dividers = find.byType(Divider, skipOffstage: false);
+      final dividerCount = dividers.evaluate().length;
+      expect(dividerCount, greaterThanOrEqualTo(4));
+      final office = find.byKey(const Key('ordo-office-source'));
+      final hoursVolume = find.byKey(
+        const Key('ordo-book-Літургія гадзінаў-Том IV'),
+      );
+      bool isExpanded(String id, String label) {
+        final tile = find.byKey(PageStorageKey('ordo-$id-$date'));
+        final heading = find.descendant(of: tile, matching: find.text(label));
+        expect(heading, findsOneWidget);
+        return ExpansibleController.of(tester.element(heading)).isExpanded;
+      }
+
+      void verify(bool directionsOpen, bool notesOpen) {
+        expect(isExpanded('directions', directions), directionsOpen);
+        expect(isExpanded('notes', notes), notesOpen);
+        expect(office, findsOneWidget);
+        expect(hoursVolume, findsOneWidget);
+        expect(find.byKey(const Key('ordo-office-options')), findsNothing);
+        expect(dividers, findsNWidgets(dividerCount));
         for (final tile in tester.widgetList<ExpansionTile>(
           find.byType(ExpansionTile, skipOffstage: false),
         )) {
@@ -164,24 +177,25 @@ void main() {
         }
         expect(tester.takeException(), isNull);
       }
-      expect(find.byKey(const Key('ordo-office-options')), findsNothing);
-      expect(find.text('Том IV'), findsWidgets);
-      await open(tester, 'notes', 'Літургічныя заўвагі', date: '2026-10-11');
-      await open(tester, 'notes', 'Літургічныя заўвагі', date: '2026-10-11');
-      expect(
-        find.byType(Divider, skipOffstage: false).evaluate().length,
-        dividers,
-      );
-      expect(tester.takeException(), isNull);
+
+      verify(false, false);
+      await open(tester, 'directions', directions, date: date);
+      verify(true, false);
+      await open(tester, 'notes', notes, date: date);
+      verify(true, true);
+      await open(tester, 'directions', directions, date: date);
+      verify(false, true);
+      await open(tester, 'notes', notes, date: date);
+      verify(false, false);
     },
   );
 
   testWidgets(
     'diocesan note variants, sources and long paragraphs survive grouping',
     (tester) async {
-      final collection = ContentStore.instance.collection(
-        'liturgicalOrdoNotes',
-      );
+      await loadNotes(tester);
+      final store = ContentStore.instance;
+      final collection = store.collection('liturgicalOrdoNotes');
       final longText = List.filled(
         35,
         'Доўгая заўвага пра малітву і набажэнствы.',
@@ -221,12 +235,27 @@ void main() {
           'selector': {'type': 'exact-date', 'date': '2026-04-04'},
         },
       };
+      final meta = store.collection('liturgicalCalendarMeta');
+      final baseline = meta.baselineDocument('current')!;
+      final updated = {
+        ...baseline,
+        'notesRevision': (baseline['notesRevision'] as int) + 1,
+      };
+      final version = DateTime(2030).millisecondsSinceEpoch;
       await tester.runAsync(
-        () => collection.applyUpdate(documents, {
-          for (final entry in documents.entries)
-            entry.key: documentHash(entry.value),
-        }, DateTime(2030).millisecondsSinceEpoch),
+        () => store.commit({
+          'liturgicalCalendarMeta': meta.planUpdate(
+            {'current': updated},
+            {'current': documentHash(updated)},
+            version,
+          ),
+          'liturgicalOrdoNotes': collection.planUpdate(documents, {
+            for (final entry in documents.entries)
+              entry.key: documentHash(entry.value),
+          }, version),
+        }, version),
       );
+      expect(store.ordoNotesUseBaseline, isFalse);
       await start(tester, scale: 2);
       await open(tester, 'notes', 'Літургічныя заўвагі');
       expect(find.text('Заўвага Мінска'), findsOneWidget);
