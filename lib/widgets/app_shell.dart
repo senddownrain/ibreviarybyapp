@@ -300,14 +300,21 @@ class _FloatingDayButton extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => AdaptiveChromeSurface(
-    role: ChromeSurfaceRole.control,
-    borderRadius: BorderRadius.circular(24),
+    role: ChromeSurfaceRole.group,
     child: SizedBox(
       height: 48,
-      child: TextButton(
+      child: TextButton.icon(
         key: const Key('hours-calendar-action'),
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.symmetric(
+            horizontal: (28 - MediaQuery.textScalerOf(context).scale(14))
+                .clamp(0, 12)
+                .toDouble(),
+          ),
+        ),
         onPressed: onTap,
-        child: const Text('Каляндар'),
+        icon: const Icon(Icons.calendar_month_outlined, size: 18),
+        label: const Text('Каляндар'),
       ),
     ),
   );

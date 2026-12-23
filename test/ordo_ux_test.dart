@@ -399,11 +399,6 @@ void main() {
       (tester) async {
         final date = DateTime(year, 11, 2);
         await frame(tester, date, OrdoScreen(initialDate: date));
-        final office = find.text('Літургія гадзінаў').first;
-        await Scrollable.ensureVisible(tester.element(office), alignment: .2);
-        await tester.pumpAndSettle();
-        await tester.tap(office);
-        await tester.pumpAndSettle();
         expect(find.byKey(const Key('ordo-office-split')), findsOneWidget);
         for (final id in ['first', 'second', 'third']) {
           expect(find.byKey(ValueKey('ordo-mass-set-$id')), findsOneWidget);
@@ -487,13 +482,16 @@ void main() {
             ReadingReferenceIndex.current(),
           ).singleWhere((r) => r.optionId == 'sv-anthony-padua');
           expect(refs.reference, isNotNull);
-          expect(find.text('Чытанні: ${refs.reference}'), findsOneWidget);
+          expect(find.text(refs.reference!), findsOneWidget);
           expect(
             find.text('Поўны тэкст гэтых чытанняў пакуль недаступны'),
             findsOneWidget,
           );
         }
-        expect(find.text('Абрана'), findsOneWidget);
+        expect(
+          find.byKey(const Key('ordo-selected-celebration')),
+          findsOneWidget,
+        );
         final directions = find.ancestor(
           of: find.text('Асаблівыя ўказанні'),
           matching: find.byType(ExpansionTile),
@@ -565,16 +563,10 @@ void main() {
         DateTime(2026, 10, 9),
         OrdoScreen(initialDate: DateTime(2026, 10, 9)),
       );
-      final groups = find.byKey(const Key('ordo-reading-references'));
-      final citations = <String>[];
-      for (final text in tester.widgetList<Text>(
-        find.descendant(of: groups, matching: find.byType(Text)),
-      )) {
-        if (text.textSpan is TextSpan) {
-          final span = text.textSpan! as TextSpan;
-          citations.add((span.children!.last as TextSpan).text!);
-        }
-      }
+      final citations = tester
+          .widgetList<Text>(find.byKey(const ValueKey('ordo-citation')))
+          .map((text) => text.data!)
+          .toList();
       expect(citations, isNotEmpty);
       expect(citations.toSet().length, citations.length);
       expect(tester.takeException(), isNull);
@@ -818,8 +810,9 @@ void main() {
         findsNothing,
       );
       expect(
-        find.descendant(of: alternative, matching: find.byType(Divider)),
-        findsOneWidget,
+        (tester.widget<Container>(alternative).decoration as BoxDecoration)
+            .border,
+        isA<Border>(),
       );
       final note = tester.widget<Text>(
         find.byKey(Key('ordo-shared-readings-${temporal.id}')),
@@ -887,17 +880,10 @@ void main() {
       find.byKey(const Key('ordo-row-our-lady-rosary-primary')),
       findsOneWidget,
     );
-    final office = find.text('Літургія гадзінаў').first;
-    await Scrollable.ensureVisible(tester.element(office), alignment: .2);
-    await tester.pumpAndSettle();
-    await tester.tap(office);
-    await tester.pumpAndSettle();
     expect(find.text('З дня'), findsOneWidget);
     expect(find.text('Пра Найсвяцейшую Панну Марыю'), findsOneWidget);
-    expect(
-      find.textContaining('Год II · III тыдзень Псалтыра'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Год II'), findsOneWidget);
+    expect(find.text('III тыдзень'), findsOneWidget);
     expect(find.bySemanticsLabel('Белы'), findsWidgets);
     expect(find.text('Літургія гадзінаў'), findsWidgets);
     expect(find.text('Чытанні'), findsWidgets);

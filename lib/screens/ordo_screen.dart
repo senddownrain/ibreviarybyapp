@@ -326,10 +326,18 @@ class _OrdoScreenState extends ConsumerState<OrdoScreen> {
         showOverflow: true,
         title: const Text(''),
         actions: [
-          TextButton(
+          TextButton.icon(
             key: const Key('ordo-open-month'),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.symmetric(
+                horizontal: (28 - MediaQuery.textScalerOf(context).scale(14))
+                    .clamp(0, 12)
+                    .toDouble(),
+              ),
+            ),
             onPressed: _openMonth,
-            child: const Text('Месяц'),
+            icon: const Icon(Icons.calendar_month_outlined, size: 18),
+            label: const Text('Месяц'),
           ),
         ],
       ),
@@ -376,7 +384,6 @@ class _OrdoScreenState extends ConsumerState<OrdoScreen> {
                               ? () => _moveDay(1)
                               : null,
                           onDateTap: _openCalendar,
-                          onMonthTap: _openMonth,
                           onToday: () => _selectDate(DateTime.now()),
                           onDioceses: _chooseDioceses,
                           dioceseLabel: _dioceses.ordered
@@ -409,7 +416,6 @@ class _DayDetail extends ConsumerWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onDateTap,
-    required this.onMonthTap,
     required this.onToday,
     required this.onDioceses,
     required this.dioceseLabel,
@@ -424,7 +430,6 @@ class _DayDetail extends ConsumerWidget {
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final VoidCallback onDateTap;
-  final VoidCallback onMonthTap;
   final VoidCallback onToday;
   final VoidCallback onDioceses;
   final String dioceseLabel;
@@ -737,7 +742,6 @@ class _DayDetail extends ConsumerWidget {
       final content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (main) Text('Абрана', style: theme.textTheme.labelLarge),
           _CelebrationRow(
             row: row,
             heading: main,
@@ -750,7 +754,6 @@ class _DayDetail extends ConsumerWidget {
                         periodLabelMap[day.period] != null)
                       periodLabelMap[day.period]!,
                     if (cycle.isNotEmpty) cycle,
-                    if (psalter.isNotEmpty) '$psalter тыдзень Псалтыра',
                   ].join(' · ')
                 : null,
             title: ordinaryWeekday
@@ -771,55 +774,43 @@ class _DayDetail extends ConsumerWidget {
                 : null,
           ),
           if (row.role != 'commemoration') ...[
-            Wrap(
-              spacing: 12,
-              children: [
-                TextButton.icon(
-                  key: Key(
-                    main
-                        ? 'ordo-open-hours'
-                        : 'ordo-hours-${row.option.id}-${row.role}',
-                  ),
-                  onPressed: () => _openHours(
-                    context,
-                    ref,
-                    date,
-                    diocese,
-                    optionId: row.option.id,
-                    selectedDayId: main ? officeSelection.dayId : null,
-                  ),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    textStyle: theme.textTheme.titleSmall?.copyWith(
-                      fontSize: 15,
-                    ),
-                  ),
-                  label: const Text('Літургія'),
-                  icon: const Icon(Icons.chevron_right, size: 18),
+            _CelebrationActions(
+              hours: OutlinedButton.icon(
+                key: Key(
+                  main
+                      ? 'ordo-open-hours'
+                      : 'ordo-hours-${row.option.id}-${row.role}',
                 ),
-                TextButton.icon(
-                  key: Key(
-                    main
-                        ? 'ordo-open-readings'
-                        : 'ordo-readings-${row.option.id}-${row.role}',
-                  ),
-                  onPressed: () => _openReadings(
-                    context,
-                    date,
-                    row,
-                    selectedDayId: main ? dayId : null,
-                    contextDiocese: diocese,
-                  ),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    textStyle: theme.textTheme.titleSmall?.copyWith(
-                      fontSize: 15,
-                    ),
-                  ),
-                  label: const Text('Чытанні'),
-                  icon: const Icon(Icons.chevron_right, size: 18),
+                onPressed: () => _openHours(
+                  context,
+                  ref,
+                  date,
+                  diocese,
+                  optionId: row.option.id,
+                  selectedDayId: main ? officeSelection.dayId : null,
                 ),
-              ],
+                label: const Text(
+                  'Літургія гадзінаў',
+                  textAlign: TextAlign.center,
+                ),
+                icon: const Icon(Icons.wb_twilight_outlined, size: 18),
+              ),
+              readings: OutlinedButton.icon(
+                key: Key(
+                  main
+                      ? 'ordo-open-readings'
+                      : 'ordo-readings-${row.option.id}-${row.role}',
+                ),
+                onPressed: () => _openReadings(
+                  context,
+                  date,
+                  row,
+                  selectedDayId: main ? dayId : null,
+                  contextDiocese: diocese,
+                ),
+                label: const Text('Чытанні'),
+                icon: const Icon(Icons.menu_book_outlined, size: 18),
+              ),
             ),
             ...rowReferences,
           ],
@@ -835,17 +826,15 @@ class _DayDetail extends ConsumerWidget {
               ),
               child: content,
             )
-          : Padding(
+          : Container(
               key: Key('ordo-alternative-${row.option.id}'),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  content,
-                  const SizedBox(height: 8),
-                  const Divider(height: 1, thickness: .5),
-                ],
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border.all(color: theme.colorScheme.outlineVariant),
+                borderRadius: BorderRadius.circular(12),
               ),
+              child: content,
             );
     }
 
@@ -942,15 +931,26 @@ class _DayDetail extends ConsumerWidget {
               ],
             ],
           ),
+        if (books.isNotEmpty)
+          _Section(
+            title: 'Літургічныя кнігі',
+            children: [
+              for (final fact in books)
+                _FactRow(
+                  key: Key('ordo-book-${fact.label}-${fact.value}'),
+                  fact: fact,
+                  compact: true,
+                ),
+            ],
+          ),
         _Section(
           title: 'Літургія гадзінаў',
-          collapsed: true,
-          storageKey: 'ordo-office-${day.date}',
           children: [
             if (officeSelection.day == null)
               const Text('Тэксты літургіі гадзінаў пакуль недаступныя')
             else
               _FactRow(
+                compact: true,
                 key: union.dayOf(chosenDiocese).sources.split
                     ? const Key('ordo-office-split')
                     : const Key('ordo-office-source'),
@@ -960,7 +960,7 @@ class _DayDetail extends ConsumerWidget {
                       ? union.dayOf(chosenDiocese).sources.office.title
                       : officeSelection.selected?.ordo?.kind == 'temporal'
                       ? 'З дня'
-                      : officeSelection.selected!.title,
+                      : 'З выбранага святкавання',
                   badges: union.differs
                       ? [kDioceseBadges[chosenDiocese] ?? chosenDiocese]
                       : const [],
@@ -968,6 +968,7 @@ class _DayDetail extends ConsumerWidget {
               ),
             if (psalter.isNotEmpty)
               _FactRow(
+                compact: true,
                 fact: _OrdoFact(label: 'Псалтыр', value: '$psalter тыдзень'),
               ),
             if ((officeSelection.selected?.templates.length ?? 0) > 1)
@@ -1083,30 +1084,54 @@ class _DayDetail extends ConsumerWidget {
                       _NoteGroup(label: name, children: children),
             ],
           ),
-        if (books.isNotEmpty)
-          _Section(
-            title: 'Літургічныя кнігі',
-            collapsed: true,
-            storageKey: 'ordo-books-${day.date}',
-            children: [
-              for (final fact in books)
-                _FactRow(
-                  key: Key('ordo-book-${fact.label}-${fact.value}'),
-                  fact: fact,
-                ),
-            ],
-          ),
-        const Divider(height: 32),
-        ListTile(
-          key: const Key('ordo-bottom-month'),
-          leading: const Icon(Icons.calendar_month_outlined),
-          title: const Text('Месяц'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: onMonthTap,
-        ),
       ],
     );
   }
+}
+
+class _CelebrationActions extends StatelessWidget {
+  const _CelebrationActions({required this.hours, required this.readings});
+  final Widget hours;
+  final Widget readings;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: OutlinedButtonTheme(
+      data: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 44),
+          visualDensity: VisualDensity.standard,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          backgroundColor: Theme.of(
+            context,
+          ).colorScheme.surfaceContainerHighest,
+          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final minimum = MediaQuery.textScalerOf(context).scale(14) / 14 * 284;
+          if (constraints.maxWidth < minimum) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [hours, const SizedBox(height: 8), readings],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(flex: 3, child: hours),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: readings),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 class _Section extends StatelessWidget {
@@ -1316,12 +1341,34 @@ List<_OrdoFact> _ordoBookFacts(
 ]);
 
 class _FactRow extends StatelessWidget {
-  const _FactRow({super.key, required this.fact});
+  const _FactRow({super.key, required this.fact, this.compact = false});
   final _OrdoFact fact;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (compact && fact.badges.isEmpty && fact.context == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(fact.label, style: theme.textTheme.bodyMedium),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                fact.value,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final label = Text(
       fact.label,
       style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
@@ -1781,65 +1828,75 @@ class _References extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final small = theme.textTheme.bodyLarge;
-    if (references.status == ReadingReferenceStatus.referenceOnly) {
-      return Column(
-        key: const Key('ordo-reference-only'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Чытанні: ${references.reference}', style: small),
-          Text(
-            'Поўны тэкст гэтых чытанняў пакуль недаступны',
-            style: small?.copyWith(color: cs.onSurfaceVariant),
-          ),
-        ],
-      );
-    }
+    final referenceOnly =
+        references.status == ReadingReferenceStatus.referenceOnly;
     final documents = [...references.documents, ...references.alternatives];
-    if (documents.isEmpty) {
+    if (documents.isEmpty && !referenceOnly) {
       return Text(
         'Тэкст / спасылкі пакуль недаступныя',
         key: const Key('ordo-readings-missing'),
         style: small?.copyWith(color: cs.onSurfaceVariant),
       );
     }
-    return Column(
-      key: const Key('ordo-reading-references'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final doc in documents) ...[
-          const SizedBox(height: 8),
-          if (references.alternatives.contains(doc))
-            Text(
-              'Або ўласныя чытанні святкавання',
-              style: small?.copyWith(fontWeight: FontWeight.w700),
+    return Container(
+      key: Key(
+        referenceOnly ? 'ordo-reference-only' : 'ordo-reading-references',
+      ),
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        border: Border.all(color: cs.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (referenceOnly) ...[
+            _CitationRow(
+              label: 'Чытанні',
+              citation: references.reference ?? '',
+              divided: false,
             ),
-          if (documents.length > 1 && doc.title.isNotEmpty)
-            Text(doc.title, style: small),
-          if (books[doc.id] case final book?) Text(book, style: small),
-          if (_massSets(doc.id) case final sets?)
-            _MassSetReferences(sets: sets, cycle: cycle)
-          else if (doc.rows.isEmpty)
             Text(
-              'Тэкст / спасылкі пакуль недаступныя',
-              key: const Key('ordo-readings-missing'),
+              'Поўны тэкст гэтых чытанняў пакуль недаступны',
               style: small?.copyWith(color: cs.onSurfaceVariant),
-            )
-          else
-            for (final row in doc.rows)
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '${row.label} ',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    TextSpan(text: _citationText(row.label, row.citation)),
-                  ],
-                ),
-                style: small,
+            ),
+          ],
+          for (final doc in documents) ...[
+            if (references.alternatives.contains(doc))
+              Text(
+                'Або ўласныя чытанні святкавання',
+                style: small?.copyWith(fontWeight: FontWeight.w700),
               ),
+            if (documents.length > 1 && doc.title.isNotEmpty)
+              Text(doc.title, style: small),
+            if (books[doc.id] case final book?) Text(book, style: small),
+            if (_massSets(doc.id) case final sets?)
+              _MassSetReferences(sets: sets, cycle: cycle)
+            else if (doc.rows.isEmpty)
+              Text(
+                'Тэкст / спасылкі пакуль недаступныя',
+                key: const Key('ordo-readings-missing'),
+                style: small?.copyWith(color: cs.onSurfaceVariant),
+              )
+            else
+              for (final (index, row) in doc.rows.indexed)
+                _CitationRow(
+                  label: switch (row.key) {
+                    'reading1' => '1 чыт.',
+                    'reading2' => '2 чыт.',
+                    'psalm' => 'Пс.',
+                    'gospel' => 'Ев.',
+                    _ => row.label,
+                  },
+                  citation: _citationText(row.label, row.citation),
+                  divided: index > 0,
+                ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -1885,22 +1942,72 @@ class _MassSetReferences extends StatelessWidget {
   List<Widget> _contents(MassReadingSet set) => [
     if (set.referenceOnly)
       const Text('Спасылкі; поўны тэкст пакуль недаступны'),
-    for (final citation in set.citations(cycle))
-      Text(
-        '${citation.label}: ${[citation.bible, ...citation.alternatives].map((text) => _citationText(citation.label, text)).join(' або ')}',
+    for (final (index, citation) in set.citations(cycle).indexed)
+      _CitationRow(
+        label: citation.label,
+        citation: [
+          citation.bible,
+          ...citation.alternatives,
+        ].map((text) => _citationText(citation.label, text)).join(' або '),
+        divided: index > 0,
       ),
     if (set.citations(cycle).isEmpty) const Text('Спасылкі пакуль недаступныя'),
     if (set.note case final note?) Text(note),
-    if (set.sourceUrl ?? sets.sourceUrl case final url?)
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          icon: const Icon(Icons.open_in_new, size: 16),
-          label: const Text('Крыніца чытанняў'),
-          onPressed: () => _openSource(url),
+    if (set.referenceOnly)
+      if (set.sourceUrl ?? sets.sourceUrl case final url?)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: const Text('Крыніца чытанняў'),
+            onPressed: () => _openSource(url),
+          ),
+        ),
+  ];
+}
+
+class _CitationRow extends StatelessWidget {
+  const _CitationRow({
+    required this.label,
+    required this.citation,
+    required this.divided,
+  });
+  final String label;
+  final String citation;
+  final bool divided;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: divided
+            ? Border(top: BorderSide(color: theme.colorScheme.outlineVariant))
+            : null,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 2,
+              child: Text(label, style: theme.textTheme.bodySmall),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 5,
+              child: Text(
+                citation,
+                key: const ValueKey('ordo-citation'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ],
         ),
       ),
-  ];
+    );
+  }
 }
 
 void _openSource(String url) {
