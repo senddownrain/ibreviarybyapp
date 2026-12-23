@@ -72,21 +72,40 @@ void main() {
     });
 
     test('translation fallback uses the saved target location', () {
-      final unsupported = BibleRepository.getBooks('ru').firstWhere(
-        (book) => BibleRepository.getParallelBook('ru', book.id, 'bel') == null,
-      );
-      final fallback = BibleRepository.getBooks('bel').last;
-      final target = BibleNavigation.switchTranslation(
-        current: BibleLocation(
-          versionId: 'ru',
-          bookId: unsupported.id,
-          chapter: 1,
-        ),
-        targetVersionId: 'bel',
-        targetSaved: {'bookId': fallback.id, 'chapter': 2},
-      );
-      expect(target?.bookId, fallback.id);
-      expect(target?.chapter, 2.clamp(1, fallback.chapterCount));
+      const unsupportedId = 'extra-test-book';
+      BibleRepository.setData('ru', {
+        'books': [
+          ...(ruSeed['books'] as List),
+          {
+            'id': unsupportedId,
+            'name': 'Fixture',
+            'chapters': [
+              ['Fixture verse'],
+            ],
+          },
+        ],
+      });
+      try {
+        expect(
+          BibleRepository.getParallelBook('ru', unsupportedId, 'bel'),
+          isNull,
+        );
+        final fallback = BibleRepository.getBooks('bel').last;
+        final target = BibleNavigation.switchTranslation(
+          current: const BibleLocation(
+            versionId: 'ru',
+            bookId: unsupportedId,
+            chapter: 1,
+          ),
+          targetVersionId: 'bel',
+          targetSaved: {'bookId': fallback.id, 'chapter': 1},
+        );
+        expect(target?.versionId, 'bel');
+        expect(target?.bookId, fallback.id);
+        expect(target?.chapter, 1);
+      } finally {
+        BibleRepository.setData('ru', ruSeed);
+      }
     });
 
     test('previous and next cross book boundaries', () {
@@ -444,7 +463,7 @@ void main() {
       await _pumpBible(tester);
       await tester.tap(find.byKey(const Key('app-overflow-open')));
       await tester.pumpAndSettle();
- 
+
       expect(find.text('Шрыфт'), findsOneWidget);
       await tester.tap(find.byKey(const Key('text-scale-inline-increase')));
       await tester.pump();
