@@ -11,14 +11,12 @@ import 'package:mybrev_flutter/services/access_sets_v2_code.dart';
 import 'package:mybrev_flutter/services/access_sets_v2_gateway.dart';
 import 'package:mybrev_flutter/services/firebase_priest_access.dart';
 import 'package:mybrev_flutter/services/priest_access_storage.dart';
-import 'package:mybrev_flutter/services/priest_code.dart';
 
 const _host = String.fromEnvironment('FIREBASE_EMULATOR_HOST');
 const _port = int.fromEnvironment(
   'FIRESTORE_EMULATOR_PORT',
   defaultValue: 8197,
 );
-const _legacy = 'A2B3-C4D5-E6F7-G8H9-J2K3-L4M5';
 const _v2 = 'PRST-20240229-23456789ABCDEFGH-JKLMNPQRSTUVWXYZ23456789';
 const _id = '23456789ABCDEFGH';
 const _set = 's7-native-marian';
@@ -51,6 +49,18 @@ Future<void> _seed(String path, Map<String, Object?> fields) async {
   expect(response.statusCode, 200, reason: path);
 }
 
+// Devices registered before legacy codes were retired already hold a grant.
+Future<void> seedLegacyGrant(String uid) async {
+  final now = DateTime.now();
+  await _seed('priestDeviceGrants/$uid', {
+    'uid': uid,
+    'label': '',
+    'status': 'active',
+    'activatedAt': now,
+    'lastActiveAt': now,
+  });
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
@@ -65,8 +75,8 @@ void main() {
       FirebaseFirestore.instance.useFirestoreEmulator(_host, _port);
       await _seed('priestContentControl/accessSetsV2', {'mode': 'legacy'});
       await _seed('priestAccess/settings', {
-        'activeCodeProof': priestCodeProof(_legacy),
-        'changedAt': DateTime.now(),
+        'activeCodeProof': '',
+        'changedAt': null,
         'helpText': '',
       });
       await _seed('priestProtectedPrayers/s7-mirror', {
@@ -124,7 +134,8 @@ void main() {
       var controller = PriestAccessController(gateway, storage);
       await controller.initialize();
       expect(await gateway.restoreSession(), isNull);
-      await controller.activate(_legacy, 'S7 synthetic device');
+      await seedLegacyGrant(await gateway.ensureAnonymousSession());
+      await controller.refresh();
       await controller.loadCatalog();
       expect(controller.state.content?.prayers.keys, contains('s7-mirror'));
       final uid = (await gateway.restoreSession())!;

@@ -72,11 +72,10 @@ const prayers = {
 /// Controller fake only. Authoritative Rules/Auth are separately exercised
 /// against the real Firebase Emulator by the native integration suite.
 class SparkGateway implements PriestAccessGateway {
-  String expectedProof = priestCodeProof(validCode)!;
   String? uid;
   bool active = false, exists = false, offline = false, unreadable = false;
   int signups = 0, activations = 0, reads = 0, clears = 0;
-  Completer<void>? pauseContent, pauseReader, pauseActivation;
+  Completer<void>? pauseContent, pauseReader;
   final events = StreamController<PriestDeviceGrant?>.broadcast();
   void check() {
     if (offline) throw const PriestAccessException('OFFLINE');
@@ -106,17 +105,6 @@ class SparkGateway implements PriestAccessGateway {
 
   @override
   Stream<PriestDeviceGrant?> watchGrant(String id) => events.stream;
-  @override
-  Future<void> createGrant(String id, String proof, String deviceName) async {
-    check();
-    await pauseActivation?.future;
-    if (proof != expectedProof || exists) {
-      throw const PriestAccessException('INVALID_CODE');
-    }
-    exists = active = true;
-    activations++;
-  }
-
   @override
   Future<void> disable(String id) async {
     check();
@@ -179,10 +167,23 @@ class SparkGateway implements PriestAccessGateway {
   }
 }
 
+/// A device registered before legacy codes were retired: the server already
+/// holds its grant, so the app only has to read it again.
+Future<void> registerLegacy(
+  SparkGateway gateway,
+  PriestAccessController controller,
+) async {
+  await controller.initialize();
+  await gateway.ensureAnonymousSession();
+  gateway.exists = gateway.active = true;
+  gateway.activations++;
+  await controller.refresh();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'exact official web normalization/proof vectors, including Unicode rejection',
+    'retired code shape matches the web vectors, including Unicode rejection',
     () {
       final vectors =
           jsonDecode(
@@ -193,7 +194,6 @@ void main() {
               as List;
       for (final vector in vectors) {
         expect(normalizePriestCode(vector['input']), vector['normalized']);
-        expect(priestCodeProof(vector['input']), vector['proof']);
       }
     },
   );
@@ -252,29 +252,36 @@ void main() {
     },
   );
   test(
-    'first launch makes no anonymous account; server rejects wrong proof; restart/code rotation keeps UID',
+    'first launch makes no account; a retired code creates neither account nor grant',
     () async {
-      final gateway = SparkGateway(), storage = MemoryStorage();
-      var controller = PriestAccessController(gateway, storage);
+      final gateway = SparkGateway();
+      final controller = PriestAccessController(gateway, MemoryStorage());
       await controller.initialize();
       expect(gateway.signups, 0);
       expect(controller.state.content, null);
-      await controller.activate(wrongCode, 'Phone');
-      expect(controller.state.error, contains('Няправільны'));
-      expect(gateway.active, false);
       await controller.activate(validCode, 'Phone');
+      expect(controller.state.error, contains('старога ўзору'));
+      await controller.activate('not a code', 'Phone');
+      expect(controller.state.error, contains('Няправільны'));
+      expect(gateway.signups, 0);
+      expect(gateway.exists, false);
+      expect(controller.state.registered, false);
+      controller.dispose();
+      await gateway.close();
+    },
+  );
+  test(
+    'an already registered device keeps its UID and access across restarts',
+    () async {
+      final gateway = SparkGateway(), storage = MemoryStorage();
+      var controller = PriestAccessController(gateway, storage);
+      await registerLegacy(gateway, controller);
       expect(controller.state.registered, true);
       expect(gateway.reads, 0);
       await controller.loadCatalog();
       expect(controller.state.content!.prayers.length, 4);
       final uid = gateway.uid;
-      expect(jsonEncode(storage.record), isNot(contains(validCode)));
-      expect(
-        jsonEncode(storage.record),
-        isNot(contains(gateway.expectedProof)),
-      );
       expect(jsonEncode(storage.record), isNot(contains('secret single')));
-      gateway.expectedProof = priestCodeProof(wrongCode)!;
       controller.dispose();
       controller = PriestAccessController(gateway, storage);
       await controller.initialize();
@@ -283,7 +290,6 @@ void main() {
       expect(controller.state.content, isNotNull);
       expect(gateway.uid, uid);
       expect(gateway.signups, 1);
-      expect(gateway.activations, 1);
       controller.dispose();
       await gateway.close();
     },
@@ -293,8 +299,7 @@ void main() {
     () async {
       final gateway = SparkGateway();
       final controller = PriestAccessController(gateway, MemoryStorage());
-      await controller.initialize();
-      await controller.activate(validCode, '');
+      await registerLegacy(gateway, controller);
       controller.suspend(online: false);
       expect(controller.state.registered, true);
       expect(controller.state.content, null);
@@ -326,8 +331,7 @@ void main() {
     () async {
       final gateway = SparkGateway();
       final controller = PriestAccessController(gateway, MemoryStorage());
-      await controller.initialize();
-      await controller.activate(validCode, '');
+      await registerLegacy(gateway, controller);
       gateway.active = false;
       gateway.events.add(PriestDeviceGrant(gateway.uid!, false));
       await Future<void>.delayed(Duration.zero);
@@ -341,8 +345,7 @@ void main() {
   test('server recovery retries without a connectivity change', () async {
     final gateway = SparkGateway();
     final controller = PriestAccessController(gateway, MemoryStorage());
-    await controller.initialize();
-    await controller.activate(validCode, '');
+    await registerLegacy(gateway, controller);
     gateway.offline = true;
     await controller.refresh();
     expect(controller.state.content, null);
@@ -360,8 +363,7 @@ void main() {
     () async {
       final gateway = SparkGateway(), storage = MemoryStorage();
       var controller = PriestAccessController(gateway, storage);
-      await controller.initialize();
-      await controller.activate(validCode, '');
+      await registerLegacy(gateway, controller);
       final uid = gateway.uid;
       gateway.unreadable = true;
       await controller.refresh();
@@ -387,8 +389,7 @@ void main() {
     () async {
       final gateway = SparkGateway(), storage = MemoryStorage();
       var controller = PriestAccessController(gateway, storage);
-      await controller.initialize();
-      await controller.activate(validCode, '');
+      await registerLegacy(gateway, controller);
       final uid = gateway.uid;
       final reads = gateway.reads;
       gateway.offline = true;
@@ -414,8 +415,7 @@ void main() {
   test('late reader and content cannot restore disabled access', () async {
     final gateway = SparkGateway();
     final controller = PriestAccessController(gateway, MemoryStorage());
-    await controller.initialize();
-    await controller.activate(validCode, '');
+    await registerLegacy(gateway, controller);
     gateway.pauseReader = Completer<void>();
     gateway.pauseContent = Completer<void>();
     final reader = controller.readPrayer('single'),
@@ -434,8 +434,7 @@ void main() {
   test('revocation clears content even when secure storage fails', () async {
     final gateway = SparkGateway(), storage = MemoryStorage();
     final controller = PriestAccessController(gateway, storage);
-    await controller.initialize();
-    await controller.activate(validCode, '');
+    await registerLegacy(gateway, controller);
     storage.failWrites = true;
     gateway.active = false;
     await controller.refresh();
@@ -449,8 +448,7 @@ void main() {
     () async {
       final gateway = SparkGateway(), storage = MemoryStorage();
       final controller = PriestAccessController(gateway, storage);
-      await controller.initialize();
-      await controller.activate(validCode, '');
+      await registerLegacy(gateway, controller);
       storage.failWrites = true;
       await controller.disable();
       expect(gateway.uid, null);
