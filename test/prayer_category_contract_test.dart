@@ -170,6 +170,50 @@ void main() {
   );
 
   test(
+    'closed collection keeps its saved order at the top or in a public one',
+    () {
+      PrayerMenuCategory category(
+        String id, {
+        String? parentId,
+        bool closed = true,
+      }) => PrayerMenuCategory(
+        id: id,
+        name: id,
+        tags: const [],
+        isGlobal: true,
+        parentId: parentId,
+        prayerIds: const ['c', 'a', 'b'],
+        effectiveAccessSets: closed ? const ['synthetic'] : const [],
+      );
+      const prayers = [
+        Prayer(id: 'a', title: 'A'),
+        Prayer(id: 'b', title: 'B'),
+        Prayer(id: 'c', title: 'C'),
+      ];
+      List<String> order(
+        PrayerMenuCategory item, [
+        PrayerMenuCategory? parent,
+      ]) => prayersForCategory(
+        prayers,
+        item,
+        const SettingsState(),
+        parent: parent,
+      ).map((prayer) => prayer.id).toList();
+      final open = category('open', closed: false);
+      final closed = category('closed');
+      final underOpen = category('nested', parentId: 'open');
+      const saved = ['c', 'a', 'b'];
+      const catalog = ['a', 'b', 'c'];
+      expect(order(closed), saved);
+      expect(order(underOpen, open), saved);
+      expect(order(underOpen), catalog);
+      expect(order(underOpen, closed), catalog);
+      expect(order(category('deep', parentId: 'closed'), closed), catalog);
+      expect(order(open), catalog);
+    },
+  );
+
+  test(
     'personal membership stays local and cannot change global membership',
     () {
       const settings = SettingsState(

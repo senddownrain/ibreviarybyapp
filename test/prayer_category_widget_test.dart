@@ -86,6 +86,45 @@ void main() {
     },
   );
 
+  testWidgets('closed collection in a public one opens in its saved order', (
+    tester,
+  ) async {
+    final content = fixtureContent();
+    content.categories['open-parent'] = {'name': 'Open parent'};
+    content.categories['closed-set'] = {
+      'name': 'Closed set',
+      'parentId': 'open-parent',
+      'priestOnly': true,
+      'prayerIds': ['set-c', 'set-a', 'set-b'],
+    };
+    for (final key in ['a', 'b', 'c']) {
+      content.prayers['set-$key'] = {
+        'title': 'Set prayer $key',
+        'text': 'Synthetic text $key',
+        'priestOnly': true,
+      };
+    }
+    await tester.pumpWidget(PrayerCategoriesHarness(content: content));
+    await tester.pumpAndSettle();
+    final element = tester.element(find.byType(PrayersScreen));
+    final container = ProviderScope.containerOf(element);
+    (container.read(priestAccessProvider.notifier) as CategorySmokeAccess)
+        .setGranted(true);
+    GoRouter.of(element).go('/prayers/category/closed-set');
+    await tester.pumpAndSettle();
+    List<String> shown() => tester
+        .widgetList<PrayerListRow>(find.byType(PrayerListRow))
+        .map((row) => row.prayer.id)
+        .toList();
+    expect(shown(), ['set-c', 'set-a', 'set-b']);
+    // Hiding the parent is a menu preference; the sequence must survive it.
+    container
+        .read(settingsProvider.notifier)
+        .hideGlobalPrayerCategory('open-parent');
+    await tester.pumpAndSettle();
+    expect(shown(), ['set-c', 'set-a', 'set-b']);
+  });
+
   testWidgets(
     'restricted reader closes on generation change, update and revoke',
     (tester) async {
