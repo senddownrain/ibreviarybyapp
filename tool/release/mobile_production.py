@@ -126,8 +126,8 @@ def generate_android_upload(directory):
 
 def build_codemagic_ios():
     sha = setting("APPROVED_SHA")
-    require(os.environ.get("CM_PULL_REQUEST") != "true" and setting("CM_COMMIT") == sha,
-            "Start a manual build of the exact approved production commit.")
+    require(os.environ.get("CM_PULL_REQUEST") != "true" and setting("CM_BRANCH") == "main"
+            and setting("CM_COMMIT") == sha, "Build the exact approved commit from main.")
     args = argparse.Namespace(command="build", platform="ios", sha=sha,
                               flavor="production", transport="release-v1", content_release_v1_root=V1_ROOT, destination=DESTINATIONS["ios"],
                               version=setting("PROD_IOS_VERSION"), build_number=setting("PROD_IOS_BUILD"),
@@ -432,7 +432,9 @@ def build(args):
 
 def release(args):
     require(re.fullmatch(r"[0-9a-f]{40}", args.sha), "Approved SHA must be a full lowercase Git SHA.")
-    require(DESTINATIONS[args.platform] == args.destination, "Destination does not match the platform.")
+    require(DESTINATIONS[args.platform] == args.destination
+            or (args.platform == "android" and args.destination == "play-production" and args.transport == "release-v1"),
+            "Destination does not match the platform.")
     require(valid_version(args.version, args.build_number, args.platform), "Invalid version or build number.")
     content_defines(args.platform, args.transport, args.content_release_v1_root)
     artifact = build(args) if args.command == "build" else args.artifact.resolve(strict=True)
@@ -478,7 +480,7 @@ def main():
         sub.add_argument("--build-number", required=True)
         sub.add_argument("--transport", default="legacy", choices=["legacy", "release-v1"])
         sub.add_argument("--content-release-v1-root", default="")
-        sub.add_argument("--destination", required=True, choices=DESTINATIONS.values())
+        sub.add_argument("--destination", required=True, choices=[*DESTINATIONS.values(), "play-production"])
         sub.add_argument("--artifact" if command == "verify" else "--out", required=True, type=Path)
     args = parser.parse_args()
     if args.command == "stage-ios":
