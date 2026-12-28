@@ -13,18 +13,18 @@
     {
       "flutter": "assets/bible_seed_bel.json.gz",
       "web": "scripts/bible/bible_seed_bel_mixed.json.gz",
-      "sha256": "881fa3099031322b0083113446959c5b10680ef856bb7d481c7015c87ffa0b4b",
+      "sha256": "e50ffa66647b4655f9e2f01a46e2a0a2348bce14967965582e41b4fa26aa7073",
       "books": 73,
-      "verses": 35532,
-      "comparison": "All decoded book metadata, chapter arrays and verse values equal Web; gzip bytes need not match."
+      "verses": 35621,
+      "comparison": "Equal to Web except Ps 119 and Dn 3, completed in BIBLE-02C (tool/bible_corpus)."
     },
     {
       "flutter": "assets/bible_seed_ru.json.gz",
       "web": "scripts/bible/bible_seed_ru.json.gz",
-      "sha256": "2d22792001d78b06a6c5794e035def93faae940b8447be96d8c4e2c05ed8f956",
+      "sha256": "d2d6f2e09e224783644c02014148d74f526c7b6a7466d64779766802f3dea6b3",
       "books": 73,
       "verses": 35590,
-      "comparison": "All decoded book metadata, chapter arrays and verse values equal Web; gzip bytes need not match."
+      "comparison": "Equal to Web except Ps 114, verses 8 and 9 separated in BIBLE-02C (tool/bible_corpus)."
     }
   ],
   "bibleReferenceCommit": "f185657e88436eb8c6adb0f666b6e50bed416b40"

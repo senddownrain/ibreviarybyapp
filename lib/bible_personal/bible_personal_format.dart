@@ -68,7 +68,7 @@ bool anchorAvailable(BibleAnchor anchor) {
   );
   if (verses.isEmpty) return false;
   if (anchor.isChapter) return true;
-  final present = {for (final verse in verses) verse.verse};
+  final present = {for (final verse in verses) verse.id};
   return anchor.verses.every(present.contains);
 }
 
@@ -88,7 +88,7 @@ String anchorReference(BibleAnchor anchor) {
   final name = _referenceBookName(anchor);
   return anchor.isChapter
       ? '$name ${anchor.chapter}'
-      : '$name ${placeReference(anchor.chapter, anchor.verseLabel)}';
+      : '$name ${placeReference(anchor.chapter, anchorVerseLabel(anchor))}';
 }
 
 /// «15, 9–10» that never wraps inside: a no-break space after the comma and
@@ -107,9 +107,27 @@ List<BibleVerse> anchorVerses(BibleAnchor anchor) {
   final wanted = anchor.verses.toSet();
   return [
     for (final verse in verses)
-      if (wanted.contains(verse.verse)) verse,
+      if (wanted.contains(verse.id)) verse,
   ];
 }
+
+/// Verse numbers of [anchor] as the edition prints them.
+List<int> anchorPrintedVerses(BibleAnchor anchor) =>
+    BibleRepository.printedVerses(
+      anchor.versionId,
+      anchor.bookId,
+      anchor.chapter,
+      anchor.verses,
+    );
+
+/// Verse part of a reference with the printed numbers: `9`, `9–12`.
+String anchorVerseLabel(BibleAnchor anchor) =>
+    compressVerses(anchorPrintedVerses(anchor));
+
+/// The saved verse that comes first in the text; null for a whole chapter.
+int? anchorFirstVerse(BibleAnchor anchor) => anchor.verses.length < 2
+    ? anchor.firstVerse
+    : anchorVerses(anchor).firstOrNull?.id ?? anchor.firstVerse;
 
 /// A short excerpt (never the whole passage); empty when the text is missing.
 String anchorExcerpt(BibleAnchor anchor, {int maxLength = 160}) {
@@ -179,7 +197,8 @@ bool matchesSearch(String query, Iterable<String?> fields) {
 List<String> anchorSearchFields(BibleAnchor anchor) => [
   anchorReference(anchor),
   ?anchorBook(anchor)?.name,
-  if (!anchor.isChapter) '${anchor.chapter}:${anchor.verses.join(' ')}',
+  if (!anchor.isChapter)
+    '${anchor.chapter}:${anchorPrintedVerses(anchor).join(' ')}',
   bibleVersionShort(anchor.versionId),
 ];
 
@@ -211,7 +230,9 @@ int compareBibleOrder(BibleAnchor a, BibleAnchor b) {
   final byChapter = a.chapter.compareTo(b.chapter);
   if (byChapter != 0) return byChapter;
   // A whole chapter comes before its verses.
-  final byFirst = (a.firstVerse ?? 0).compareTo(b.firstVerse ?? 0);
+  final byFirst = (anchorPrintedVerses(a).firstOrNull ?? 0).compareTo(
+    anchorPrintedVerses(b).firstOrNull ?? 0,
+  );
   if (byFirst != 0) return byFirst;
   final byLength = a.verses.length.compareTo(b.verses.length);
   if (byLength != 0) return byLength;
@@ -259,7 +280,14 @@ List<HighlightGroup> groupHighlights(
     if (parts.length != 3) continue;
     final chapter = int.tryParse(parts[2]);
     if (chapter == null) continue;
-    final verses = entry.value.keys.toList()..sort();
+    final printed = {
+      for (final id in entry.value.keys)
+        id: BibleRepository.printedVerses(parts[0], parts[1], chapter, [
+          id,
+        ]).single,
+    };
+    final verses = entry.value.keys.toList()
+      ..sort((a, b) => printed[a]!.compareTo(printed[b]!));
     final chapterTimes = times[entry.key] ?? const {};
     var run = <int>[];
     String? color;
@@ -288,7 +316,9 @@ List<HighlightGroup> groupHighlights(
 
     for (final verse in verses) {
       final value = entry.value[verse]!;
-      if (run.isNotEmpty && value == color && verse == run.last + 1) {
+      if (run.isNotEmpty &&
+          value == color &&
+          printed[verse] == printed[run.last]! + 1) {
         run.add(verse);
       } else {
         close();

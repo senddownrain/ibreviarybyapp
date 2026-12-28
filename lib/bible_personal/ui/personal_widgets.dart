@@ -320,12 +320,12 @@ void openAnchorInBible(
     return;
   }
   final verse =
-      anchor.firstVerse ??
+      anchorFirstVerse(anchor) ??
       BibleRepository.getChapter(
         anchor.versionId,
         anchor.bookId,
         anchor.chapter,
-      ).firstOrNull?.verse;
+      ).firstOrNull?.id;
   ref.read(settingsProvider.notifier).setBibleVersion(anchor.versionId);
   context.go(
     BibleNavigation.route(

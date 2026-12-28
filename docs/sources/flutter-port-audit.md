@@ -34,8 +34,8 @@ commit `33577e1fb265b02160a5e6d94cfc83a8df15b9a3`. `sources.json` скопиро
 
 | Flutter | Исходный Web на f185657 | Результат |
 | --- | --- | --- |
-| `assets/bible_seed_bel.json.gz` | `scripts/bible/bible_seed_bel_mixed.json.gz` | 73 книги, 35 532 стиха; Чарняўскі OT + ККББ NT; полное структурное равенство |
-| `assets/bible_seed_ru.json.gz` | `scripts/bible/bible_seed_ru.json.gz` | 73 книги, 35 590 стихов; Синодальный; полное структурное равенство |
+| `assets/bible_seed_bel.json.gz` | `scripts/bible/bible_seed_bel_mixed.json.gz` | 73 книги, 35 621 стих; Чарняўскі OT + ККББ NT; равенство, кроме дополненных в BIBLE-02C Пс 119 и Дан 3 |
+| `assets/bible_seed_ru.json.gz` | `scripts/bible/bible_seed_ru.json.gz` | 73 книги, 35 590 стихов; Синодальный; равенство, кроме разделения Пс 114, 8–9 в BIBLE-02C |
 
 Хеши и текст обоих корпусов не изменены. Повторное сравнение с Web #192 также
 проходит. Исторические неопределённости происхождения/прав Синодального перевода

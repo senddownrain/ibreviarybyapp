@@ -102,14 +102,22 @@ void main() {
       ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
       expect(
         scaffold.contains(
-          'kAnalyticsLocal ? AnalyticsTextMeter(child: content) : content',
+          'kAnalyticsLocal && measured ? AnalyticsTextMeter(child: content) : content',
         ),
         isTrue,
       );
       expect(
         scaffold.contains(
-          'if (kAnalyticsLocal) { scrollView = AnalyticsReaderScroll(',
+          'if (kAnalyticsLocal && measured) { scrollView = AnalyticsReaderScroll(',
         ),
+        isTrue,
+      );
+
+      // Reading plans are private: their reader opts out of both hooks.
+      expect(
+        File(
+          'lib/bible_plans/reader/plan_part_reader.dart',
+        ).readAsStringSync().contains('measured: false'),
         isTrue,
       );
 
