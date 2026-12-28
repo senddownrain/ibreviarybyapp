@@ -164,7 +164,9 @@ class _PartReaderState extends ConsumerState<_PartReader>
   double get _readingLine => MediaQuery.paddingOf(context).top + 76;
 
   double? _bottomOf(int verse, {bool top = false}) {
-    final box = verseKeys[verse]?.currentContext?.findRenderObject();
+    // Places in a plan are printed numbers, rows are found by their id.
+    final id = _verses?.where((v) => v.verse == verse).firstOrNull?.id;
+    final box = verseKeys[id]?.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     return box.localToGlobal(Offset(0, top ? 0 : box.size.height)).dy;
   }

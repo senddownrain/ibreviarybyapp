@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
@@ -61,14 +61,26 @@ Map<String, Object> catalog({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late BiblePlanCorpusIndex corpus;
+
+  /// The text before 02C, with its three known defects.
+  late BiblePlanCorpusIndex original;
   late Uint8List indexBytes;
 
   setUpAll(() {
     indexBytes = File(
-      'tool/bible_plans/reference-01k.json.gz',
+      'tool/bible_plans/reference-02c.json.gz',
     ).readAsBytesSync();
     corpus = BiblePlanCorpusIndex.fromBytes(
       Uint8List.fromList(GZipDecoder().decodeBytes(indexBytes, verify: true)),
+      expectedCorpusSha256: biblePlanCorpusSha256,
+    );
+    original = BiblePlanCorpusIndex.fromBytes(
+      Uint8List.fromList(
+        GZipDecoder().decodeBytes(
+          File('tool/bible_plans/reference-01k.json.gz').readAsBytesSync(),
+          verify: true,
+        ),
+      ),
       expectedCorpusSha256: biblePlanOriginalCorpusSha256,
     );
   });
@@ -77,10 +89,11 @@ void main() {
     Map<String, Object> data, {
     List<BiblePlanCoverageReview> reviews = const [],
     BiblePlanCatalogSource source = BiblePlanCatalogSource.published,
+    BiblePlanCorpusIndex? index,
   }) => loadBiblePlanCatalog(
     jcsBytes(data),
-    corpus: corpus,
-    expectedCorpusSha256: biblePlanOriginalCorpusSha256,
+    corpus: index ?? corpus,
+    expectedCorpusSha256: (index ?? corpus).corpusSha256,
     source: source,
     reviews: reviews,
   );
@@ -88,28 +101,28 @@ void main() {
   Future<Iterable<String>> codes(Map<String, Object> data) async =>
       (await load(data)).issues.map((issue) => issue.code);
 
-  test('01K index reproduces the pinned bytes, map and all 16 gaps', () async {
+  test('02C index reproduces the pinned bytes, map and all 16 gaps', () async {
     final built = BiblePlanCorpusIndex.fromSeeds(
       bel: File('assets/bible_seed_bel.json.gz').readAsBytesSync(),
       ru: File('assets/bible_seed_ru.json.gz').readAsBytesSync(),
     );
     expect(built.canonicalBytes(), corpus.canonicalBytes());
-    expect(built.canonicalBytes(), hasLength(257592));
-    expect(built.corpusSha256, biblePlanOriginalCorpusSha256);
+    expect(built.canonicalBytes(), hasLength(257881));
+    expect(built.corpusSha256, biblePlanCorpusSha256);
     expect(
       built.versions[_bel]!.seedSha256,
-      '881fa3099031322b0083113446959c5b10680ef856bb7d481c7015c87ffa0b4b',
+      'e50ffa66647b4655f9e2f01a46e2a0a2348bce14967965582e41b4fa26aa7073',
     );
     expect(
       built.versions[_ru]!.seedSha256,
-      '2d22792001d78b06a6c5794e035def93faae940b8447be96d8c4e2c05ed8f956',
+      'd2d6f2e09e224783644c02014148d74f526c7b6a7466d64779766802f3dea6b3',
     );
     expect(
       jcsDigest(biblePlanBookIdsByVersion),
       '68429b1179268303f638f51d6f20d29d5733c2e46e06222581f26db685ccb06b',
     );
     expect(jcsBytes(biblePlanBookIdsByVersion), hasLength(237));
-    expect(built.addresses().length, 71122);
+    expect(built.addresses().length, 71211);
     final gaps = <(String, int, int)>{};
     for (final entry in built.versions[_bel]!.books.entries) {
       for (final (chapter, data) in entry.value.indexed) {
@@ -142,10 +155,31 @@ void main() {
       ('acts', 28, 29),
       ('rom', 16, 24),
     });
-    expect(built.chapter(_ru, 'ps', 114)!.empty, [9]);
+    expect(built.chapter(_ru, 'ps', 114)!.empty, isEmpty);
+    // 02C completes three chapters and leaves every other one as it was.
+    final changed = <(String, String, int), (int, int)>{};
+    for (final version in BiblePlanVersion.values) {
+      for (final entry in built.versions[version]!.books.entries) {
+        for (final (i, chapter) in entry.value.indexed) {
+          final before = original.versions[version]!.books[entry.key]![i];
+          if (!listEquals(before.numbers, chapter.numbers) ||
+              !listEquals(before.empty, chapter.empty)) {
+            changed[(version.name, entry.key, i + 1)] = (
+              before.numbers.length - before.empty.length,
+              chapter.numbers.length,
+            );
+          }
+        }
+      }
+    }
+    expect(changed, {
+      ('bel', 'ps', 119): (154, 176),
+      ('bel', 'dn', 3): (33, 100),
+      ('ru', 'ps', 114): (8, 9),
+    });
     final decoded = await loadBiblePlanCorpusIndex(
       corpus.canonicalBytes(),
-      expectedCorpusSha256: biblePlanOriginalCorpusSha256,
+      expectedCorpusSha256: biblePlanCorpusSha256,
     );
     expect(decoded.corpusSha256, corpus.corpusSha256);
   });
@@ -338,20 +372,19 @@ void main() {
         contains('MISSING_BOUNDARY'),
       );
 
-      final empty = await load(
-        catalog(
-          days: [
-            day('day-1', [
-              {
-                ...reading('ps', 116),
-                'byVersion': {
-                  'ru': [reading('ps', 114), reading('ps', 115)],
-                },
+      final psalm = catalog(
+        days: [
+          day('day-1', [
+            {
+              ...reading('ps', 116),
+              'byVersion': {
+                'ru': [reading('ps', 114), reading('ps', 115)],
               },
-            ]),
-          ],
-        ),
+            },
+          ]),
+        ],
       );
+      final empty = await load(psalm, index: original);
       expect(empty.catalog, isNull);
       expect(empty.partCounts[_ru], 2);
       expect(empty.issues.single.toJson(), containsPair('firstVerse', 9));
@@ -359,7 +392,7 @@ void main() {
       expect(empty.issues.single.partIndex, 0);
       final forged = BiblePlanPart(
         version: _ru,
-        seedSha256: corpus.versions[_ru]!.seedSha256,
+        seedSha256: original.versions[_ru]!.seedSha256,
         bookId: 'ps',
         chapter: 114,
         sourceReadingIndex: 0,
@@ -372,10 +405,16 @@ void main() {
           isA<BiblePlanFormatException>().having(
             (error) => error.issue.code,
             'code',
-            'EMPTY_VERSE',
+            'CORPUS_MISMATCH',
           ),
         ),
       );
+      final repaired = (await load(
+        psalm,
+      )).catalog!.plans.single.partsFor('day-1', 0, _ru).first;
+      final verses = await openBiblePlanPart(repaired);
+      expect(verses, hasLength(9));
+      expect(verses.every((verse) => verse.text.isNotEmpty), isTrue);
     },
   );
 
@@ -619,13 +658,13 @@ void main() {
         }),
         contains('DATE'),
       );
-      final held = await load(
-        catalog(
-          days: [
-            day('day-1', [reading('ps', 119), reading('dn', 3)]),
-          ],
-        ),
+      final chapters = catalog(
+        days: [
+          day('day-1', [reading('ps', 119), reading('dn', 3)]),
+        ],
       );
+      expect((await load(chapters)).issues, isEmpty);
+      final held = await load(chapters, index: original);
       expect(held.catalog, isNull);
       expect(held.issues.map((item) => item.code), [
         'EDITORIAL_HOLD',
@@ -665,8 +704,8 @@ void main() {
       );
       final result = await loadBiblePlanCatalog(
         bytes,
-        corpus: corpus,
-        expectedCorpusSha256: corpus.corpusSha256,
+        corpus: original,
+        expectedCorpusSha256: original.corpusSha256,
         source: BiblePlanCatalogSource.draft,
       );
       expect(result.planCount, 7);
@@ -678,7 +717,7 @@ void main() {
       if (reportPath != null) {
         File(reportPath).writeAsBytesSync(
           jcsBytes({
-            'corpusSha256': corpus.corpusSha256,
+            'corpusSha256': original.corpusSha256,
             'catalogSha256': sha256Hex(canonical),
             'plans': result.planCount,
             'days': result.dayCount,

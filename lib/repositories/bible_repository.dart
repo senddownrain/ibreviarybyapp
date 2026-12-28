@@ -36,10 +36,17 @@ const Map<String, String> _belarusianNewTestamentNames = {
 };
 
 class BibleVerse {
+  /// The number printed in the edition.
   final int verse;
   final String text;
 
-  const BibleVerse({required this.verse, required this.text});
+  /// The number under which personal saves name this verse. It differs from
+  /// [verse] only in chapters completed after saves could already exist, so
+  /// that every older bookmark, note and highlight stays on its own text.
+  final int id;
+
+  const BibleVerse({required this.verse, required this.text, int? id})
+    : id = id ?? verse;
 }
 
 class BibleBookInfo {
@@ -239,6 +246,7 @@ class BibleRepository {
             return BibleVerse(
               verse: (v['num'] as num?)?.toInt() ?? (e.key + 1),
               text: v['text']?.toString() ?? '',
+              id: (v['id'] as num?)?.toInt(),
             );
           }
           return BibleVerse(verse: e.key + 1, text: v.toString());
@@ -246,6 +254,29 @@ class BibleRepository {
       }
     }
     return [];
+  }
+
+  /// Printed numbers of saved verse ids, in Bible order. An id the text does
+  /// not have is kept as it is.
+  static List<int> printedVerses(
+    String versionId,
+    String bookId,
+    int chapter,
+    Iterable<int> ids,
+  ) {
+    final books = _versionData(versionId)?['books'];
+    final book = books is List
+        ? books.where((b) => b is Map && b['id'] == bookId).firstOrNull
+        : null;
+    final rows = book is Map ? _chapterVerses(book, chapter) : const [];
+    if (!rows.any((row) => row is Map && row['id'] != null)) {
+      return ids.toList()..sort();
+    }
+    final printed = {
+      for (final verse in getChapter(versionId, bookId, chapter))
+        verse.id: verse.verse,
+    };
+    return [for (final id in ids) printed[id] ?? id]..sort();
   }
 
   /// Chapter count — supports both List and Map formats.

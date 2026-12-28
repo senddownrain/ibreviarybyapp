@@ -53,7 +53,9 @@ void main() {
     await BibleRepository.ensureVersion('bel');
     await BibleRepository.ensureVersion('ru');
     // Awaited here: a future of the real zone stops the test clock.
-    approved = (await plans.catalog()).plans.single;
+    approved = (await plans.catalog()).plans.singleWhere(
+      (plan) => plan.plan.id == _planId,
+    );
   });
   tearDownAll(() async {
     await Hive.close();

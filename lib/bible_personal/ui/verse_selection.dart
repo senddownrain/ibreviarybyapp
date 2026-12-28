@@ -26,7 +26,7 @@ import 'package:share_plus/share_plus.dart';
 
 mixin BibleVerseSelection<W extends ConsumerStatefulWidget>
     on ConsumerState<W> {
-  /// The chapter on screen. Verse numbers below are the real ones in it.
+  /// The chapter on screen. Verses below are named by [BibleVerse.id].
   BibleAnchor get chapterAnchor;
 
   final Set<int> selected = {};
@@ -64,34 +64,34 @@ mixin BibleVerseSelection<W extends ConsumerStatefulWidget>
     // Saves of verses are marked once, at their first verse.
     final verseBookmarks = <int, List<BibleBookmark>>{};
     for (final item in personal.bookmarksInChapter(chapterAnchor.chapterKey)) {
-      if (item.anchor.firstVerse case final verse?) {
+      if (anchorFirstVerse(item.anchor) case final verse?) {
         verseBookmarks.putIfAbsent(verse, () => []).add(item);
       }
     }
     final verseNotes = <int, List<BibleNote>>{};
     for (final item in personal.notesInChapter(chapterAnchor.chapterKey)) {
-      if (item.anchor.firstVerse case final verse?) {
+      if (anchorFirstVerse(item.anchor) case final verse?) {
         verseNotes.putIfAbsent(verse, () => []).add(item);
       }
     }
     return [
       for (final verse in verses)
         BibleVerseRow(
-          key: verseKeys.putIfAbsent(verse.verse, GlobalKey.new),
+          key: verseKeys.putIfAbsent(verse.id, GlobalKey.new),
           verseNum: verse.verse,
           text: verse.text,
           textStyle: textStyle,
-          highlightColor: _resolvedColor(highlights[verse.verse]),
-          highlightName: kBibleHighlightNames[highlights[verse.verse]],
-          selected: selected.contains(verse.verse),
-          onTap: () => toggleVerse(verse.verse),
-          bookmarked: verseBookmarks.containsKey(verse.verse),
-          noteCount: verseNotes[verse.verse]?.length ?? 0,
+          highlightColor: _resolvedColor(highlights[verse.id]),
+          highlightName: kBibleHighlightNames[highlights[verse.id]],
+          selected: selected.contains(verse.id),
+          onTap: () => toggleVerse(verse.id),
+          bookmarked: verseBookmarks.containsKey(verse.id),
+          noteCount: verseNotes[verse.id]?.length ?? 0,
           onSavesTap: () => showSavedSheet(
             context,
             title: '$_bookName ${chapterAnchor.chapter}, ${verse.verse}',
-            bookmarks: verseBookmarks[verse.verse] ?? const [],
-            notes: verseNotes[verse.verse] ?? const [],
+            bookmarks: verseBookmarks[verse.id] ?? const [],
+            notes: verseNotes[verse.id] ?? const [],
           ),
         ),
     ];
@@ -219,7 +219,7 @@ mixin BibleVerseSelection<W extends ConsumerStatefulWidget>
                       child: Semantics(
                         liveRegion: true,
                         child: Text(
-                          '$_bookName ${placeReference(anchor.chapter, anchor.verseLabel)}',
+                          '$_bookName ${placeReference(anchor.chapter, anchorVerseLabel(anchor))}',
                           key: const Key('bible-selection-reference'),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,

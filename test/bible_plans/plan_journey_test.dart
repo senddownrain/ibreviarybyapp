@@ -89,10 +89,10 @@ void main() {
     corpus = BiblePlanCorpusIndex.fromBytes(
       Uint8List.fromList(
         GZipDecoder().decodeBytes(
-          File('tool/bible_plans/reference-01k.json.gz').readAsBytesSync(),
+          File('tool/bible_plans/reference-02c.json.gz').readAsBytesSync(),
         ),
       ),
-      expectedCorpusSha256: biblePlanOriginalCorpusSha256,
+      expectedCorpusSha256: biblePlanCorpusSha256,
     );
     Future<BiblePlanCatalog> load(List<Object?> plans, [Object? extra]) async {
       final result = await loadBiblePlanCatalog(
@@ -105,7 +105,7 @@ void main() {
           'recommendations': ?extra,
         }),
         corpus: corpus,
-        expectedCorpusSha256: biblePlanOriginalCorpusSha256,
+        expectedCorpusSha256: biblePlanCorpusSha256,
       );
       expect(
         result.catalog,

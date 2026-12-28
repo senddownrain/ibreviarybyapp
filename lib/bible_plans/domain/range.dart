@@ -4,7 +4,7 @@ import 'diagnostic.dart';
 import 'model.dart';
 
 /// Approved omissions in Catholic.by (2017), from BIBLE-05Y. The approval
-/// applies only to the 01K corpus and is tested against its exact gap set.
+/// applies only to the 01K and 02C corpora, tested against the exact gap set.
 const _editionGaps = <String, Map<int, Set<int>>>{
   'mt': {
     17: {21},
@@ -86,10 +86,10 @@ BiblePlanRange inspectBiblePlanRange(
   final numbers = chapter.numbers
       .where((number) => number >= first && number <= last)
       .toList();
-  final originalBel =
+  final original = corpus.corpusSha256 == biblePlanOriginalCorpusSha256;
+  final approved =
       version == BiblePlanVersion.bel &&
-      corpus.corpusSha256 == biblePlanOriginalCorpusSha256;
-  final approved = originalBel
+          (original || corpus.corpusSha256 == biblePlanCorpusSha256)
       ? (_editionGaps[bookId]?[address.chapter])
       : null;
   var previous = first;
@@ -115,7 +115,8 @@ BiblePlanRange inspectBiblePlanRange(
     }
   }
   if (checkEditorial &&
-      originalBel &&
+      original &&
+      version == BiblePlanVersion.bel &&
       first == chapter.numbers.first &&
       last == chapter.numbers.last &&
       ((bookId == 'dn' && address.chapter == 3) ||

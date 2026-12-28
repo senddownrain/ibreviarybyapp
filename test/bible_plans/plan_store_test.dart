@@ -68,10 +68,10 @@ void main() {
     corpus = BiblePlanCorpusIndex.fromBytes(
       Uint8List.fromList(
         GZipDecoder().decodeBytes(
-          File('tool/bible_plans/reference-01k.json.gz').readAsBytesSync(),
+          File('tool/bible_plans/reference-02c.json.gz').readAsBytesSync(),
         ),
       ),
-      expectedCorpusSha256: biblePlanOriginalCorpusSha256,
+      expectedCorpusSha256: biblePlanCorpusSha256,
     );
     Future<List<ValidatedBiblePlan>> load(List<Object> plans) async {
       final result = await loadBiblePlanCatalog(
@@ -83,7 +83,7 @@ void main() {
           'plans': plans,
         }),
         corpus: corpus,
-        expectedCorpusSha256: biblePlanOriginalCorpusSha256,
+        expectedCorpusSha256: biblePlanCorpusSha256,
       );
       expect(result.issues.map((i) => i.toJson()), isEmpty);
       return result.catalog!.plans;
@@ -97,7 +97,7 @@ void main() {
       BiblePlanStore.open(
         box,
         corpus: (sha) async =>
-            edition && sha == biblePlanOriginalCorpusSha256 ? corpus : null,
+            edition && sha == biblePlanCorpusSha256 ? corpus : null,
         clock: () => now,
       );
 
@@ -625,7 +625,7 @@ void main() {
             ],
           }),
           corpus: corpus,
-          expectedCorpusSha256: biblePlanOriginalCorpusSha256,
+          expectedCorpusSha256: biblePlanCorpusSha256,
         );
         final annual = result.catalog!.plans.single;
         var store = await open();

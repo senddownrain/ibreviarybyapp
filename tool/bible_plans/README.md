@@ -42,3 +42,7 @@ dart run tool/bible_plans/build_index.dart assets/bible_seed_bel.json.gz assets/
 | EDITORIAL_HOLD | legacy-beginners-52-weeks | d345 | bel dn 3 |
 
 Согласование редакции, атрибуции и выпуск требуют отдельного решения. V3 использовался локально.
+
+## Корпус после 02C
+
+Планы собраны на исправленных текстах. Индекс `reference-02c.json.gz` — corpusSha256 bedd0b35dc24870f460e324844778d1b0a8b840491eb73bf18caaa0530492d06, 257 881 байт JCS. От индекса 01K отличаются только bel Пс 119, bel Дан 3 и ru Пс 114. Прежний индекс остаётся эталоном диагностик V3. Каталог содержит «З Марыяй да Езуса» и «Біблія за год», SHA-256 9b484a35e908a1f7730e3d9fe649be9a74f6958165b633b59aab02876d67ebb1.

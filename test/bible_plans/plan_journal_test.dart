@@ -36,10 +36,10 @@ void main() {
     final corpus = BiblePlanCorpusIndex.fromBytes(
       Uint8List.fromList(
         GZipDecoder().decodeBytes(
-          File('tool/bible_plans/reference-01k.json.gz').readAsBytesSync(),
+          File('tool/bible_plans/reference-02c.json.gz').readAsBytesSync(),
         ),
       ),
-      expectedCorpusSha256: biblePlanOriginalCorpusSha256,
+      expectedCorpusSha256: biblePlanCorpusSha256,
     );
     final result = await loadBiblePlanCatalog(
       jcsBytes({
@@ -67,7 +67,7 @@ void main() {
         ],
       }),
       corpus: corpus,
-      expectedCorpusSha256: biblePlanOriginalCorpusSha256,
+      expectedCorpusSha256: biblePlanCorpusSha256,
     );
     plan = result.catalog!.plans.single;
   });

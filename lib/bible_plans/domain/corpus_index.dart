@@ -10,6 +10,11 @@ import 'model.dart';
 const biblePlanOriginalCorpusSha256 =
     'a78e56f9baf1f819775ad350821879b582111ecf45c84adcf7ccbed3b4b8af00';
 
+/// The bundled texts after 02C: bel Ps 119 and Dn 3 are complete and ru Ps 114
+/// has its ninth verse. Every other chapter equals the original corpus.
+const biblePlanCorpusSha256 =
+    'bedd0b35dc24870f460e324844778d1b0a8b840491eb73bf18caaa0530492d06';
+
 final class BiblePlanChapterIndex {
   BiblePlanChapterIndex(List<int> numbers, List<int> empty)
     : numbers = List.unmodifiable(numbers),

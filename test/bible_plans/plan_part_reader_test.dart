@@ -193,9 +193,15 @@ void main() {
   testWidgets('damaged or replaced text stops the reader, never substitutes', (
     tester,
   ) async {
-    // ru Ps 114 has an empty verse 9 until BIBLE-02C repairs the corpus.
     for (final broken in [
-      part('ps', 114, version: _ru),
+      // The text before 02C, where ru Ps 114 had no ninth verse.
+      part(
+        'ps',
+        114,
+        version: _ru,
+        seed:
+            '2d22792001d78b06a6c5794e035def93faae940b8447be96d8c4e2c05ed8f956',
+      ),
       part('jn', 1, seed: '0' * 64),
     ]) {
       await pump(tester, broken);

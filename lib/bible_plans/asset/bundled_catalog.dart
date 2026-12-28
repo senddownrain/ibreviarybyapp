@@ -7,15 +7,15 @@ import 'package:mybrev_flutter/bible_plans/domain/corpus_index.dart';
 /// Digest of the exact catalog bytes approved for this build. Changing the
 /// asset without updating it (or the reverse) disables the bundled catalog.
 const bundledBiblePlanCatalogSha256 =
-    'e3a4bbeeaf9496ebc3e695b1207bf90fa24e2ebb02f4d680f144b51a701701dd';
+    '9b484a35e908a1f7730e3d9fe649be9a74f6958165b633b59aab02876d67ebb1';
 
 /// Edition the catalog was validated on.
-const bundledBiblePlanCorpusSha256 = biblePlanOriginalCorpusSha256;
+const bundledBiblePlanCorpusSha256 = biblePlanCorpusSha256;
 
-/// Every edition a started plan may be pinned to. When 02C adds a revised
-/// corpus, its index is added here and the previous one stays.
+/// Every edition a started plan may be pinned to. Once plans are released, a
+/// later edition is added here and this one stays.
 const _corpusAssets = {
-  biblePlanOriginalCorpusSha256: 'assets/bible_plans/corpus-a78e56f9.json.gz',
+  biblePlanCorpusSha256: 'assets/bible_plans/corpus-bedd0b35.json.gz',
 };
 
 /// The plans packed with the app: no network and no Bible texts are opened.
