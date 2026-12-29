@@ -8,8 +8,8 @@ abstract class PriestAccessStorage {
 }
 
 class SecurePriestAccessStorage implements PriestAccessStorage {
-  // Firebase Auth owns its persisted credentials. This record contains only a
-  // display hint and a durable UID for deferred self-revocation, never a code.
+  // Firebase Auth owns credentials. This record holds registration hints,
+  // deferred revocation and sync checkpoints, never codes or prayer texts.
   static const _key = '${projectPrefix}priest_device_spark_v2';
   final _storage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),

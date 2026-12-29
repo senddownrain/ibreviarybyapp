@@ -14,6 +14,7 @@ import 'package:mybrev_flutter/services/priest_access_policy.dart';
 import 'package:mybrev_flutter/services/priest_access_storage.dart';
 import 'package:mybrev_flutter/services/priest_code.dart';
 import 'package:mybrev_flutter/services/protected_catalog_storage.dart';
+import 'package:mybrev_flutter/providers/cache_epoch_provider.dart';
 import 'package:mybrev_flutter/providers/content_updates_provider.dart';
 export 'package:mybrev_flutter/models/priest_access_content.dart';
 
@@ -151,6 +152,11 @@ final priestAccessProvider =
         offlineStorage: ref.watch(protectedCatalogStorageProvider),
         localPublic: _bundledPublicPrayers,
       );
+      // The content update replaces public prayers without asking for rights.
+      ref.listen(
+        cacheEpochProvider,
+        (_, _) => unawaited(controller.reloadPublic()),
+      );
       unawaited(controller.initialize());
       return controller;
     });
@@ -171,12 +177,15 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     this.localPublic,
     AccessSetsV2Gateway? accessSets,
     AccessSetsCatalog? catalog,
+    DateTime Function()? now,
   }) : _accessSets =
            accessSets ??
            (gateway is FirebasePriestAccess ? gateway.accessSetsV2 : null),
        _catalog = catalog,
+       _now = now ?? DateTime.now,
        super(const PriestAccessState());
 
+  final DateTime Function() _now;
   final PriestAccessGateway gateway;
   final PriestAccessStorage storage;
   final Future<void> Function(PrayerAccessContent)? persistPublic;
@@ -211,7 +220,10 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
   StreamSubscription<String?>? _sessionWatch;
   ProtectedCatalogSnapshot? _offlineSnapshot;
   bool _cacheVisible = false;
-  bool _syncRequired = true;
+  int _readerGeneration = 0;
+  int _publicEpoch = 0;
+  DateTime? _retryAt;
+  static const _interval = Duration(hours: 24);
   Timer? _retry;
   int _retrySeconds = 5;
 
@@ -226,19 +238,66 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
   bool _current(int generation) =>
       mounted && generation == _generation && _online && _foreground;
 
+  // Only a matching, authenticated snapshot can defer a server check. The
+  // secure record is scheduling metadata, never a substitute for Firebase UID.
+  Map<String, dynamic>? get _checkpoint {
+    final cache = _displayableCache;
+    final value = _record['catalogCheck'];
+    if (cache == null ||
+        value is! Map<String, dynamic> ||
+        value['uid'] != cache.uid ||
+        value['scope'] != cache.scope ||
+        !AccessSetsMode.values.any((mode) => mode.name == value['mode'])) {
+      return null;
+    }
+    return value;
+  }
+
+  Duration get _remaining {
+    final checked = _checkpoint?['checkedAt'];
+    if (checked is! int) return Duration.zero;
+    final age = _now().millisecondsSinceEpoch - checked;
+    if (age < 0 || age >= _interval.inMilliseconds) return Duration.zero;
+    return _interval - Duration(milliseconds: age);
+  }
+
+  void _wakeAfter(Duration delay) {
+    _retry?.cancel();
+    if (!mounted || !_online || !_foreground) return;
+    _retry = Timer(delay, () => unawaited(_checkIfDue()));
+  }
+
+  Future<void> _checkIfDue() async {
+    if (!mounted || !_ready || !_online || !_foreground) return;
+    if (offlineStorage == null) return refresh();
+    final backoff = _retryAt?.difference(_now());
+    if (backoff != null && backoff > Duration.zero) {
+      _wakeAfter(backoff);
+      return;
+    }
+    _quotaBlocked = false;
+    final remaining = _remaining;
+    if (remaining > Duration.zero && _checkpoint?['pending'] != true) {
+      _wakeAfter(remaining);
+      return;
+    }
+    await _refresh(contentOnly: remaining > Duration.zero);
+  }
+
   void _scheduleRetry() {
     if (!mounted ||
         !_online ||
         !_foreground ||
-        _quotaBlocked ||
+        (_quotaBlocked && offlineStorage == null) ||
         (_uid == null && _record['verifiedUid'] == null && _pending == null) ||
         _retry?.isActive == true) {
       return;
     }
-    _retry = Timer(Duration(seconds: _retrySeconds), () {
-      _retry = null;
-      unawaited(refresh());
-    });
+    final delay = _quotaBlocked
+        ? const Duration(hours: 1)
+        : Duration(seconds: _retrySeconds);
+    _retryAt = _now().add(delay);
+    _wakeAfter(delay);
     _retrySeconds = (_retrySeconds * 2).clamp(5, 300);
   }
 
@@ -257,7 +316,10 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     if (store == null) return;
     _cacheVisible = false;
     _offlineSnapshot = null;
-    _syncRequired = true;
+    _record.remove('catalogCheck');
+    _publicMode = null;
+    _publicTagRevision = null;
+    _protectedTagRevisions = const {};
     await _cacheWrite(() => store.delete());
   }
 
@@ -278,8 +340,10 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         return;
       }
       _uid = uid;
+      _record.remove('verifiedUid');
       _cacheVisible = false;
       _invalidate();
+      _set(registered: false);
       unawaited(
         _discardOffline().catchError((Object _) {}).then((_) async {
           await _clearMemory();
@@ -291,6 +355,8 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
       );
     }, onError: (Object _) {});
   }
+
+  PrayerAccessContent? _mergedPrivate;
 
   void _set({
     bool? registered,
@@ -305,12 +371,26 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     final access = _confirmed;
     final cache = _displayableCache;
     final public = publicContent ?? state.publicContent;
+    if (offlineStorage != null &&
+        state.content != null &&
+        cache == null &&
+        content == null) {
+      _readerGeneration++;
+    }
+    final merged =
+        content ??
+        (cache == null
+            ? null
+            : state.offlineReady &&
+                  identical(public, state.publicContent) &&
+                  identical(cache.content, _mergedPrivate)
+            ? state.content
+            : public?.mergeProtected(cache.content));
+    _mergedPrivate = cache?.content;
     state = PriestAccessState(
       registered: registered ?? state.registered,
       busy: busy,
-      content:
-          content ??
-          (cache == null ? null : public?.mergeProtected(cache.content)),
+      content: merged,
       publicContent: public,
       error: error,
       helpText: helpText ?? state.helpText,
@@ -325,16 +405,17 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
       catalogLoading: catalogLoading,
       offlineReady: cache != null && public != null,
       quotaBlocked: _quotaBlocked,
-      generation: _generation,
+      generation: offlineStorage == null ? _generation : _readerGeneration,
       canLoadCatalog:
           access != null &&
           access.mode != AccessSetsMode.suspended &&
           (access.mode == AccessSetsMode.canonical
               ? _allowedSets(access).isNotEmpty
               : access.legacy?.active == true),
-      canAddCode:
-          access?.mode == AccessSetsMode.canonical &&
-          (access?.legacy == null || access?.grant == null),
+      canAddCode: access == null
+          ? (_checkpoint?['canAddCode'] == true)
+          : access.mode == AccessSetsMode.canonical &&
+                (access.legacy == null || access.grant == null),
     );
   }
 
@@ -364,10 +445,14 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     final uid = _uid = await gateway.restoreSession();
     if (!mounted) return;
     _watchSession();
+    if (uid == null || _pending != null) {
+      _set(registered: false);
+      await _discardOffline();
+      return;
+    }
     final snapshot = await store.read();
-    if (uid == null ||
-        _pending != null ||
-        (snapshot != null && snapshot.uid != uid)) {
+    if (snapshot != null && snapshot.uid != uid) {
+      _set(registered: false);
       await _discardOffline();
       return;
     }
@@ -378,9 +463,74 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         await localPublic?.call() ?? const PrayerAccessContent({}, {});
     if (!mounted || uid != _uid || _pending != null) return;
     _offlineSnapshot = snapshot;
-    _cacheVisible = !_online && _record['cacheRecheckUid'] != uid;
+    // Older builds also used this flag for grant-change notifications.
+    // Its origin cannot be inferred. Only a successful rights check clears it.
+    _cacheVisible = _record['cacheRecheckUid'] != uid;
+    final check = _checkpoint;
+    if (check != null) {
+      _publicMode = AccessSetsMode.values
+          .where((m) => m.name == check['mode'])
+          .firstOrNull;
+      if (check['publicRevision'] case final int revision) {
+        _publicTagRevision = revision;
+      }
+      if (check['protectedRevisions'] case final Map markers) {
+        _protectedTagRevisions = {
+          for (final entry in markers.entries)
+            if (entry.key is String && entry.value is int)
+              entry.key as String: entry.value as int,
+        };
+      }
+    }
     _set(registered: true, publicContent: public);
   }
+
+  Future<void>? get _running => _checking ?? _activation ?? _catalogRequest;
+
+  /// Shows the public prayers of a content update that landed between the
+  /// daily checks. Only the local public layer is read again: no request, no
+  /// change of rights, of the protected snapshot or of the check schedule.
+  Future<void> reloadPublic() async {
+    final read = localPublic;
+    if (offlineStorage == null || read == null) return;
+    final epoch = ++_publicEpoch;
+    bool stale() =>
+        !mounted || epoch != _publicEpoch || state.publicContent == null;
+    while (true) {
+      // A running check publishes its own public catalogue when it ends.
+      final running = _running;
+      if (running != null) {
+        await running.catchError((Object _) {});
+        continue;
+      }
+      if (stale()) return;
+      final PrayerAccessContent public;
+      try {
+        public = await read();
+      } catch (_) {
+        return; // The prayers already on screen stay.
+      }
+      if (stale()) return;
+      if (_running != null) continue;
+      final shown = state.publicContent!;
+      if (_sameRows(shown.prayers, public.prayers) &&
+          _sameRows(shown.categories, public.categories)) {
+        return;
+      }
+      _set(publicContent: public, busy: state.busy, error: state.error);
+      return;
+    }
+  }
+
+  static bool _sameRows(
+    Map<String, Map<String, dynamic>> left,
+    Map<String, Map<String, dynamic>> right,
+  ) =>
+      left.length == right.length &&
+      left.entries.every((row) {
+        final other = right[row.key];
+        return other != null && documentHash(row.value) == documentHash(other);
+      });
 
   bool _retainedRow(Map<String, dynamic> row, Set<String> sets) {
     if (row['effectiveAccessSets'] case final List effective) {
@@ -403,6 +553,13 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     if (uid == null ||
         sets.isEmpty ||
         (previous != null && previous.uid != uid)) {
+      _cacheVisible = false;
+      _set(
+        busy: true,
+        registered:
+            access?.legacy?.active == true || access?.grant?.active == true,
+      );
+      if (previous != null) await _blockOldSnapshot(previous.uid);
       await _discardOffline();
       return;
     }
@@ -432,24 +589,39 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
             if (policy.categoryValid(item.key)) item.key: item.value,
         },
       );
-      _cacheVisible = false;
-      _offlineSnapshot = null;
-      _syncRequired = true;
-      _set(busy: true);
-      // Revoke the old sealed snapshot before any new downloads. A staged
-      // transfer for another set/revision must never survive this change.
       final current = ProtectedCatalogSnapshot(uid, sets, scope, selected);
+      final removed = !sets.containsAll(previous.sets);
+      _offlineSnapshot = current;
+      _cacheVisible = true;
+      _set(busy: true);
+      if (removed) await _blockOldSnapshot(uid);
       await _cacheWrite(() async {
-        await store.delete();
-        if (_current(generation) && _pending == null) {
+        if (!mounted || generation != _generation || _pending != null) return;
+        try {
           await store.write(current);
+          await store.delete(stagingOnly: true);
+        } catch (_) {
+          if (removed) await store.delete();
+          rethrow;
         }
       });
-      if (!_current(generation) || _pending != null) return;
-      _offlineSnapshot = current;
+      if (!mounted || generation != _generation || _pending != null) return;
     }
     _cacheVisible = true;
     _record.remove('cacheRecheckUid');
+    _set(busy: true);
+  }
+
+  // A crash between a confirmed reduction and the disk replacement must
+  // never reopen the broader snapshot. Ordinary text sync never sets this.
+  Future<void> _blockOldSnapshot(String uid) async {
+    _record['cacheRecheckUid'] = uid;
+    _record.remove('catalogCheck');
+    try {
+      await _save();
+    } catch (_) {
+      await _cacheWrite(() => offlineStorage!.delete());
+    }
   }
 
   Future<void> initialize() => _initializing ??= _initialize();
@@ -458,7 +630,6 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     try {
       _record = await storage.read();
       if (!mounted) return;
-      _ready = true;
       _set(registered: _record['verifiedUid'] is String && _pending == null);
       if (offlineStorage != null) {
         try {
@@ -467,7 +638,14 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
           _set(error: const PriestAccessException('STORAGE').message);
         }
       }
-      await refresh();
+      if (!mounted) return;
+      _ready = true;
+      if (offlineStorage != null &&
+          (_offlineSnapshot != null || _uid != null)) {
+        unawaited(_checkIfDue());
+      } else {
+        await _checkIfDue();
+      }
     } catch (_) {
       _set(error: const PriestAccessException('STORAGE').message);
       _initializing = null;
@@ -550,7 +728,9 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     _catalogSession = null;
     _catalogRequest = null;
     _set(
-      error: _quotaBlocked
+      error: _displayableCache != null && !busy
+          ? null
+          : _quotaBlocked
           ? const PriestAccessException('QUOTA_EXHAUSTED').message
           : error,
       busy: busy,
@@ -560,6 +740,12 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
   Future<_AccessCheck> _check(String uid) async {
     final legacy = await gateway.grant(uid);
     final mode = await _accessSets?.readMode(uid);
+    if (offlineStorage != null &&
+        mode == null &&
+        _record['v2RulesUid'] == uid) {
+      // An unavailable V2 registry is not a confirmed loss of V2 rights.
+      throw const PriestAccessException('GRANT_UNREADABLE');
+    }
     final grant = mode == null ? null : await _accessSets!.readGrant(uid);
     final entitlements =
         mode == AccessSetsMode.canonical && grant?.active == true
@@ -587,16 +773,23 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         (error.revoked || error.code == 'REVOKED');
     if (revoked) {
       _cacheVisible = false;
-    } else if (_offlineSnapshot?.uid == _uid &&
-        _record['cacheRecheckUid'] != _uid) {
-      _cacheVisible = true;
+      _record.remove('verifiedUid');
+      _set(registered: false);
+    }
+    if (offlineStorage != null && _checkpoint?['pending'] == true) {
+      // The public generation may have been staged but never published.
+      _publicMode = null;
     }
     _invalidate(
       error: error is PriestAccessException
           ? error.message
           : const PriestAccessException('SERVICE_UNAVAILABLE').message,
     );
-    if (revoked) await _discardOffline().catchError((Object _) {});
+    if (revoked && offlineStorage != null) {
+      final uid = _uid;
+      if (uid != null) await _blockOldSnapshot(uid).catchError((Object _) {});
+      await _discardOffline().catchError((Object _) {});
+    }
     if (_displayableCache == null) {
       await _clearMemory();
     } else {
@@ -614,26 +807,10 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
       if (error != null) _blockQuota(error);
       final requiresCheck =
           error == null || (error is PriestAccessException && error.revoked);
-      if (requiresCheck && _offlineSnapshot != null) {
-        _cacheVisible = false;
-        _record['cacheRecheckUid'] = uid;
-        _syncRequired = true;
-      }
       final message = error is PriestAccessException ? error.message : null;
       _invalidate(error: message);
       unawaited(() async {
-        if (requiresCheck && _record['cacheRecheckUid'] == uid) {
-          try {
-            await _save();
-          } catch (_) {
-            await _discardOffline().catchError((Object _) {});
-          }
-        }
-        if (_displayableCache == null) {
-          await _clearMemory();
-        } else {
-          await _stopWatching();
-        }
+        await _clearMemory();
         if (!mounted) return;
         if (requiresCheck) {
           await _checking;
@@ -668,14 +845,22 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     }
   }
 
-  Future<void> refresh() => _refresh();
+  /// Explicit checks bypass the daily interval and transient backoff.
+  Future<void> refresh() {
+    if (offlineStorage != null) _quotaBlocked = false;
+    return _refresh();
+  }
 
-  Future<void> _refresh({String? activationError}) =>
+  Future<void> _refresh({String? activationError, bool contentOnly = false}) =>
       _checking ??= _confirmAccess(
         activationError: activationError,
+        contentOnly: contentOnly,
       ).whenComplete(() => _checking = null);
 
-  Future<void> _confirmAccess({String? activationError}) async {
+  Future<void> _confirmAccess({
+    String? activationError,
+    required bool contentOnly,
+  }) async {
     if (!mounted ||
         !_ready ||
         state.busy ||
@@ -686,6 +871,8 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         _quotaBlocked) {
       return;
     }
+    _retry?.cancel();
+    _retryAt = null;
     final hadPrivateContent = state.content != null && offlineStorage == null;
     _invalidate(busy: true);
     final generation = _generation;
@@ -701,7 +888,7 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
       if (!_current(generation)) return;
       if (offlineStorage != null && _uid != restoredUid) {
         _cacheVisible = false;
-        _set(busy: true);
+        _set(busy: true, registered: false);
         await _discardOffline();
         if (!_current(generation)) return;
       }
@@ -710,88 +897,93 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
       await _flushRevocation();
       if (!_current(generation)) return;
       final uid = _uid;
-      final access = uid == null ? null : await _check(uid);
-      if (!_current(generation)) return;
-      await _reconcileOffline(
-        uid,
-        access,
-        state.publicContent ?? const PrayerAccessContent({}, {}),
+      final retry = contentOnly && _remaining > Duration.zero
+          ? _displayableCache
+          : null;
+      final access = uid == null || retry != null ? null : await _check(uid);
+      if (!mounted || generation != _generation) return;
+      final registered =
+          retry != null ||
+          access?.legacy?.active == true ||
+          access?.grant?.active == true;
+      final projectionDenied =
+          access?.mode == AccessSetsMode.canonical &&
+          access?.grant?.active == true &&
+          access?.entitlements == null;
+      final mode = retry != null
+          ? AccessSetsMode.values.byName(_checkpoint!['mode'] as String)
+          : access?.mode ?? AccessSetsMode.legacy;
+      final readableSets = retry?.sets ?? _readableSets(access);
+      final scope =
+          retry?.scope ?? (access == null ? null : _cacheScope(access));
+      if (retry == null) {
+        if (registered) {
+          _record['verifiedUid'] = uid;
+        } else {
+          _record.remove('verifiedUid');
+        }
+        if (access?.mode != null) _record['v2RulesUid'] = uid;
+        await _reconcileOffline(
+          uid,
+          access,
+          state.publicContent ?? const PrayerAccessContent({}, {}),
+          generation,
+        );
+        if (!mounted || generation != _generation) return;
+        if (offlineStorage != null &&
+            readableSets.isNotEmpty &&
+            !projectionDenied) {
+          _record['catalogCheck'] = {
+            'uid': uid,
+            'scope': scope,
+            'mode': mode.name,
+            'checkedAt': _now().millisecondsSinceEpoch,
+            'pending': true,
+            'canAddCode':
+                mode == AccessSetsMode.canonical &&
+                (access?.legacy == null || access?.grant == null),
+            'publicRevision': _publicTagRevision,
+            'protectedRevisions': _protectedTagRevisions,
+          };
+        } else {
+          _record.remove('catalogCheck');
+        }
+        try {
+          await _save();
+        } catch (_) {
+          // A lost checkpoint costs an early check, never the active snapshot.
+        }
+      }
+      if (!_current(generation)) {
+        if (mounted && generation == _generation) _set(registered: registered);
+        return;
+      }
+      if (offlineStorage != null && registered != state.registered) {
+        _set(registered: registered, busy: true);
+      }
+      final public = await _preparePublicCatalog(
+        mode,
+        readableSets,
         generation,
       );
-      if (!_current(generation)) return;
-      if (access?.mode != null) _record['v2RulesUid'] = uid;
-      var public = state.publicContent;
-      final mode = access?.mode ?? AccessSetsMode.legacy;
-      final client = gateway;
-      final revisions = client is PrayerTagRevisions
-          ? client as PrayerTagRevisions
-          : null;
-      final revision = await revisions?.publicPrayerTagRevision();
-      if (!_current(generation)) return;
-      final readableSets = _readableSets(access);
-      final setRevisions =
-          await revisions?.protectedPrayerTagRevisions(
-            readableSets,
-            legacy: mode == AccessSetsMode.legacy,
-          ) ??
-          const <String, int>{};
-      if (!_current(generation)) return;
-      final publicChanged = revision != null && revision != _publicTagRevision;
-      final protectedChanged = !mapEquals(setRevisions, _protectedTagRevisions);
-      if (uid != null &&
-          _offlineSnapshot != null &&
-          (publicChanged || protectedChanged)) {
-        _cacheVisible = false;
-        _record['cacheRecheckUid'] = uid;
-        await _save();
-        if (!_current(generation)) return;
-        _syncRequired = true;
-      }
-      if (public == null || mode != _publicMode || publicChanged) {
-        public = (await gateway.publicContent()).publicOnly;
-        if (!_current(generation)) return;
-        if (revision != null &&
-            await revisions!.publicPrayerTagRevision() != revision) {
-          throw const PriestAccessException('SERVICE_UNAVAILABLE');
-        }
-        if (!_current(generation)) return;
-        await persistPublic?.call(public);
-        if (!_current(generation)) return;
-        _publicMode = mode;
-        _publicTagRevision = revision;
-      }
-      _protectedTagRevisions = setRevisions;
-
-      final registered =
-          access?.legacy?.active == true || access?.grant?.active == true;
-      if (registered) {
-        _record['verifiedUid'] = uid;
-      } else {
-        _record.remove('verifiedUid');
-      }
-      try {
-        await _save();
-      } catch (_) {
-        // This field is a UI hint. Confirmed server rights remain authoritative.
-      }
-      if (!_current(generation)) return;
+      if (public == null || !_current(generation)) return;
       _confirmed = access;
-      if (uid != null && access != null) _watchAccess(uid, access, generation);
-      if (access?.mode == AccessSetsMode.canonical) {
+      // The native path observes local Auth continuously. Remote grants are
+      // polled daily, without a second set of billable live subscriptions.
+      if (offlineStorage == null && uid != null && access != null) {
+        _watchAccess(uid, access, generation);
+      }
+      if (mode == AccessSetsMode.canonical) {
         _catalogSession = _canonical!.open(
-          _allowedSets(access!),
+          readableSets,
           () => _current(generation) && !_quotaBlocked,
         );
       }
       final revoked =
           access?.legacy?.active == false || access?.grant?.active == false;
-      final projectionDenied =
-          access?.mode == AccessSetsMode.canonical &&
-          access?.grant?.active == true &&
-          access?.entitlements == null;
       _set(
         registered: registered,
-        publicContent: public,
+        publicContent: _displayableCache == null ? public : null,
         error:
             activationError ??
             (!registered && revoked
@@ -801,15 +993,17 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
                 ? const PriestAccessException('SERVICE_UNAVAILABLE').message
                 : null),
       );
-      if (offlineStorage != null && _syncRequired && state.canLoadCatalog) {
-        unawaited(_startCatalog());
+      if (offlineStorage != null && readableSets.isNotEmpty) {
+        // A tag marker is not a text revision. Even when unchanged, perform
+        // the bounded, hash-based walk once per due (or manual) check.
+        await _startCatalog(public: public, scope: scope!, sets: readableSets);
+        if (!_current(generation)) return;
       }
-      _retry?.cancel();
       if (projectionDenied) {
-        // Its projection listener cannot stay subscribed while Rules deny it.
         _scheduleRetry();
       } else {
         _retrySeconds = 5;
+        if (_checkpoint != null) _wakeAfter(_remaining);
       }
       final lastActive = access?.legacy?.lastActiveAt;
       if (uid != null &&
@@ -827,7 +1021,7 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         );
       }
       try {
-        if (_helpLoaded) return;
+        if (_helpLoaded || (offlineStorage != null && registered)) return;
         final help = await gateway.help();
         if (_current(generation)) {
           _helpLoaded = true;
@@ -851,9 +1045,52 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     }
   }
 
+  Future<PrayerAccessContent?> _preparePublicCatalog(
+    AccessSetsMode mode,
+    Set<String> readableSets,
+    int generation,
+  ) async {
+    var public = state.publicContent;
+    final client = gateway;
+    if (client is FirebasePriestAccess) client.beginCatalogCheck();
+    final revisions = client is PrayerTagRevisions
+        ? client as PrayerTagRevisions
+        : null;
+    final revision = await revisions?.publicPrayerTagRevision();
+    if (!_current(generation)) return null;
+    final setRevisions =
+        await revisions?.protectedPrayerTagRevisions(
+          readableSets,
+          legacy: mode == AccessSetsMode.legacy,
+        ) ??
+        const <String, int>{};
+    if (!_current(generation)) return null;
+    final publicChanged = revision != null && revision != _publicTagRevision;
+    if (public == null ||
+        mode != _publicMode ||
+        publicChanged ||
+        (client is FirebasePriestAccess && client.usesPublicRelease)) {
+      public = (await gateway.publicContent()).publicOnly;
+      if (!_current(generation)) return null;
+      if (revision != null &&
+          await revisions!.publicPrayerTagRevision() != revision) {
+        throw const PriestAccessException('SERVICE_UNAVAILABLE');
+      }
+      if (!_current(generation)) return null;
+      await persistPublic?.call(public);
+      if (!_current(generation)) return null;
+      _publicMode = mode;
+      _publicTagRevision = revision;
+    }
+    _protectedTagRevisions = setRevisions;
+
+    return public;
+  }
+
   /// A navigation edge or an explicit user action requests a full catalog.
   /// Concurrent routes reuse one result for the current authorization session.
   Future<void> loadCatalog() async {
+    if (state.offlineReady) return;
     final visibilityEpoch = _visibilityEpoch;
     await initialize();
     await _checking;
@@ -863,14 +1100,22 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         !_foreground ||
         !state.canLoadCatalog ||
         _quotaBlocked ||
-        (state.content != null && (offlineStorage == null || !_syncRequired))) {
+        state.content != null) {
       return;
     }
     await _startCatalog();
   }
 
-  Future<void> _startCatalog() async {
-    final request = _catalogRequest ??= _loadConfirmedCatalog();
+  Future<void> _startCatalog({
+    PrayerAccessContent? public,
+    String? scope,
+    Set<String>? sets,
+  }) async {
+    final request = _catalogRequest ??= _loadConfirmedCatalog(
+      public ?? state.publicContent!,
+      scope ?? _cacheScope(_confirmed!),
+      sets ?? _readableSets(_confirmed),
+    );
     try {
       await request;
     } finally {
@@ -878,17 +1123,17 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     }
   }
 
-  Future<void> _loadConfirmedCatalog() async {
+  Future<void> _loadConfirmedCatalog(
+    PrayerAccessContent public,
+    String scope,
+    Set<String> sets,
+  ) async {
     final uid = _uid!;
     final generation = _generation;
     _set(error: state.error, catalogLoading: true);
     try {
-      final public = state.publicContent!;
-      final access = _confirmed!;
       final store = offlineStorage;
       final session = _catalogSession;
-      final scope = _cacheScope(access);
-      final sets = _readableSets(access);
       final committed = _offlineSnapshot;
       var staging = const PrayerAccessContent({}, {});
       if (store != null && session is IncrementalAccessCatalogSession) {
@@ -908,10 +1153,16 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         if (!_current(generation) || _pending != null) return;
         final changed =
             rows.prayers.entries.any(
-              (row) => !identical(previous.prayers[row.key], row.value),
+              (row) => !identical(
+                staging.prayers[row.key] ?? previous.prayers[row.key],
+                row.value,
+              ),
             ) ||
             rows.categories.entries.any(
-              (row) => !identical(previous.categories[row.key], row.value),
+              (row) => !identical(
+                staging.categories[row.key] ?? previous.categories[row.key],
+                row.value,
+              ),
             );
         if (!changed) return;
         staging = PrayerAccessContent(
@@ -946,7 +1197,7 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         final revisions = client as PrayerTagRevisions;
         final markers = await revisions.protectedPrayerTagRevisions(
           sets,
-          legacy: access.mode != AccessSetsMode.canonical,
+          legacy: session == null,
         );
         if (!_current(generation)) return;
         if (!mapEquals(markers, _protectedTagRevisions) ||
@@ -957,44 +1208,59 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         }
       }
       if (!_current(generation)) return;
-      final safePublic = public.mergeProtected(private).publicOnly;
-      if (safePublic.prayers.length != public.prayers.length ||
-          safePublic.categories.length != public.categories.length) {
+      final unchanged =
+          committed != null &&
+          committed.scope == scope &&
+          setEquals(committed.sets, sets) &&
+          mapEquals(committed.content.prayers, private.prayers) &&
+          mapEquals(committed.content.categories, private.categories);
+      final sameCatalog =
+          unchanged &&
+          state.offlineReady &&
+          identical(public, state.publicContent);
+      final merged = sameCatalog
+          ? state.content!
+          : public.mergeProtected(private);
+      final safePublic = sameCatalog ? public : merged.publicOnly;
+      final sanitized =
+          safePublic.prayers.length != public.prayers.length ||
+          safePublic.categories.length != public.categories.length;
+      if (sanitized) {
         await persistPublic?.call(safePublic);
       }
       if (!_current(generation)) return;
-      var cacheError = false;
       if (store != null) {
-        final snapshot = ProtectedCatalogSnapshot(uid, sets, scope, private);
-        try {
-          await _cacheWrite(() async {
-            if (!_current(generation) || _pending != null) return;
-            if (committed == null ||
-                committed.scope != scope ||
-                !mapEquals(committed.content.prayers, private.prayers) ||
-                !mapEquals(committed.content.categories, private.categories)) {
-              await store.write(snapshot);
-            }
-            await store.delete(stagingOnly: true);
-          });
+        final snapshot = unchanged
+            ? committed
+            : ProtectedCatalogSnapshot(uid, sets, scope, private);
+        await _cacheWrite(() async {
           if (!_current(generation) || _pending != null) return;
-          _offlineSnapshot = snapshot;
-          _cacheVisible = true;
-          if (_record.remove('cacheRecheckUid') != null) {
+          if (!unchanged) await store.write(snapshot);
+          await store.delete(stagingOnly: true);
+        });
+        if (!_current(generation) || _pending != null) return;
+        _offlineSnapshot = snapshot;
+        _cacheVisible = true;
+        _record.remove('cacheRecheckUid');
+        if (_checkpoint case final check?) {
+          _record['catalogCheck'] = {
+            ...check,
+            'pending': false,
+            'publicRevision': _publicTagRevision,
+            'protectedRevisions': _protectedTagRevisions,
+          };
+          try {
             await _save();
+          } catch (_) {
+            // The disk catalog is complete. A retry can verify it by hash.
           }
-        } catch (_) {
-          cacheError = true;
         }
       }
       if (!_current(generation)) return;
-      _syncRequired = cacheError;
       _set(
-        content: safePublic.mergeProtected(private),
+        content: sanitized ? safePublic.mergeProtected(private) : merged,
         publicContent: safePublic,
-        error: cacheError
-            ? const PriestAccessException('STORAGE').message
-            : state.error,
+        error: state.error,
       );
     } catch (error) {
       if (_current(generation)) await _failRead(error);
@@ -1007,15 +1273,17 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     await refresh();
   }
 
-  Future<void> activate(String input, String deviceName) async {
+  /// False when the code was not sent to the server, so the form keeps it.
+  Future<bool> activate(String input, String deviceName) async {
     await initialize();
     if (!mounted ||
         !_ready ||
         state.busy ||
+        state.catalogLoading ||
         _pending != null ||
         _activation != null ||
         _quotaBlocked) {
-      return;
+      return false;
     }
     // Only Access Sets V2 codes activate. Grants issued for older codes stay
     // valid and are read above; they are never created here again.
@@ -1029,11 +1297,11 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
               : 'INVALID_CODE',
         ).message,
       );
-      return;
+      return true;
     }
     if (!_online || !_foreground) {
       _set(error: const PriestAccessException('OFFLINE').message);
-      return;
+      return false;
     }
     _invalidate(busy: true);
     final generation = _generation;
@@ -1042,7 +1310,13 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
       await _stopWatching();
       await _clearing;
       if (!_current(generation)) return;
-      final uid = _uid = await gateway.ensureAnonymousSession();
+      final uid = await gateway.ensureAnonymousSession();
+      if (uid != _uid && _offlineSnapshot != null) {
+        _cacheVisible = false;
+        _set(registered: false, busy: true);
+        await _discardOffline();
+      }
+      _uid = uid;
       if (!_current(generation)) return;
       final name = String.fromCharCodes(deviceName.trim().runes.take(120));
       if (await _accessSets.readMode(uid) != AccessSetsMode.canonical) {
@@ -1063,24 +1337,37 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
           ? failure.message
           : const PriestAccessException('SERVICE_UNAVAILABLE').message;
     } finally {
+      // Activation may have recreated the named app during grant readback.
+      // Rebind the local observer in the following refresh.
+      if (offlineStorage != null) {
+        await _sessionWatch?.cancel().catchError((Object _) {});
+        _sessionWatch = null;
+      }
       _activation = null;
+    }
+    if (mounted && generation == _generation && offlineStorage != null) {
+      // A new code can add a set even while the old check is still fresh.
+      _record.remove('catalogCheck');
     }
     if (_quotaBlocked) {
       await _failRead(const PriestAccessException('QUOTA_EXHAUSTED'));
-      return;
+      return true;
     }
     if (!_current(generation)) {
       if (mounted && _pending == null) _scheduleRetry();
-      return;
+      return true;
     }
     _set(error: error);
     await _refresh(activationError: error);
+    return true;
   }
 
   Future<void> disable() async {
-    await initialize();
+    if (!_ready) await initialize();
     if (!mounted || !_ready || _pending != null) return;
     _retry?.cancel();
+    _retryAt = null;
+    _record.remove('catalogCheck');
     _cacheVisible = false;
     _invalidate(busy: true);
     final generation = _generation;
@@ -1143,19 +1430,13 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     _retry?.cancel();
     if (online != null) _online = online;
     if (foreground != null) _foreground = foreground;
-    _invalidate();
     if (offlineStorage == null) {
+      _invalidate();
       unawaited(_clearMemory());
-    } else {
-      if (!_online) {
-        _syncRequired = true;
-        if (_offlineSnapshot?.uid == _uid &&
-            _record['cacheRecheckUid'] != _uid) {
-          _cacheVisible = true;
-          _set();
-        }
-      }
-      unawaited(_stopWatching().catchError((Object _) {}));
+    } else if (state.busy || state.catalogLoading) {
+      // Keep native Auth observation and the last committed overlay. In-flight
+      // grant reductions must still be consumed even if the app just paused.
+      _set();
     }
   }
 
@@ -1167,13 +1448,21 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     if (foreground != null) _foreground = foreground;
     if (changed && _online && _foreground) {
       await _checking;
-      if (_confirmed == null) await refresh();
+      if (offlineStorage != null) {
+        await _checkIfDue();
+      } else if (_confirmed == null) {
+        await refresh();
+      }
     }
   }
 
   Future<Map<String, dynamic>?> readPrayer(String id) async {
     final cached = state.content?.prayers[id];
     if (cached != null && _pending == null) return cached;
+    if (state.offlineReady ||
+        (offlineStorage != null && state.catalogLoading)) {
+      return null;
+    }
     final uid = _uid;
     final access = _confirmed;
     final generation = _generation;
@@ -1214,7 +1503,11 @@ final protectedPrayerProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>?, String>((ref, id) {
       ref.watch(
         priestAccessProvider.select(
-          (state) => (state.generation, state.canLoadCatalog),
+          (state) => (
+            state.generation,
+            state.canLoadCatalog,
+            state.content?.prayers[id],
+          ),
         ),
       );
       return ref.read(priestAccessProvider.notifier).readPrayer(id);

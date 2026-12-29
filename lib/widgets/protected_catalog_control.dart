@@ -48,7 +48,8 @@ class _ProtectedCatalogControlState
       }
     });
     final state = ref.watch(priestAccessProvider);
-    if (state.catalogLoading && !state.offlineReady) {
+    if (state.offlineReady) return const SizedBox.shrink();
+    if (state.catalogLoading) {
       return Padding(
         padding: widget.padding,
         child: const LinearProgressIndicator(),

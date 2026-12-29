@@ -86,6 +86,9 @@ void main() {
     final content = await gateway.publicContent();
     expect(content.prayers.keys, ['pr-1'], reason: 'policy still applied');
     expect(content.categories.keys, ['cat-1']);
+    expect(calls, 1);
+    gateway.beginCatalogCheck();
+    expect(await gateway.publicPrayerTagRevision(), 9);
     expect(calls, 2);
   });
 

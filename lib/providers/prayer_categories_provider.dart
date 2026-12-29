@@ -18,7 +18,11 @@ const kPrayerCategoriesCollection = 'prayerCategories';
 final globalPrayerCategoriesProvider = StreamProvider<List<PrayerMenuCategory>>(
   (ref) async* {
     ref.watch(cacheEpochProvider);
-    final access = ref.watch(priestAccessProvider);
+    final access = ref.watch(
+      priestAccessProvider.select(
+        (a) => (content: a.content, publicContent: a.publicContent),
+      ),
+    );
     // One load for texts and categories: retrying it retries both.
     await ref.watch(prayersContentProvider.future);
     if (!ContentStore.instance.publicPrayerCacheAvailable) {
@@ -79,7 +83,9 @@ final prayerMenuCategoriesProvider = Provider<List<PrayerMenuCategory>>((ref) {
     settings.hiddenGlobalPrayerCategoryIds,
     permittedPrayers: ref.watch(prayerCatalogProvider),
     settings: settings,
-    allowRestricted: ref.watch(priestAccessProvider).content != null,
+    allowRestricted: ref.watch(
+      priestAccessProvider.select((a) => a.content != null),
+    ),
   );
 });
 
@@ -93,7 +99,11 @@ final visibleGlobalPrayerCategoriesProvider =
         ),
       );
       if (!available) return const AsyncData([]);
-      final access = ref.watch(priestAccessProvider);
+      final access = ref.watch(
+        priestAccessProvider.select(
+          (a) => (content: a.content, publicContent: a.publicContent),
+        ),
+      );
       final categories = ref.watch(globalPrayerCategoriesProvider);
       final source = (access.content ?? access.publicContent)?.categories;
       if (source != null) {
