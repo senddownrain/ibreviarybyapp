@@ -43,15 +43,24 @@ class _PriestAccessSettingsSectionState
         if (access.registered) ...[
           const Text('Доступ актываваны'),
           const Text('Паўторна ўводзіць код не трэба.'),
-          if (nativeOffline && access.catalogLoading) ...[
+          if (nativeOffline &&
+              access.catalogLoading &&
+              !access.offlineReady) ...[
             const SizedBox(height: 8),
             const Text('Спампоўваем малітвы…'),
             const LinearProgressIndicator(),
           ] else if (access.offlineReady)
             const Text('Малітвы даступныя без інтэрнэту'),
+          if (nativeOffline)
+            TextButton(
+              onPressed: access.busy || access.catalogLoading
+                  ? null
+                  : ref.read(priestAccessProvider.notifier).refresh,
+              child: const Text('Праверыць абнаўленні'),
+            ),
           const SizedBox(height: 12),
           OutlinedButton(
-            onPressed: access.busy
+            onPressed: access.busy && !access.offlineReady
                 ? null
                 : () async {
                     final controller = ref.read(priestAccessProvider.notifier);
@@ -128,8 +137,9 @@ class _PriestAccessSettingsSectionState
             SelectableText(access.helpText),
           ],
         ],
-        if (access.busy) const LinearProgressIndicator(),
-        if (access.quotaBlocked)
+        if (access.busy && !access.offlineReady)
+          const LinearProgressIndicator(),
+        if (access.quotaBlocked && !access.offlineReady)
           TextButton(
             onPressed: ref.read(priestAccessProvider.notifier).retryAfterQuota,
             child: const Text('Паўтарыць праверку доступу'),

@@ -269,10 +269,9 @@ class _FirebaseAccessSetsV2
   ) => _owner._run(() async {
     if (const bool.fromEnvironment('PRIEST_USE_EMULATORS')) return null;
     final user = _owner._auth?.currentUser;
-    final token = await user?.getIdToken();
-    if (user == null || token == null) {
-      throw const PriestAccessException('ACCESS_REQUIRED');
-    }
+    if (user == null) throw const PriestAccessException('ACCESS_REQUIRED');
+    final token = await user.getIdToken();
+    if (token == null) throw const PriestAccessException('SERVICE_UNAVAILABLE');
     _owner._own(user.uid);
     final project = _owner._app!.options.projectId;
     final uri = Uri(
