@@ -58,59 +58,79 @@ class HttpReleaseV1Transport implements ReleaseV1Transport {
     if (!kReleaseV1PathPattern.hasMatch(path)) {
       throw ReleaseV1Error('origin', 'Path outside the V1 contract: $path');
     }
-    final url = root.resolve(path);
-    if (url.origin != root.origin || !url.path.startsWith(root.path)) {
-      throw const ReleaseV1Error('origin', 'Derived URL left the trusted root');
-    }
-    final request = http.Request('GET', url)
-      ..followRedirects = false
-      ..maxRedirects = 0
-      // gzip/identity: dart:io asks for gzip and decodes it; a browser
-      // decodes on its own. The checks below see decoded bytes only.
-      ..headers['Accept'] = 'application/json';
-    if (revalidate) request.headers['Cache-Control'] = 'no-cache';
-    try {
-      final response = await _client.send(request).timeout(timeout);
-      if (response is http.BaseResponseWithUrl) {
-        final finalUrl = (response as http.BaseResponseWithUrl).url;
-        if (finalUrl.origin != root.origin || finalUrl.path != url.path) {
-          throw const ReleaseV1Error('origin', 'Redirect outside the V1 root');
-        }
-      }
-      if (response.statusCode != 200) {
-        throw ReleaseV1Error('transport', 'HTTP ${response.statusCode}');
-      }
-      final type = (response.headers['content-type'] ?? '')
-          .split(';')
-          .first
-          .trim()
-          .toLowerCase();
-      if (type != 'application/json') {
-        throw ReleaseV1Error('transport', 'Unexpected content type $type');
-      }
-      final declared = response.contentLength;
-      final encoding = response.headers['content-encoding'];
-      if (declared != null &&
-          (encoding == null || encoding == 'identity') &&
-          declared > maxBytes) {
-        throw const ReleaseV1Error('limit', 'Artifact exceeds its limit');
-      }
-      final builder = BytesBuilder(copy: false);
-      await for (final chunk in response.stream.timeout(timeout)) {
-        builder.add(chunk);
-        if (builder.length > maxBytes) {
-          throw const ReleaseV1Error('limit', 'Artifact exceeds its limit');
-        }
-      }
-      return builder.takeBytes();
-    } on ReleaseV1Error {
-      rethrow;
-    } on TimeoutException {
-      throw const ReleaseV1Error('transport', 'Timed out');
-    } on http.ClientException catch (error) {
-      throw ReleaseV1Error('transport', error.message);
-    }
+    return fetchTrustedArtifact(
+      _client,
+      root,
+      path,
+      maxBytes: maxBytes,
+      revalidate: revalidate,
+      timeout: timeout,
+    );
   }
 
   void close() => _client.close();
+}
+
+/// One exact JSON artifact below a trusted [root]: no redirect, only HTTP 200,
+/// decoded bytes bounded while they stream. The caller has checked [path].
+Future<Uint8List> fetchTrustedArtifact(
+  http.Client client,
+  Uri root,
+  String path, {
+  required int maxBytes,
+  required bool revalidate,
+  required Duration timeout,
+}) async {
+  final url = root.resolve(path);
+  if (url.origin != root.origin || !url.path.startsWith(root.path)) {
+    throw const ReleaseV1Error('origin', 'Derived URL left the trusted root');
+  }
+  final request = http.Request('GET', url)
+    ..followRedirects = false
+    ..maxRedirects = 0
+    // gzip/identity: dart:io asks for gzip and decodes it; a browser
+    // decodes on its own. The checks below see decoded bytes only.
+    ..headers['Accept'] = 'application/json';
+  if (revalidate) request.headers['Cache-Control'] = 'no-cache';
+  try {
+    final response = await client.send(request).timeout(timeout);
+    if (response is http.BaseResponseWithUrl) {
+      final finalUrl = (response as http.BaseResponseWithUrl).url;
+      if (finalUrl.origin != root.origin || finalUrl.path != url.path) {
+        throw const ReleaseV1Error('origin', 'Redirect outside the V1 root');
+      }
+    }
+    if (response.statusCode != 200) {
+      throw ReleaseV1Error('transport', 'HTTP ${response.statusCode}');
+    }
+    final type = (response.headers['content-type'] ?? '')
+        .split(';')
+        .first
+        .trim()
+        .toLowerCase();
+    if (type != 'application/json') {
+      throw ReleaseV1Error('transport', 'Unexpected content type $type');
+    }
+    final declared = response.contentLength;
+    final encoding = response.headers['content-encoding'];
+    if (declared != null &&
+        (encoding == null || encoding == 'identity') &&
+        declared > maxBytes) {
+      throw const ReleaseV1Error('limit', 'Artifact exceeds its limit');
+    }
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in response.stream.timeout(timeout)) {
+      builder.add(chunk);
+      if (builder.length > maxBytes) {
+        throw const ReleaseV1Error('limit', 'Artifact exceeds its limit');
+      }
+    }
+    return builder.takeBytes();
+  } on ReleaseV1Error {
+    rethrow;
+  } on TimeoutException {
+    throw const ReleaseV1Error('transport', 'Timed out');
+  } on http.ClientException catch (error) {
+    throw ReleaseV1Error('transport', error.message);
+  }
 }

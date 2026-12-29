@@ -19,6 +19,7 @@ class BiblePlansScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(biblePlanChangesProvider);
+    ref.watch(biblePlanCatalogCheckProvider);
     final store = ref.watch(biblePlanStoreProvider);
     final catalog = ref.watch(biblePlanCatalogProvider);
     final now = ref.watch(biblePlanClockProvider)();
