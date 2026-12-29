@@ -58,6 +58,10 @@ final biblePlanJourneyHooksProvider = Provider<BiblePlanJourneyHooks>(
   (ref) => throw UnimplementedError('Connected by biblePlanAppOverrides'),
 );
 
+/// Watched by the open list of plans: looks for a published catalog when a
+/// check is due. Does nothing where published plans are not connected.
+final biblePlanCatalogCheckProvider = Provider.autoDispose<void>((ref) {});
+
 /// The validated plans offered for a new start.
 final biblePlanCatalogProvider = FutureProvider<BiblePlanCatalog>(
   (ref) => throw UnimplementedError('Connected by biblePlanAppOverrides'),
