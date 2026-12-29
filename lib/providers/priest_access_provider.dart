@@ -1219,7 +1219,8 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     await refresh();
   }
 
-  Future<void> activate(String input, String deviceName) async {
+  /// False when the code was not sent to the server, so the form keeps it.
+  Future<bool> activate(String input, String deviceName) async {
     await initialize();
     if (!mounted ||
         !_ready ||
@@ -1228,7 +1229,7 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
         _pending != null ||
         _activation != null ||
         _quotaBlocked) {
-      return;
+      return false;
     }
     // Only Access Sets V2 codes activate. Grants issued for older codes stay
     // valid and are read above; they are never created here again.
@@ -1242,11 +1243,11 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
               : 'INVALID_CODE',
         ).message,
       );
-      return;
+      return true;
     }
     if (!_online || !_foreground) {
       _set(error: const PriestAccessException('OFFLINE').message);
-      return;
+      return false;
     }
     _invalidate(busy: true);
     final generation = _generation;
@@ -1296,14 +1297,15 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     }
     if (_quotaBlocked) {
       await _failRead(const PriestAccessException('QUOTA_EXHAUSTED'));
-      return;
+      return true;
     }
     if (!_current(generation)) {
       if (mounted && _pending == null) _scheduleRetry();
-      return;
+      return true;
     }
     _set(error: error);
     await _refresh(activationError: error);
+    return true;
   }
 
   Future<void> disable() async {

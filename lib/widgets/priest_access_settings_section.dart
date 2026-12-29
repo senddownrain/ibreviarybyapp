@@ -115,22 +115,36 @@ class _PriestAccessSettingsSectionState
           ),
           const SizedBox(height: 12),
           FilledButton(
-            onPressed: access.busy || access.quotaBlocked
+            onPressed:
+                access.busy || access.catalogLoading || access.quotaBlocked
                 ? null
                 : () async {
                     FocusScope.of(context).unfocus();
                     final submittedCode = _code.text;
                     _code.clear();
                     final controller = ref.read(priestAccessProvider.notifier);
-                    await controller.activate(submittedCode, _name.text);
-                    if (mounted &&
-                        ref.read(priestAccessProvider).registered &&
+                    final sent = await controller.activate(
+                      submittedCode,
+                      _name.text,
+                    );
+                    if (!mounted) return;
+                    if (!sent) {
+                      if (_code.text.isEmpty) _code.text = submittedCode;
+                      return;
+                    }
+                    if (ref.read(priestAccessProvider).registered &&
                         ref.read(priestAccessProvider).error == null) {
                       setState(() => _addingCode = false);
                     }
                   },
             child: const Text('Адкрыць доступ'),
           ),
+          if (access.catalogLoading) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Малітвы абнаўляюцца. Код можна будзе адправіць адразу пасля гэтага.',
+            ),
+          ],
           if (access.helpText.isNotEmpty) ...[
             const SizedBox(height: 8),
             const Text('Дзе атрымаць код?'),
