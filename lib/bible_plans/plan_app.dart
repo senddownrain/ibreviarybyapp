@@ -7,6 +7,7 @@ import 'package:mybrev_flutter/bible_plans/delivery/plan_cache.dart';
 import 'package:mybrev_flutter/bible_plans/delivery/plan_delivery.dart';
 import 'package:mybrev_flutter/bible_plans/delivery/plan_transport.dart';
 import 'package:mybrev_flutter/bible_plans/reader/plan_part_reader.dart';
+import 'package:mybrev_flutter/bible_plans/reminders/reminder_control.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/ui/journal/journal_provider.dart';
 import 'package:mybrev_flutter/bible_plans/ui/journal/journal_widgets.dart';
@@ -51,10 +52,8 @@ bool get _supported =>
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS);
 
-/// Connects the stages of Bible plans. Nothing is loaded here: the catalog,
-/// the index and the storage open on the first visit to a screen that needs
-/// them. Published plans are asked for only while the list of plans is open,
-/// after the prayer and Office update. There are no reminders.
+/// The catalog is only checked while the list is open, after the prayer
+/// and Office update. Enabled reminders reopen only their pinned runs.
 List<Override> biblePlanAppOverrides({bool? supported}) => [
   biblePlansAvailableProvider.overrideWithValue(supported ?? _supported),
   biblePlanNotesEnabledProvider.overrideWithValue(supported ?? _supported),
@@ -96,6 +95,7 @@ List<Override> biblePlanAppOverrides({bool? supported}) => [
         onPosition: request.onPosition,
         onPrevious: request.onPrevious,
       ),
+      reminder: (_, run) => PlanReminderControl(runId: run.id),
       journal: (_, session, dayId) =>
           BiblePlanJournalSlot(session: session, dayId: dayId),
     ),

@@ -4,6 +4,7 @@
 /// schema            '1'
 /// r:<run>           one reading of a plan, with the digests of its snapshot
 /// d:<run>:<day>     marks and closing of one day
+/// m:<run>           optional local reminder minute
 /// p:<run>           last position inside the run
 /// n:<run>:<day>     the note of the day
 /// w:<run>:<day>     unsaved text of that note
@@ -25,6 +26,7 @@ import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/domain/corpus_index.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
+import 'package:mybrev_flutter/ordo/dates.dart';
 
 import 'plan_box.dart';
 import 'plan_records.dart';
@@ -230,6 +232,7 @@ final class BiblePlanStore {
       }
     }
     await _pin(plan);
+    final start = _clock().toLocal();
     final run = BiblePlanRun(
       id: actionId,
       rev: actionId,
@@ -239,7 +242,8 @@ final class BiblePlanStore {
       corpusSha256: plan.corpusSha256,
       title: plan.plan.title,
       dayCount: plan.plan.days.length,
-      startedAt: _now,
+      startedAt: start.toUtc(),
+      startedOn: isoOf(start),
       replaces: active?.id,
     );
     await _commit('r:${run.id}', run.toJson());
@@ -348,6 +352,25 @@ final class BiblePlanStore {
       runId,
     );
     return next;
+  });
+
+  int? reminderMinute(String runId) {
+    final value = int.tryParse(_box.read('m:$runId') ?? '');
+    return value != null && value >= 0 && value < 1440 ? value : null;
+  }
+
+  Future<void> setReminder(String runId, int? minute) => _serial(() async {
+    final key = 'm:$runId';
+    if (minute == null) {
+      if (_box.read(key) != null) await _guard(() => _box.remove(key));
+      return;
+    }
+    if (minute < 0 ||
+        minute >= 1440 ||
+        _summary(_run(runId)).status != BiblePlanRunStatus.active) {
+      _fail(BiblePlanStoreError.invalid);
+    }
+    await _guard(() => _box.write(key, '$minute'));
   });
 
   // Progress ----------------------------------------------------------------

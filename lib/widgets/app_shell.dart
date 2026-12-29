@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mybrev_flutter/bible_personal/ui/bible_personal_routes.dart';
+import 'package:mybrev_flutter/bible_plans/reminders/plan_reminders.dart';
+import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
+import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
 import 'package:mybrev_flutter/discovery/p2_navigation.dart';
 import 'package:mybrev_flutter/discovery/tour/tour_host.dart';
 import 'package:mybrev_flutter/navigation/app_navigation.dart';
@@ -53,6 +57,14 @@ class _AppShellState extends ConsumerState<AppShell> with RestorationMixin {
   void initState() {
     super.initState();
     ref.read(liturgicalNavigationSyncProvider);
+    if (ref.read(biblePlansAvailableProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(planRemindersProvider).start((target) {
+          if (mounted) context.push(kBiblePlansLocation, extra: target);
+        });
+      });
+    }
     widget.shellState.setActiveBranch(widget.activeBranch);
     _rememberActiveBranch();
     _countBranchVisit();
@@ -165,6 +177,7 @@ class _AppShellState extends ConsumerState<AppShell> with RestorationMixin {
 
   @override
   Widget build(BuildContext context) {
+    final plansAvailable = ref.watch(biblePlansAvailableProvider);
     return AppNavigationScope(
       shell: widget.navigationShell,
       shellState: widget.shellState,
@@ -192,10 +205,18 @@ class _AppShellState extends ConsumerState<AppShell> with RestorationMixin {
                         height: 0,
                         child: AppReviewHost(child: SizedBox.shrink()),
                       ),
-                      const Positioned(
+                      Positioned(
                         width: 0,
                         height: 0,
-                        child: NovenaDayWatcher(child: SizedBox.shrink()),
+                        child: NovenaDayWatcher(
+                          onRefresh: !plansAvailable
+                              ? null
+                              : () {
+                                  ref.invalidate(biblePlanTodayProvider);
+                                  ref.read(planRemindersProvider).refresh();
+                                },
+                          child: const SizedBox.shrink(),
+                        ),
                       ),
                       Positioned.fill(
                         child: descriptor.reserveShellTopInset

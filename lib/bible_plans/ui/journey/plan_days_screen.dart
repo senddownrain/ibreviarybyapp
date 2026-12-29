@@ -5,6 +5,7 @@ import 'package:mybrev_flutter/bible_plans/domain/model.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:mybrev_flutter/bible_plans/ui/plan_reference.dart';
+import 'package:mybrev_flutter/novena/ui/novena_colors.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'journey_hooks.dart';
@@ -20,6 +21,7 @@ class BiblePlanDayRow extends ConsumerWidget {
     required this.day,
     this.state,
     this.current = false,
+    this.missed = false,
     this.onTap,
   });
 
@@ -29,6 +31,7 @@ class BiblePlanDayRow extends ConsumerWidget {
 
   /// The day where the plan is continued.
   final bool current;
+  final bool missed;
   final VoidCallback? onTap;
 
   @override
@@ -41,12 +44,21 @@ class BiblePlanDayRow extends ConsumerWidget {
     final total = day.readings.length;
     final read = state?.read.length ?? 0;
     final closed = state?.closed ?? false;
+    final colors = NovenaColors(cs);
     final started =
         read > 0 ||
-        (state != null &&
-            [
-              for (var i = 0; i < total; i++) ...state.partsOf(version, i),
-            ].isNotEmpty);
+        (state?.parts.values.any(
+              (parts) => parts.values.any((p) => p.isNotEmpty),
+            ) ??
+            false);
+    final overdue = missed && !closed && state != null;
+    final accent = closed
+        ? colors.completed
+        : started
+        ? colors.badge
+        : overdue
+        ? colors.missed
+        : cs.tertiary;
     // Reading every text is not yet closing the day.
     final status = closed
         ? 'Завершаны'
@@ -54,7 +66,7 @@ class BiblePlanDayRow extends ConsumerWidget {
         ? 'Усё прачытана, дзень не завершаны'
         : started
         ? 'Прачытана: $read з $total'
-        : current
+        : current && !overdue
         ? 'Працягнуць адсюль'
         : null;
     return Padding(
@@ -80,6 +92,8 @@ class BiblePlanDayRow extends ConsumerWidget {
                   ExcludeSemantics(
                     child: _DayMark(
                       closed: closed,
+                      missed: overdue,
+                      accent: accent,
                       progress: started ? read / total : null,
                     ),
                   ),
@@ -104,12 +118,20 @@ class BiblePlanDayRow extends ConsumerWidget {
                           color: cs.onSurfaceVariant,
                         ),
                       ),
+                      if (overdue)
+                        Text(
+                          'Прапушчаны',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.missed,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       if (status != null) ...[
                         const SizedBox(height: 2),
                         Text(
                           status,
                           style: theme.textTheme.labelMedium?.copyWith(
-                            color: cs.tertiary,
+                            color: accent,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -128,7 +150,15 @@ class BiblePlanDayRow extends ConsumerWidget {
 
 /// A check for a closed day, a ring for a started one, an empty circle else.
 class _DayMark extends StatelessWidget {
-  const _DayMark({required this.closed, required this.progress});
+  const _DayMark({
+    required this.closed,
+    required this.progress,
+    required this.missed,
+    required this.accent,
+  });
+
+  final bool missed;
+  final Color accent;
 
   final bool closed;
   final double? progress;
@@ -140,7 +170,7 @@ class _DayMark extends StatelessWidget {
       return PhosphorIcon(
         PhosphorIconsFill.checkCircle,
         size: 24,
-        color: cs.tertiary,
+        color: accent,
       );
     }
     if (progress case final progress?) {
@@ -151,16 +181,18 @@ class _DayMark extends StatelessWidget {
           child: CircularProgressIndicator(
             value: progress,
             strokeWidth: 3,
-            color: cs.tertiary,
+            color: accent,
             backgroundColor: cs.outlineVariant,
           ),
         ),
       );
     }
     return PhosphorIcon(
-      PhosphorIconsRegular.circle,
+      missed
+          ? PhosphorIconsRegular.clockCounterClockwise
+          : PhosphorIconsRegular.circle,
       size: 24,
-      color: cs.outline,
+      color: missed ? accent : cs.outline,
     );
   }
 }
@@ -195,6 +227,9 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
     }
     // A run replaced by a newer one has no archive date of its own.
     final archived = item.run.archivedAt != null;
+    final today = item.status == BiblePlanRunStatus.active
+        ? item.run.calendarDay(ref.watch(biblePlanTodayProvider))
+        : 0;
     final next = item.status == BiblePlanRunStatus.active
         ? _next(store, plan)
         : null;
@@ -278,7 +313,14 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
           const SizedBox(height: 16),
         ],
         for (var i = 0; i < plan.days.length; i++)
-          _day(store, runId, i, plan.days[i], current: plan.days[i] == next),
+          _day(
+            store,
+            runId,
+            i,
+            plan.days[i],
+            current: plan.days[i] == next,
+            missed: i + 1 < today,
+          ),
       ],
     );
   }
@@ -308,6 +350,7 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
     int index,
     BiblePlanDay day, {
     required bool current,
+    required bool missed,
   }) {
     BiblePlanDayState? state;
     try {
@@ -320,6 +363,7 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
       day: day,
       state: state,
       current: current,
+      missed: missed,
       onTap: () => _open(day),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mybrev_flutter/bible_plans/platform/bible_plan_private_storage.dart';
+import 'package:mybrev_flutter/ordo/dates.dart';
 
 import 'plan_box.dart';
 import 'plan_store.dart';
@@ -20,8 +21,12 @@ final biblePlanClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
 
-/// Opens on first use, never at app start. An error means that saving is not
-/// available; there is no temporary replacement storage.
+final biblePlanTodayProvider = Provider<String>(
+  (ref) => isoOf(ref.watch(biblePlanClockProvider)().toLocal()),
+);
+
+/// Opens on first use, including a previously enabled reminder.
+/// On error there is no temporary replacement storage.
 final biblePlanStoreProvider = FutureProvider<BiblePlanStore>((ref) async {
   final access = await ref.watch(biblePlanPrivateStorageProvider).resolve();
   if (access is! BiblePlanStorageReady) {

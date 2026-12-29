@@ -7,7 +7,8 @@ import 'package:mybrev_flutter/novena/novena_providers.dart';
 /// Refreshes the local date on return from the background and when the day
 /// changes in the foreground. No system notifications or background jobs.
 class NovenaDayWatcher extends ConsumerStatefulWidget {
-  const NovenaDayWatcher({super.key, required this.child});
+  const NovenaDayWatcher({super.key, required this.child, this.onRefresh});
+  final VoidCallback? onRefresh;
 
   final Widget child;
 
@@ -33,25 +34,33 @@ class _NovenaDayWatcherState extends ConsumerState<NovenaDayWatcher>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // Without storage nothing depends on the date (and no timer is kept).
-    if (ref.read(novenaBoxProvider) != null) _schedule();
+    if (ref.read(novenaBoxProvider) != null || widget.onRefresh != null) {
+      _schedule();
+    }
   }
 
   void _schedule() {
     _timer?.cancel();
-    _timer = Timer(
-      NovenaDayWatcher.untilNextDay(ref.read(novenaClockProvider)()),
-      () {
-        ref.read(novenaTodayProvider.notifier).refresh();
-        _schedule();
-      },
-    );
+    final now = ref.read(novenaClockProvider)();
+    _timer = Timer(NovenaDayWatcher.untilNextDay(now), () {
+      ref.read(novenaTodayProvider.notifier).refresh();
+      final next = ref.read(novenaClockProvider)();
+      if (now.day != next.day ||
+          now.month != next.month ||
+          now.year != next.year ||
+          now.timeZoneOffset != next.timeZoneOffset) {
+        widget.onRefresh?.call();
+      }
+      _schedule();
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (ref.read(novenaBoxProvider) == null) return;
+    if (ref.read(novenaBoxProvider) == null && widget.onRefresh == null) return;
     if (state == AppLifecycleState.resumed) {
       ref.read(novenaTodayProvider.notifier).refresh();
+      widget.onRefresh?.call();
       _schedule();
     } else if (state == AppLifecycleState.paused) {
       _timer?.cancel();

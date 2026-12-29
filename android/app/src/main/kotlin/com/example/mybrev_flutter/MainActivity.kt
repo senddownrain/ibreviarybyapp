@@ -1,6 +1,7 @@
 package com.example.mybrev_flutter
 
 import android.content.Context
+import android.content.Intent
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -20,8 +21,20 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
+    private val reminders = ReadingChannel(this)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        reminders.consume(intent)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        if (!reminders.permissionResult(code)) super.onRequestPermissionsResult(code, permissions, results)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        reminders.register(flutterEngine.dartExecutor.binaryMessenger)
         LegacyPersonalData.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mybrev/protected-catalog")
             .setMethodCallHandler { call, result ->

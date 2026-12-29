@@ -1,6 +1,7 @@
 import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/domain/model.dart';
+import 'package:mybrev_flutter/ordo/dates.dart';
 
 enum BiblePlanStoreError {
   /// Storage or its key cannot be opened. Nothing was deleted.
@@ -62,6 +63,7 @@ final class BiblePlanRun {
     required this.title,
     required this.dayCount,
     required this.startedAt,
+    this.startedOn,
     this.replaces,
     this.archivedAt,
   });
@@ -75,6 +77,10 @@ final class BiblePlanRun {
   final String title;
   final int dayCount;
   final DateTime startedAt;
+  // Older runs only stored the instant. New runs keep day one across travel.
+  final String? startedOn;
+  String get startDate => startedOn ?? isoOf(startedAt.toLocal());
+  int calendarDay(String today) => 1 + diffDays(today, startDate);
 
   /// The active run this one took over from. One record starts the new run and
   /// retires the old one, so an interruption cannot leave two active runs.
@@ -91,6 +97,7 @@ final class BiblePlanRun {
     title: title,
     dayCount: dayCount,
     startedAt: startedAt,
+    startedOn: startedOn,
     replaces: replaces,
     archivedAt: at,
   );
@@ -106,12 +113,17 @@ final class BiblePlanRun {
     'title': title,
     'dayCount': dayCount,
     'startedAt': startedAt.toIso8601String(),
+    'startedOn': ?startedOn,
     'replaces': ?replaces,
     'archivedAt': ?archivedAt?.toIso8601String(),
   };
 
   factory BiblePlanRun.fromJson(Json json) {
     _checked(json);
+    final date = json['startedOn'] as String?;
+    if (date != null && isoOf(DateTime.parse('${date}T00:00:00Z')) != date) {
+      throw const FormatException('Invalid start date');
+    }
     return BiblePlanRun(
       id: json['id'] as String,
       rev: json['rev'] as String,
@@ -122,6 +134,7 @@ final class BiblePlanRun {
       title: json['title'] as String,
       dayCount: json['dayCount'] as int,
       startedAt: _time(json['startedAt'])!,
+      startedOn: date,
       replaces: json['replaces'] as String?,
       archivedAt: _time(json['archivedAt']),
     );
