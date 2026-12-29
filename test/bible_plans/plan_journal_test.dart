@@ -29,6 +29,8 @@ void main() {
 
   setUpAll(() async {
     GoogleFonts.config.allowRuntimeFetching = false;
+    // A font that arrives in the middle of a test clock breaks its layout.
+    await GoogleFonts.pendingFonts([GoogleFonts.literata()]);
     directory = await Directory.systemTemp.createTemp('plan-journal-');
     Hive.init(directory.path);
     await Hive.openBox('settings', bytes: Uint8List(0));

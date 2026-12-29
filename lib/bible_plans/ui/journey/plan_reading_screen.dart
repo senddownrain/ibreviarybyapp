@@ -6,9 +6,9 @@ import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/model.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
+import 'package:mybrev_flutter/providers/settings_provider.dart';
 
 import 'journey_hooks.dart';
-import 'plan_days_screen.dart';
 
 /// Leads the reader through the texts of one day. A mark is stored first and
 /// only then the next text opens. Pops with true at the conclusion.
@@ -36,8 +36,7 @@ class BiblePlanReadingScreen extends ConsumerStatefulWidget {
 class _BiblePlanReadingScreenState
     extends ConsumerState<BiblePlanReadingScreen> {
   late BiblePlanVersion _version =
-      widget.position?.version ??
-      currentBiblePlanVersion(ref, widget.session.run.id);
+      widget.position?.version ?? ref.read(biblePlanVersionProvider);
   late int _reading = widget.reading;
   late int _part = widget.position?.part ?? _firstPart(widget.reading);
   late int? _verse = widget.position?.verse;
@@ -152,6 +151,9 @@ class _BiblePlanReadingScreenState
             initialVerse: _verse,
             onContinue: () => _continue(confirmed),
             onVersionChanged: (version) {
+              // The same choice as in the ordinary Bible reader. Its place in
+              // every translation is kept separately and does not move.
+              ref.read(settingsProvider.notifier).setBibleVersion(version.name);
               // Numbering can differ: the same reading starts over.
               _version = version;
               _go(_reading, 0);

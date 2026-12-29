@@ -47,6 +47,8 @@ void main() {
 
   setUpAll(() async {
     GoogleFonts.config.allowRuntimeFetching = false;
+    // A font that arrives in the middle of a test clock breaks its layout.
+    await GoogleFonts.pendingFonts([GoogleFonts.literata()]);
     directory = await Directory.systemTemp.createTemp('plan-app-');
     Hive.init(directory.path);
     await Hive.openBox('settings', bytes: Uint8List(0));
@@ -61,6 +63,8 @@ void main() {
     await Hive.close();
     await directory.delete(recursive: true);
   });
+
+  tearDown(() => HiveService.settingsBox.clear());
 
   late GoRouter router;
   late BranchShellController shell;
@@ -191,7 +195,15 @@ void main() {
     testWidgets(
       'the whole week offline in ${version.name}; ordinary reading is untouched',
       (tester) async {
-        final settings = Map.of(HiveService.settingsBox.toMap());
+        Map<Object?, Object?> places() => {
+          for (final entry in HiveService.settingsBox.toMap().entries)
+            if ('${entry.key}'.startsWith('bibleLastLocation'))
+              entry.key: entry.value,
+        };
+        await HiveService.settingsBox.put('bibleLastLocation:ru', {
+          'book': 'mt',
+        });
+        final before = places();
         await pump(tester);
         expect(key('personal-continue-plan'), findsNothing);
         await tap(tester, 'personal-open-plans');
@@ -234,7 +246,13 @@ void main() {
         await back(tester);
         expect(router.state.uri.toString(), kBiblePersonalLocation);
         expect(key('personal-continue-plan'), findsNothing);
-        expect(HiveService.settingsBox.toMap(), settings);
+        // The translation is one for the Bible and the plans; the place of
+        // ordinary reading is not.
+        expect(places(), before);
+        expect(
+          HiveService.settingsBox.get('bibleVersionId', defaultValue: 'bel'),
+          version.name,
+        );
       },
     );
   }

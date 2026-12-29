@@ -9,6 +9,7 @@ import 'package:mybrev_flutter/bible_plans/domain/model.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:mybrev_flutter/bible_plans/ui/plan_reference.dart';
+import 'package:mybrev_flutter/widgets/reading_scaffold.dart';
 
 enum _Leave { save, discard, stay }
 
@@ -322,7 +323,12 @@ class _BiblePlanJournalEditorState extends ConsumerState<BiblePlanJournalEditor>
                           'Захаваны тэкст:',
                         ),
                         const SizedBox(height: 8),
-                        Text(note?.text ?? 'Нататка выдалена'),
+                        ReadingScaffold(
+                          builder: (_, textStyle) => Text(
+                            note?.text ?? 'Нататка выдалена',
+                            style: note == null ? null : textStyle,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
@@ -346,17 +352,20 @@ class _BiblePlanJournalEditorState extends ConsumerState<BiblePlanJournalEditor>
               ),
               const SizedBox(height: 16),
             ],
-            TextField(
-              key: const Key('plan-note-field'),
-              controller: _text,
-              enabled: _store != null && !_busy,
-              minLines: 6,
-              maxLines: null,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                hintText: 'Вашы думкі, разважанні, малітва…',
-                border: OutlineInputBorder(),
+            ReadingScaffold(
+              builder: (_, textStyle) => TextField(
+                key: const Key('plan-note-field'),
+                controller: _text,
+                style: textStyle,
+                enabled: _store != null && !_busy,
+                minLines: 6,
+                maxLines: null,
+                keyboardType: TextInputType.multiline,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  hintText: 'Вашы думкі, разважанні, малітва…',
+                  border: OutlineInputBorder(),
+                ),
               ),
             ),
             const SizedBox(height: 12),

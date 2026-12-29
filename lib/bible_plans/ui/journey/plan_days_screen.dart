@@ -1,78 +1,166 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mybrev_flutter/bible_personal/ui/personal_widgets.dart';
-import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/model.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:mybrev_flutter/bible_plans/ui/plan_reference.dart';
-import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'journey_hooks.dart';
 import 'journey_widgets.dart';
 import 'plan_day_screen.dart';
 
-/// The translation the reader used last inside this run, else the one of the
-/// ordinary Bible. The plan never changes that setting.
-BiblePlanVersion currentBiblePlanVersion(WidgetRef ref, [String? runId]) {
-  final store = ref.read(biblePlanStoreProvider).valueOrNull;
-  final saved = runId == null ? null : store?.position(runId)?.version;
-  return saved ??
-      BiblePlanVersion.values.asNameMap()[ref
-          .read(settingsProvider)
-          .bibleVersionId] ??
-      BiblePlanVersion.bel;
-}
-
 /// One day in a list: its number, title or readings, and its state in words.
+/// A separate small surface, so that 365 days stay distinct and quick to pass.
 class BiblePlanDayRow extends ConsumerWidget {
   const BiblePlanDayRow({
     super.key,
     required this.number,
     required this.day,
     this.state,
+    this.current = false,
     this.onTap,
   });
 
   final int number;
   final BiblePlanDay day;
   final BiblePlanDayState? state;
+
+  /// The day where the plan is continued.
+  final bool current;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final version = currentBiblePlanVersion(ref);
+    final version = ref.watch(biblePlanVersionProvider);
     ref.watch(biblePlanNamesProvider(version));
-    final cs = Theme.of(context).colorScheme;
-    final readings = [
-      for (final reading in day.readings)
-        biblePlanReadingLabel(reading, version),
-    ].join(' · ');
-    final marked = state?.read.length ?? 0;
-    final status = state == null
-        ? null
-        : state!.closed
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final state = this.state;
+    final total = day.readings.length;
+    final read = state?.read.length ?? 0;
+    final closed = state?.closed ?? false;
+    final started =
+        read > 0 ||
+        (state != null &&
+            [
+              for (var i = 0; i < total; i++) ...state.partsOf(version, i),
+            ].isNotEmpty);
+    // Reading every text is not yet closing the day.
+    final status = closed
         ? 'Завершаны'
-        : marked > 0
-        ? 'Прачытана: $marked з ${day.readings.length}'
+        : read == total && read > 0
+        ? 'Усё прачытана, дзень не завершаны'
+        : started
+        ? 'Прачытана: $read з $total'
+        : current
+        ? 'Працягнуць адсюль'
         : null;
-    return ListTile(
-      key: Key('bible-plan-day-${day.id}'),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      title: Text(
-        day.title == null ? 'Дзень $number' : 'Дзень $number. ${day.title}',
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: current ? cs.surfaceContainerHigh : cs.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: current ? cs.tertiary : cs.outlineVariant,
+            width: current ? 1.6 : 0.8,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: Key('bible-plan-day-${day.id}'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+            child: Row(
+              children: [
+                if (state != null) ...[
+                  ExcludeSemantics(
+                    child: _DayMark(
+                      closed: closed,
+                      progress: started ? read / total : null,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        day.title == null
+                            ? 'Дзень $number'
+                            : 'Дзень $number. ${day.title}',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        biblePlanDaySummary(day, version),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      if (status != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          status,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: cs.tertiary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      subtitle: Text([readings, ?status].join('\n')),
-      trailing: state?.closed ?? false
-          ? ExcludeSemantics(
-              child: PhosphorIcon(
-                PhosphorIconsFill.checkCircle,
-                color: cs.tertiary,
-              ),
-            )
-          : null,
-      onTap: onTap,
+    );
+  }
+}
+
+/// A check for a closed day, a ring for a started one, an empty circle else.
+class _DayMark extends StatelessWidget {
+  const _DayMark({required this.closed, required this.progress});
+
+  final bool closed;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    if (closed) {
+      return PhosphorIcon(
+        PhosphorIconsFill.checkCircle,
+        size: 24,
+        color: cs.tertiary,
+      );
+    }
+    if (progress case final progress?) {
+      return SizedBox.square(
+        dimension: 24,
+        child: Padding(
+          padding: const EdgeInsets.all(2.5),
+          child: CircularProgressIndicator(
+            value: progress,
+            strokeWidth: 3,
+            color: cs.tertiary,
+            backgroundColor: cs.outlineVariant,
+          ),
+        ),
+      );
+    }
+    return PhosphorIcon(
+      PhosphorIconsRegular.circle,
+      size: 24,
+      color: cs.outline,
     );
   }
 }
@@ -107,6 +195,9 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
     }
     // A run replaced by a newer one has no archive date of its own.
     final archived = item.run.archivedAt != null;
+    final next = item.status == BiblePlanRunStatus.active
+        ? _next(store, plan)
+        : null;
     return PersonalPage(
       title: 'Дні плана',
       actions: [
@@ -172,14 +263,52 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
           const SizedBox(height: 12),
           reminder(context, item.run),
         ],
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
+        // In a plan of a year the current day can be far below.
+        if (next != null) ...[
+          FilledButton(
+            key: const Key('bible-plan-days-continue'),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => _open(next),
+            child: Text(
+              'Працягнуць: дзень ${plan.days.indexOf(next) + 1}',
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         for (var i = 0; i < plan.days.length; i++)
-          _day(store, runId, i, plan.days[i]),
+          _day(store, runId, i, plan.days[i], current: plan.days[i] == next),
       ],
     );
   }
 
-  Widget _day(BiblePlanStore store, String runId, int index, BiblePlanDay day) {
+  /// The first day that is not closed, as «Працягнуць план» finds it.
+  BiblePlanDay? _next(BiblePlanStore store, BiblePlan plan) {
+    try {
+      final next = store.resume(
+        widget.session,
+        ref.watch(biblePlanVersionProvider),
+      );
+      return next == null ? null : plan.daysById[next.dayId];
+    } on BiblePlanStoreException {
+      // The damaged day itself explains it.
+      return null;
+    }
+  }
+
+  void _open(BiblePlanDay day) => openBiblePlanPage<void>(
+    context,
+    BiblePlanDayScreen(session: widget.session, dayId: day.id),
+  );
+
+  Widget _day(
+    BiblePlanStore store,
+    String runId,
+    int index,
+    BiblePlanDay day, {
+    required bool current,
+  }) {
     BiblePlanDayState? state;
     try {
       state = store.day(runId, day.id);
@@ -190,10 +319,8 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
       number: index + 1,
       day: day,
       state: state,
-      onTap: () => openBiblePlanPage<void>(
-        context,
-        BiblePlanDayScreen(session: widget.session, dayId: day.id),
-      ),
+      current: current,
+      onTap: () => _open(day),
     );
   }
 }

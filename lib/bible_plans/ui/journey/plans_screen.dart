@@ -156,7 +156,7 @@ Future<void> continueBiblePlan(
   );
   if (session == null || !context.mounted) return;
   final store = ref.read(biblePlanStoreProvider).requireValue;
-  final next = store.resume(session, currentBiblePlanVersion(ref, runId));
+  final next = store.resume(session, ref.read(biblePlanVersionProvider));
   await openBiblePlanPage<void>(
     context,
     next == null
