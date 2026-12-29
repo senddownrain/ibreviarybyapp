@@ -18,6 +18,7 @@ import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
 import 'package:mybrev_flutter/content/release_v1/errors.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 import 'package:mybrev_flutter/providers/content_updates_provider.dart';
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 
 const _root = 'https://malitounik-dev.web.app/bible-plans/v1/';
 const _annual = 'bible-365-malitounik';
@@ -264,7 +265,8 @@ void main() {
   test(
     'the root is fixed and answers other than its own JSON are refused',
     () async {
-      expect(kBiblePlanDeliveryRoot, isNull, reason: 'only MyBrev Test has it');
+      // Only MyBrev Test has an address.
+      expect(kBiblePlanDeliveryRoot, devMobile ? _root : isNull);
       for (final root in [
         'http://malitounik-dev.web.app/bible-plans/v1/',
         'https://malitounik-dev.web.app/content-release/v1/',
