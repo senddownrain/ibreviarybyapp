@@ -1,5 +1,23 @@
 part of 'firebase_priest_access.dart';
 
+/// Reads what a disabled profile denies. Firestore reports a failed App Check
+/// with the same `permission-denied`, so the denial counts as lost rights only
+/// if the device can still read its own grant right after it. Otherwise
+/// [readGrant] throws, and the saved prayers stay until the next check.
+@visibleForTesting
+Future<T?> readUnlessRightsDenied<T>(
+  Future<T> Function() read,
+  Future<AccessV2Grant?> Function() readGrant,
+) async {
+  try {
+    return await read();
+  } on FirebaseException catch (error) {
+    if (error.code != 'permission-denied') rethrow;
+    await readGrant();
+    return null;
+  }
+}
+
 /// Uses the same named Auth and disposable Firestore memory delegate as legacy.
 class _FirebaseAccessSetsV2
     implements AccessSetsV2Gateway, AccessCatalogFingerprints {
@@ -101,7 +119,8 @@ class _FirebaseAccessSetsV2
   ) => _owner._run(() async {
     _owner._own(uid);
     if (!grant.active) return null;
-    try {
+    // Legacy entitlement is verified independently and can remain available.
+    return readUnlessRightsDenied(() async {
       final code = _data(
         await _owner._get(
           'auth.codeProfile',
@@ -116,12 +135,7 @@ class _FirebaseAccessSetsV2
         _data(await _owner._get('auth.entitlements', _entitlements(profile))),
         profile,
       );
-    } on FirebaseException catch (error) {
-      // A disabled/revoked profile denies the projection. Legacy entitlement
-      // is verified independently and can remain available.
-      if (error.code == 'permission-denied') return null;
-      rethrow;
-    }
+    }, () => readGrant(uid));
   });
 
   @override
