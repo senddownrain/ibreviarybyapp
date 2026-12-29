@@ -5,6 +5,7 @@ import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/domain/model.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
+import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/repositories/bible_repository.dart';
 
 export 'package:mybrev_flutter/bible_plans/ui/plan_page.dart';
@@ -72,6 +73,16 @@ final biblePlanChangesProvider = StreamProvider<BiblePlanChange>((ref) async* {
   final store = await ref.watch(biblePlanStoreProvider.future);
   yield* store.changes;
 });
+
+/// The translation chosen in the Bible, for the names and the texts alike. A
+/// place kept inside a run never brings back another one.
+final biblePlanVersionProvider = Provider<BiblePlanVersion>(
+  (ref) =>
+      BiblePlanVersion.values.asNameMap()[ref.watch(
+        settingsProvider.select((settings) => settings.bibleVersionId),
+      )] ??
+      BiblePlanVersion.bel,
+);
 
 /// Book names of one translation. Only this translation is opened.
 final biblePlanNamesProvider = FutureProvider.family<void, BiblePlanVersion>(

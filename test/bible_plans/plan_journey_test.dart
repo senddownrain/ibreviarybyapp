@@ -17,7 +17,12 @@ import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
 import 'package:mybrev_flutter/bible_plans/ui/journey/plans_screen.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
+import 'package:mybrev_flutter/navigation/app_navigation.dart';
+import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/repositories/bible_repository.dart';
+import 'package:mybrev_flutter/theme/reader.dart';
+import 'package:mybrev_flutter/widgets/app_navigation_dock.dart';
+import 'package:mybrev_flutter/widgets/reader/reader_scaffold.dart';
 
 /// Shows what the journey asked for and offers its callbacks as buttons.
 class _FakeReader extends StatefulWidget {
@@ -81,6 +86,8 @@ void main() {
 
   setUpAll(() async {
     GoogleFonts.config.allowRuntimeFetching = false;
+    // A font that arrives in the middle of a test clock breaks its layout.
+    await GoogleFonts.pendingFonts([GoogleFonts.literata()]);
     directory = await Directory.systemTemp.createTemp('plan-journey-');
     Hive.init(directory.path);
     await Hive.openBox('settings', bytes: Uint8List(0));
@@ -196,6 +203,8 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  tearDown(() => Hive.box('settings').clear());
+
   late MemoryBiblePlanBox box;
   late BiblePlanStore store;
 
@@ -206,6 +215,7 @@ void main() {
     bool unavailable = false,
     Size size = const Size(390, 1600),
     double textScale = 1,
+    bool dock = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -245,7 +255,24 @@ void main() {
             ).copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
-          home: const BiblePlansScreen(),
+          // The real floating dock, laid out as the shell does it.
+          home: dock
+              ? Scaffold(
+                  extendBody: true,
+                  body: Navigator(
+                    onGenerateRoute: (_) => MaterialPageRoute<void>(
+                      builder: (_) => const BiblePlansScreen(),
+                    ),
+                  ),
+                  bottomNavigationBar: AppNavigationDock(
+                    activeBranch: AppBranch.bible,
+                    mode: ReaderChromeMode.full,
+                    seasonColor: Colors.green,
+                    onSelect: (_) {},
+                    onExpand: () {},
+                  ),
+                )
+              : const BiblePlansScreen(),
         ),
       ),
     );
@@ -368,9 +395,141 @@ void main() {
     await tap(tester, 'next');
     // The first text was passed over: it is offered, not skipped.
     expect(reader('ru jo 1 part 1/1'), findsOneWidget);
-    // The reader's ordinary Bible setting is not touched.
-    expect(Hive.box('settings').keys, isEmpty);
+    // One choice of translation for the plan and the ordinary Bible.
+    expect(Hive.box('settings').get('bibleVersionId'), 'ru');
   });
+
+  testWidgets('the translation chosen in the Bible opens the plan both ways', (
+    tester,
+  ) async {
+    await pump(tester);
+    await startDemo(tester);
+    await tap(tester, 'bible-plan-reading-0');
+    // A place is left in Belarusian.
+    await tap(tester, 'scroll');
+    await back(tester);
+    for (final (version, book, name) in [
+      ('ru', 'jo', 'Евангелие от Иоанна 1'),
+      ('bel', 'jn', 'Яна 1'),
+    ]) {
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('bible-plan-reading-0'))),
+      );
+      container.read(settingsProvider.notifier).setBibleVersion(version);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(name), findsOneWidget);
+      // The spiritual texts of the plan stay as they are.
+      expect(find.text('УСТУП'), findsOneWidget);
+      await tap(tester, 'bible-plan-reading-0');
+      expect(reader('$version $book 1 part 1/1'), findsOneWidget);
+      await back(tester);
+      await tap(tester, 'bible-plan-all-days');
+      expect(
+        find.textContaining(version == 'ru' ? 'Луки 2' : 'Лукі 2'),
+        findsOneWidget,
+      );
+      await back(tester);
+    }
+    expect(store.day(store.runs().single.run.id, 'one').read, isEmpty);
+  });
+
+  testWidgets('spiritual texts follow the reader font and size', (
+    tester,
+  ) async {
+    await pump(tester);
+    await startDemo(tester);
+    TextStyle style(String text) => tester.widget<Text>(find.text(text)).style!;
+    final expected = ReaderTheme.of(
+      tester.element(find.text('УСТУП')),
+    ).body(kDefaultReaderFontSize, family: ReaderFontFamily.literata);
+    final button = tester.getSize(find.byKey(const Key('bible-plan-read')));
+    for (final text in ['УСТУП', 'РОЗДУМ', 'ПРА ШТО ДУМАЮ', 'АМЭН']) {
+      expect(style(text), expected, reason: text);
+    }
+    await tester.tap(find.byTooltip('Меню'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('text-scale-inline-increase')));
+    await tester.pumpAndSettle();
+    expect(style('АМЭН').fontSize, greaterThan(kDefaultReaderFontSize));
+    expect(
+      Hive.box('settings').get('fontSize'),
+      style('АМЭН').fontSize,
+      reason: 'kept for the next start',
+    );
+    expect(tester.getSize(find.byKey(const Key('bible-plan-read'))), button);
+  });
+
+  testWidgets('days show in words what is read, closed and next', (
+    tester,
+  ) async {
+    await pump(tester);
+    await startDemo(tester);
+    Finder inDay(String day, String text) => find.descendant(
+      of: find.byKey(Key('bible-plan-day-$day')),
+      matching: find.textContaining(text),
+    );
+    await tap(tester, 'bible-plan-all-days');
+    expect(inDay('one', 'Працягнуць адсюль'), findsOneWidget);
+    expect(inDay('two', 'Працягнуць адсюль'), findsNothing);
+    await tap(tester, 'bible-plan-days-continue');
+    await tap(tester, 'Чытаць');
+    await tap(tester, 'next');
+    await back(tester);
+    await back(tester);
+    expect(inDay('one', 'Прачытана: 1 з 2'), findsOneWidget);
+    await tap(tester, 'bible-plan-day-one');
+    await tap(tester, 'Працягнуць');
+    await tap(tester, 'next');
+    await back(tester);
+    // All texts are read, the day itself is not closed yet.
+    expect(inDay('one', 'дзень не завершаны'), findsOneWidget);
+    expect(find.text('Працягнуць: дзень 1'), findsOneWidget);
+    await tap(tester, 'bible-plan-day-one');
+    await tap(tester, 'bible-plan-close-day');
+    await back(tester);
+    expect(inDay('one', 'Завершаны'), findsOneWidget);
+    expect(find.text('Працягнуць: дзень 2'), findsOneWidget);
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('the last button is above the real dock at x$scale', (
+      tester,
+    ) async {
+      tester.view.viewPadding = const FakeViewPadding(top: 32, bottom: 24);
+      tester.view.padding = const FakeViewPadding(top: 32, bottom: 24);
+      await pump(
+        tester,
+        size: const Size(360, 780),
+        textScale: scale,
+        dock: true,
+      );
+      await startDemo(tester);
+      final scrollable = find.byType(Scrollable).last;
+      for (var i = 0; i < 12; i++) {
+        await tester.drag(scrollable, const Offset(0, -600));
+        await tester.pumpAndSettle();
+      }
+      final last = find.textContaining('калі адзначаны ўсе чытанні');
+      expect(
+        tester.getBottomLeft(last).dy,
+        lessThanOrEqualTo(
+          tester.getTopLeft(find.byKey(const Key('app-dock-full'))).dy,
+        ),
+      );
+      // The text goes under the pinned plan name, not over it.
+      for (var i = 0; i < 12; i++) {
+        await tester.drag(scrollable, const Offset(0, 600));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        tester.getTopLeft(find.text('Першы')).dy,
+        greaterThanOrEqualTo(
+          tester.getBottomLeft(find.text('План demo').last).dy,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('undo reopens the day; reading a closed day adds no mark', (
     tester,

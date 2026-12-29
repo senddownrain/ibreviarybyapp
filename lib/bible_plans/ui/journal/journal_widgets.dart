@@ -7,6 +7,7 @@ import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:mybrev_flutter/bible_plans/ui/plan_page.dart';
 import 'package:mybrev_flutter/bible_plans/ui/plan_reference.dart';
+import 'package:mybrev_flutter/widgets/reading_scaffold.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'journal_editor.dart';
@@ -54,11 +55,9 @@ class BiblePlanJournalSlot extends ConsumerWidget {
             ListTile(
               key: const Key('plan-journal-open'),
               leading: const PersonalRowIcon(PhosphorIconsRegular.notePencil),
-              title: Text(
-                note?.text ?? 'Напісаць нататку',
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
+              title: note == null
+                  ? const Text('Напісаць нататку')
+                  : _NoteExcerpt(note.text),
               subtitle: journal?.draft != null
                   ? const Text('Ёсць незахаваны чарнавік')
                   : note == null
@@ -71,6 +70,22 @@ class BiblePlanJournalSlot extends ConsumerWidget {
       ],
     );
   }
+}
+
+class _NoteExcerpt extends StatelessWidget {
+  const _NoteExcerpt(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => ReadingScaffold(
+    builder: (_, textStyle) => Text(
+      text.trim(),
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: textStyle,
+    ),
+  );
 }
 
 /// Search covers the plan, the day, its readings and the whole text.
@@ -135,12 +150,7 @@ class BiblePlanNoteTile extends StatelessWidget {
               style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 3),
-            Text(
-              note.text.trim(),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: text.bodyMedium?.copyWith(height: 1.35),
-            ),
+            _NoteExcerpt(note.text),
           ],
         ),
       ),

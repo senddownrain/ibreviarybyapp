@@ -96,7 +96,7 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
         children: [Text(biblePlanErrorText(error))],
       );
     }
-    final version = currentBiblePlanVersion(ref, _runId);
+    final version = ref.watch(biblePlanVersionProvider);
     ref.watch(biblePlanNamesProvider(version));
     final status = store
         .runs()
@@ -110,6 +110,7 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
     final journal = ref.watch(biblePlanJourneyHooksProvider).journal;
     return PersonalPage(
       title: title,
+      showTextScale: true,
       actions: [
         IconButton(
           key: const Key('bible-plan-all-days'),

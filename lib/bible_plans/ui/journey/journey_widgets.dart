@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mybrev_flutter/bible_personal/ui/personal_widgets.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
+import 'package:mybrev_flutter/widgets/reading_scaffold.dart';
 
 /// What the reader is told. Never a reason with private details.
 String biblePlanErrorText(Object error) {
@@ -134,13 +135,13 @@ class BiblePlanProgress extends StatelessWidget {
   }
 }
 
-/// A block of the day; absent text leaves no empty heading.
+/// A block of the day in the font and size of the reader's prayers; absent
+/// text leaves no empty heading.
 class BiblePlanText extends StatelessWidget {
-  const BiblePlanText(this.text, {super.key, this.heading, this.style});
+  const BiblePlanText(this.text, {super.key, this.heading});
 
   final String? text;
   final String? heading;
-  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
@@ -152,11 +153,8 @@ class BiblePlanText extends StatelessWidget {
         if (heading case final heading?) PersonalSectionLabel(heading),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: Text(
-            value,
-            style:
-                style ??
-                Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
+          child: ReadingScaffold(
+            builder: (_, textStyle) => Text(value, style: textStyle),
           ),
         ),
       ],
