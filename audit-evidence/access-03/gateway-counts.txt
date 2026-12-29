@@ -1,0 +1,6 @@
+cold before=true legacyGrant=1 mode=1 v2Grant=1 entitlement=1 markers=5 protectedMarkers=2 public=1 help=1 pages=3 hashes=2 payloads=0 watches=2
+20 resumes before=true legacyGrant=20 mode=20 v2Grant=20 entitlement=20 markers=40 protectedMarkers=20 public=0 help=0 pages=0 hashes=0 payloads=0 watches=40
+one changed before=true legacyGrant=1 mode=1 v2Grant=1 entitlement=1 markers=4 protectedMarkers=2 public=0 help=0 pages=3 hashes=2 payloads=1 watches=2
+cold before=false legacyGrant=0 mode=0 v2Grant=0 entitlement=0 markers=0 protectedMarkers=0 public=0 help=0 pages=0 hashes=0 payloads=0 watches=0
+20 resumes before=false legacyGrant=0 mode=0 v2Grant=0 entitlement=0 markers=0 protectedMarkers=0 public=0 help=0 pages=0 hashes=0 payloads=0 watches=0
+one changed before=false legacyGrant=1 mode=1 v2Grant=1 entitlement=1 markers=4 protectedMarkers=2 public=0 help=0 pages=3 hashes=2 payloads=1 watches=0
