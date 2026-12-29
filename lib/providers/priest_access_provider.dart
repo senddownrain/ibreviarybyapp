@@ -14,6 +14,7 @@ import 'package:mybrev_flutter/services/priest_access_policy.dart';
 import 'package:mybrev_flutter/services/priest_access_storage.dart';
 import 'package:mybrev_flutter/services/priest_code.dart';
 import 'package:mybrev_flutter/services/protected_catalog_storage.dart';
+import 'package:mybrev_flutter/providers/cache_epoch_provider.dart';
 import 'package:mybrev_flutter/providers/content_updates_provider.dart';
 export 'package:mybrev_flutter/models/priest_access_content.dart';
 
@@ -151,6 +152,11 @@ final priestAccessProvider =
         offlineStorage: ref.watch(protectedCatalogStorageProvider),
         localPublic: _bundledPublicPrayers,
       );
+      // The content update replaces public prayers without asking for rights.
+      ref.listen(
+        cacheEpochProvider,
+        (_, _) => unawaited(controller.reloadPublic()),
+      );
       unawaited(controller.initialize());
       return controller;
     });
@@ -215,6 +221,7 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
   ProtectedCatalogSnapshot? _offlineSnapshot;
   bool _cacheVisible = false;
   int _readerGeneration = 0;
+  int _publicEpoch = 0;
   DateTime? _retryAt;
   static const _interval = Duration(hours: 24);
   Timer? _retry;
@@ -477,6 +484,53 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
     }
     _set(registered: true, publicContent: public);
   }
+
+  Future<void>? get _running => _checking ?? _activation ?? _catalogRequest;
+
+  /// Shows the public prayers of a content update that landed between the
+  /// daily checks. Only the local public layer is read again: no request, no
+  /// change of rights, of the protected snapshot or of the check schedule.
+  Future<void> reloadPublic() async {
+    final read = localPublic;
+    if (offlineStorage == null || read == null) return;
+    final epoch = ++_publicEpoch;
+    bool stale() =>
+        !mounted || epoch != _publicEpoch || state.publicContent == null;
+    while (true) {
+      // A running check publishes its own public catalogue when it ends.
+      final running = _running;
+      if (running != null) {
+        await running.catchError((Object _) {});
+        continue;
+      }
+      if (stale()) return;
+      final PrayerAccessContent public;
+      try {
+        public = await read();
+      } catch (_) {
+        return; // The prayers already on screen stay.
+      }
+      if (stale()) return;
+      if (_running != null) continue;
+      final shown = state.publicContent!;
+      if (_sameRows(shown.prayers, public.prayers) &&
+          _sameRows(shown.categories, public.categories)) {
+        return;
+      }
+      _set(publicContent: public, busy: state.busy, error: state.error);
+      return;
+    }
+  }
+
+  static bool _sameRows(
+    Map<String, Map<String, dynamic>> left,
+    Map<String, Map<String, dynamic>> right,
+  ) =>
+      left.length == right.length &&
+      left.entries.every((row) {
+        final other = right[row.key];
+        return other != null && documentHash(row.value) == documentHash(other);
+      });
 
   bool _retainedRow(Map<String, dynamic> row, Set<String> sets) {
     if (row['effectiveAccessSets'] case final List effective) {
