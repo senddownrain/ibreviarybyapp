@@ -14,6 +14,7 @@ import 'package:mybrev_flutter/bible_plans/asset/bundled_catalog.dart';
 import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/plan_app.dart';
+import 'package:mybrev_flutter/bible_plans/reminders/plan_reminders.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_box.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
@@ -285,6 +286,38 @@ void main() {
     expect(router.state.uri.toString(), kBiblePersonalLocation);
     expect(shell.activeDescriptor.id, 'bible.personal');
   });
+
+  testWidgets(
+    'notification opens a pinned day without putting its ID in the route',
+    (tester) async {
+      await pump(tester, size: const Size(320, 800), textScale: 1.6);
+      await tap(tester, 'personal-open-plans');
+      await tap(tester, 'bible-plan-$_planId');
+      await tap(tester, 'bible-plan-start');
+      final session = await store.session(store.runs().single.run.id);
+      await back(tester);
+      await back(tester);
+      router.push(
+        kBiblePlansLocation,
+        extra: ReadingDestination(session, approved.plan.days[2].id),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Дзень 3 з 7'), findsOneWidget);
+      expect(router.state.uri.toString(), kBiblePlansLocation);
+      await tap(tester, 'bible-plan-all-days');
+      expect(key('plan-reminder-switch'), findsOneWidget);
+      expect(
+        tester.widget<SwitchListTile>(key('plan-reminder-switch')).value,
+        isFalse,
+      );
+      await tap(tester, 'plan-reminder-time');
+      expect(find.byType(TextField), findsNWidgets(2));
+      await back(tester);
+      await back(tester);
+      await back(tester);
+      expect(router.state.uri.toString(), kBiblePersonalLocation);
+    },
+  );
 
   testWidgets('selecting a verse gives the dock place to its palette', (
     tester,

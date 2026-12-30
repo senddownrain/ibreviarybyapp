@@ -212,6 +212,7 @@ void main() {
     WidgetTester tester, {
     MemoryBiblePlanBox? reuse,
     BiblePlanCatalog? plans,
+    DateTime Function()? clock,
     bool unavailable = false,
     Size size = const Size(390, 1600),
     double textScale = 1,
@@ -221,7 +222,11 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     box = reuse ?? MemoryBiblePlanBox();
-    store = await BiblePlanStore.open(box, corpus: (_) async => corpus);
+    store = await BiblePlanStore.open(
+      box,
+      corpus: (_) async => corpus,
+      clock: clock ?? () => DateTime(2027, 1, 2, 9),
+    );
     await tester.pumpWidget(
       ProviderScope(
         key: UniqueKey(),
@@ -235,7 +240,7 @@ void main() {
             return store;
           }),
           biblePlanClockProvider.overrideWithValue(
-            () => DateTime(2027, 1, 2, 9),
+            clock ?? () => DateTime(2027, 1, 2, 9),
           ),
           biblePlanCatalogProvider.overrideWith(
             (ref) async => plans ?? catalog,
@@ -458,6 +463,50 @@ void main() {
     );
     expect(tester.getSize(find.byKey(const Key('bible-plan-read'))), button);
   });
+
+  testWidgets(
+    'only past open days are missed, even with partial or full marks',
+    (tester) async {
+      var now = DateTime(2026, 12, 31, 23, 59);
+      await pump(
+        tester,
+        clock: () => now,
+        size: const Size(320, 1400),
+        textScale: 1.6,
+      );
+      await tap(tester, 'bible-plan-demo');
+      expect(find.text('Прапушчаны'), findsNothing);
+      await tap(tester, 'bible-plan-start');
+      await tap(tester, 'bible-plan-all-days');
+      expect(find.text('Прапушчаны'), findsNothing);
+      now = DateTime(2027, 1, 1, 0, 1);
+      ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('bible-plan-days-continue'))),
+        listen: false,
+      ).invalidate(biblePlanTodayProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('Прапушчаны'), findsOneWidget);
+      await tap(tester, 'bible-plan-days-continue');
+      await tap(tester, 'Чытаць');
+      await tap(tester, 'next');
+      await back(tester);
+      await back(tester);
+      expect(find.text('Прапушчаны'), findsOneWidget);
+      expect(find.text('Прачытана: 1 з 2'), findsOneWidget);
+      await tap(tester, 'bible-plan-day-one');
+      await tap(tester, 'Працягнуць');
+      await tap(tester, 'next');
+      await back(tester);
+      expect(find.text('Прапушчаны'), findsOneWidget);
+      expect(find.textContaining('дзень не завершаны'), findsOneWidget);
+      await tap(tester, 'bible-plan-day-one');
+      await tap(tester, 'bible-plan-close-day');
+      await back(tester);
+      expect(find.text('Прапушчаны'), findsNothing);
+      expect(find.text('Завершаны'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('days show in words what is read, closed and next', (
     tester,

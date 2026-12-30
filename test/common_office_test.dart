@@ -346,7 +346,7 @@ void main() {
       expect(published['collections'], contains('liturgicalProperTexts'));
       expect(
         store.collection('liturgicalProperTexts').digest(),
-        '4966274ba3da5aef',
+        'b7b33e94c6a1a9b5',
       );
       // The published templates include the final Common antiphon editions.
       expect(HiveService.templatesBox.digest(), '4fdef6cefbfb64d4');
