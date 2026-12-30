@@ -42,7 +42,7 @@ jobs:
       - run: flutter test --no-pub
 
   parity-with-web-main:
-    name: Parity with the current Web main
+    name: Parity with Web (${{ github.event.pull_request.number == 238 && 'release/5.1.0' || 'main' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -50,7 +50,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: senddownrain/mybrev
-          ref: main
+          # ORDO-03 ships in both release candidates. Scheduled and other PR checks stay on main.
+          ref: ${{ github.event.pull_request.number == 238 && 'bed2ec6b3c1524ff3265a444722de6dee95fe621' || 'main' }}
           path: .web
           fetch-depth: 50
       - uses: actions/setup-node@v4

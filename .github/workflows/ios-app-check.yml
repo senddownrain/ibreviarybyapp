@@ -49,7 +49,25 @@ jobs:
                              "CODE_SIGN_ENTITLEMENTS": "Runner/Runner.entitlements"}.items():
               assert settings[key] == value, key
           PY
-      - name: Compile iOS release for physical devices without signing
+      - name: Compile unsigned MyBrev Test release for physical devices
         run: |
-          flutter build ios --release --no-codesign --no-pub
+          # Compile only. No Firebase credentials, signing or distribution from PRs.
+          python3 -B - <<'PY'
+          import plistlib
+          from tool.release import dev_mobile as dev
+          dev.CONFIG.mkdir(exist_ok=True)
+          fixture = plistlib.dumps({
+              "PROJECT_ID": dev.PROJECT, "GCM_SENDER_ID": dev.NUMBER,
+              "BUNDLE_ID": dev.IOS, "IS_ANALYTICS_ENABLED": False,
+              "GOOGLE_APP_ID": "1:1014733316034:ios:b7888019eeb8de6f2ec05b",
+          })
+          dev.ios(fixture)
+          (dev.CONFIG / "GoogleService-Info.plist").write_bytes(fixture)
+          PY
+          flutter build ios --release --no-codesign --no-pub \
+            --dart-define=MYBREV_DEV_MOBILE=true \
+            --dart-define=MYBREV_MOBILE_TRANSPORT=release-v1 \
+            --dart-define=CONTENT_DELIVERY_MODE=release-v1 \
+            --dart-define=CONTENT_RELEASE_V1_ROOT=https://malitounik-dev.web.app/content-release/v1/
+          python3 -B -c "from tool.release import dev_mobile as dev; dev.runner('build/ios/iphoneos/Runner.app')"
           git diff --exit-code -- ios/Podfile.lock
