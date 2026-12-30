@@ -129,7 +129,7 @@ void main() {
     () async {
       var delivery = open();
       expect(await delivery.saved(), isNull);
-      cdn.publish(1, catalog(revision: 3, title: 'Новая назва'));
+      cdn.publish(1, catalog(revision: 4, title: 'Новая назва'));
       expect(await delivery.update(), isTrue);
       delivery = await reopen();
       expect(await title(delivery), 'Новая назва');
@@ -141,26 +141,26 @@ void main() {
 
   test('damage, conflicts and older releases keep the current plans', () async {
     final delivery = open();
-    cdn.publish(5, catalog(revision: 3, title: 'Пятая'));
+    cdn.publish(5, catalog(revision: 4, title: 'Пятая'));
     await delivery.update();
 
-    cdn.publish(4, catalog(revision: 4, title: 'Чацвёртая'));
+    cdn.publish(4, catalog(revision: 5, title: 'Чацвёртая'));
     expect(await delivery.update(), isFalse);
-    cdn.publish(5, catalog(revision: 4, title: 'Іншая пятая'));
+    cdn.publish(5, catalog(revision: 5, title: 'Іншая пятая'));
     await expectLater(delivery.update(), rejects('conflict'));
-    cdn.publish(6, catalog(revision: 3, title: 'Без рэвізіі'));
+    cdn.publish(6, catalog(revision: 4, title: 'Без рэвізіі'));
     await expectLater(delivery.update(), rejects('conflict'));
     cdn.publish(6, catalog(title: 'Пакет без рэвізіі'));
     await expectLater(delivery.update(), rejects('conflict'));
 
-    final name = cdn.publish(6, catalog(revision: 4));
+    final name = cdn.publish(6, catalog(revision: 5));
     final whole = cdn.files[name]!;
     cdn.files[name] = Uint8List.fromList(whole)..[whole.length ~/ 2] ^= 1;
     await expectLater(delivery.update(), rejects('sha'));
     cdn.files[name] = Uint8List.sublistView(whole, 0, whole.length - 1);
     await expectLater(delivery.update(), rejects('bytes'));
 
-    final broken = catalog(revision: 4);
+    final broken = catalog(revision: 5);
     ((broken['plans'] as List).last as Map)['days'] = <Object>[];
     cdn.publish(6, broken);
     await expectLater(delivery.update(), rejects('schema'));
@@ -179,23 +179,23 @@ void main() {
       {'minReader': 2},
       {'corpusSha256': 'a' * 64},
     ]) {
-      cdn.publish(9, catalog(revision: 3), pointer: pointer);
+      cdn.publish(9, catalog(revision: 4), pointer: pointer);
       cdn.requests.clear();
       await expectLater(delivery.update(), rejects('incompatible'));
       expect(cdn.requests, ['current.json']);
     }
-    cdn.publish(9, catalog(revision: 3), pointer: {'extra': 1});
+    cdn.publish(9, catalog(revision: 4), pointer: {'extra': 1});
     await expectLater(delivery.update(), rejects('schema'));
     // None of them raised the accepted sequence.
-    cdn.publish(1, catalog(revision: 3, title: 'Першая'));
+    cdn.publish(1, catalog(revision: 4, title: 'Першая'));
     expect(await delivery.update(), isTrue);
   });
 
   test('a damaged slot falls back and is downloaded again', () async {
     var delivery = open();
-    cdn.publish(1, catalog(revision: 3, title: 'Першая'));
+    cdn.publish(1, catalog(revision: 4, title: 'Першая'));
     await delivery.update();
-    cdn.publish(2, catalog(revision: 4, title: 'Другая'));
+    cdn.publish(2, catalog(revision: 5, title: 'Другая'));
     await delivery.update();
     final state = (await HiveBiblePlanCache().state())!;
     await Hive.lazyBox(
@@ -209,9 +209,9 @@ void main() {
 
   test('an interrupted or cancelled download changes nothing', () async {
     final delivery = open();
-    cdn.publish(1, catalog(revision: 3, title: 'Першая'));
+    cdn.publish(1, catalog(revision: 4, title: 'Першая'));
     await delivery.update();
-    cdn.publish(2, catalog(revision: 4, title: 'Другая'));
+    cdn.publish(2, catalog(revision: 5, title: 'Другая'));
     cdn.hold = Completer<void>();
     final running = delivery.update();
     expect(delivery.update(), same(running));
@@ -226,11 +226,11 @@ void main() {
     'an earlier revision and an approved empty catalog are releases',
     () async {
       final delivery = open();
-      cdn.publish(1, catalog(revision: 3, title: 'Трэцяя'));
+      cdn.publish(1, catalog(revision: 4, title: 'Трэцяя'));
       await delivery.update();
       cdn.publish(2, catalog());
       expect(await delivery.update(), isTrue);
-      expect((await delivery.saved())!.plansById[_annual]!.plan.revision, 2);
+      expect((await delivery.saved())!.plansById[_annual]!.plan.revision, 3);
       final empty = catalog()..['plans'] = <Object>[];
       cdn.publish(3, empty, pointer: {'allowEmpty': false});
       await expectLater(delivery.update(), rejects('schema'));
@@ -253,7 +253,7 @@ void main() {
     expect(cdn.requests, hasLength(2));
     cdn
       ..offline = false
-      ..publish(1, catalog(revision: 3));
+      ..publish(1, catalog(revision: 4));
     now = now.add(const Duration(minutes: 1));
     expect(await delivery.updateIfDue(), isTrue);
     cdn.requests.clear();
@@ -317,7 +317,7 @@ void main() {
   );
 
   test('the open list gets the new plans, and only it asks', () async {
-    cdn.publish(1, catalog(revision: 3, title: 'З сеткі'));
+    cdn.publish(1, catalog(revision: 4, title: 'З сеткі'));
     final container = ProviderContainer(
       overrides: [
         ...biblePlanAppOverrides(supported: true),
