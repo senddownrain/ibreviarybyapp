@@ -6,7 +6,7 @@ const periodLabelMap = {
   'holyweek': 'Вялікі тыдзень',
   'easter': 'Велікодны перыяд',
   'advent': 'Адвэнт',
-  'christmas': 'Перыяд Божага Нараджэння',
+  'christmas': 'Перыяд Нараджэння Пана',
 };
 
 const weekdayLabelMap = {
