@@ -60,6 +60,7 @@ class _AppShellState extends ConsumerState<AppShell> with RestorationMixin {
     if (ref.read(biblePlansAvailableProvider)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        restorePlanMenu(ProviderScope.containerOf(context, listen: false));
         ref.read(planRemindersProvider).start((target) {
           if (mounted) context.push(kBiblePlansLocation, extra: target);
         });

@@ -310,9 +310,10 @@ class _BibleChapterScreenState extends ConsumerState<BibleChapterScreen>
                   ),
                   if (ref.watch(biblePlansAvailableProvider))
                     ReaderSecondaryAction(
-                      label: 'Планы чытання',
+                      label: 'Біблійныя планы',
                       icon: PhosphorIconsRegular.listChecks,
                       onSelected: _openPlans,
+                      isBiblePlans: true,
                     ),
                   ReaderSecondaryAction(
                     label: chapterBookmark == null

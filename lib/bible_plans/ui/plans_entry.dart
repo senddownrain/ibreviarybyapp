@@ -8,7 +8,7 @@ import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
 import 'package:mybrev_flutter/bible_plans/ui/journey/plans_screen.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
-/// «Планы чытання» on «Мая Біблія»: the list, and apart from the ordinary
+/// «Біблійныя планы» on «Мая Біблія»: the list, and apart from the ordinary
 /// place of reading, the plan started last. Storage opens with this page.
 class BiblePlansEntry extends ConsumerStatefulWidget {
   const BiblePlansEntry({super.key, required this.location});
@@ -72,7 +72,7 @@ class _BiblePlansEntryState extends ConsumerState<BiblePlansEntry> {
             PhosphorIconsRegular.listChecks,
             color: cs.tertiary,
           ),
-          title: Text('Планы чытання', style: title),
+          title: Text('Біблійныя планы', style: title),
           trailing: Icon(
             Icons.chevron_right_rounded,
             color: cs.onSurfaceVariant,

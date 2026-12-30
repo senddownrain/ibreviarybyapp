@@ -55,6 +55,7 @@ bool get _supported =>
 /// The catalog is only checked while the list is open, after the prayer
 /// and Office update. Enabled reminders reopen only their pinned runs.
 List<Override> biblePlanAppOverrides({bool? supported}) => [
+  if (_supported) planMenuReadyProvider.overrideWith((_) => false),
   biblePlansAvailableProvider.overrideWithValue(supported ?? _supported),
   biblePlanNotesEnabledProvider.overrideWithValue(supported ?? _supported),
   biblePlanCatalogProvider.overrideWith(

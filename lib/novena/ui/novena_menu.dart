@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mybrev_flutter/bible_plans/reminders/plan_reminders.dart';
+import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
 import 'package:mybrev_flutter/novena/novena_providers.dart';
 import 'package:mybrev_flutter/novena/ui/novena_colors.dart';
@@ -19,10 +19,10 @@ bool novenaMenuHasActive(BuildContext context) {
 bool plansInMenu(BuildContext context) {
   final scope = context
       .getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>();
-  return scope != null &&
-      (scope.widget as UncontrolledProviderScope).container.read(
-        biblePlansAvailableProvider,
-      );
+  if (scope == null) return false;
+  final container = (scope.widget as UncontrolledProviderScope).container;
+  return container.read(biblePlansAvailableProvider) &&
+      container.read(hasActiveBiblePlansProvider);
 }
 
 enum MenuTask { novenas, readings, all }
@@ -42,7 +42,7 @@ class PendingBadge extends ConsumerWidget {
     final plans =
         task == MenuTask.novenas || !ref.watch(biblePlansAvailableProvider)
         ? 0
-        : ref.watch(planRemindersProvider.select((service) => service.count));
+        : ref.watch(pendingBiblePlansProvider).valueOrNull ?? 0;
     final count = novenas + plans;
     if (count == 0) return const SizedBox.shrink();
     final colors = NovenaColors(Theme.of(context).colorScheme);
@@ -50,7 +50,7 @@ class PendingBadge extends ConsumerWidget {
       child: Semantics(
         label: [
           if (novenas > 0) 'Навэнны на сёння: $novenas',
-          if (plans > 0) 'Планы чытання на сёння: $plans',
+          if (plans > 0) 'Біблійныя планы на сёння: $plans',
         ].join(', '),
         excludeSemantics: true,
         child: Container(
