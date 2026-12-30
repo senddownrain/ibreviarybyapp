@@ -12,7 +12,7 @@ import 'journey_widgets.dart';
 import 'plan_day_screen.dart';
 import 'plan_days_screen.dart';
 
-/// «Планы чытання»: active runs, the catalog with the season first, history.
+/// «Біблійныя планы»: active runs, the catalog with the season first, history.
 class BiblePlansScreen extends ConsumerWidget {
   const BiblePlansScreen({super.key});
 
@@ -33,7 +33,7 @@ class BiblePlansScreen extends ConsumerWidget {
         if (item.status != BiblePlanRunStatus.active) item,
     ];
     return PersonalPage(
-      title: 'Планы чытання',
+      title: 'Біблійныя планы',
       scrollKey: const PageStorageKey('bible-plans'),
       // Clips the list below the title.
       header: const SizedBox.shrink(),

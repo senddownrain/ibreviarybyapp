@@ -69,7 +69,8 @@ private enum BiblePlanPrivateStorage {
   static func register(_ messenger: FlutterBinaryMessenger) {
     FlutterMethodChannel(name: "mybrev/bible-plans-private", binaryMessenger: messenger)
       .setMethodCallHandler { call, result in
-        guard call.method == "resolve" else { result(FlutterMethodNotImplemented); return }
+        let probe = call.method == "hasRecords"
+        guard probe || call.method == "resolve" else { result(FlutterMethodNotImplemented); return }
         let name: String
         switch (call.arguments as? [String: Any])?["environment"] as? String {
         case "default": name = "bible-plans-private-v1"
@@ -82,8 +83,16 @@ private enum BiblePlanPrivateStorage {
         queue.async {
           let reply: Any
           do {
-            let access = try resolve(name)
-            reply = ["path": access.path, "key": FlutterStandardTypedData(bytes: access.key)]
+            if probe {
+              let manager = FileManager.default
+              let root = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                         appropriateFor: nil, create: false)
+              let file = root.appendingPathComponent(name).appendingPathComponent("bibleplanrecordsv1.hive")
+              reply = manager.fileExists(atPath: file.path)
+            } else {
+              let access = try resolve(name)
+              reply = ["path": access.path, "key": FlutterStandardTypedData(bytes: access.key)]
+            }
           } catch {
             reply = FlutterError(code: "STORAGE", message: nil, details: nil)
           }

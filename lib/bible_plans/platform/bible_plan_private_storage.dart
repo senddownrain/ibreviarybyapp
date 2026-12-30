@@ -36,6 +36,19 @@ final class NativeBiblePlanPrivateStorage implements BiblePlanPrivateStorage {
 
   static const _channel = MethodChannel('mybrev/bible-plans-private');
 
+  /// Upgrade probe only. Never creates a directory, key or box.
+  static Future<bool> hasRecords() async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return false;
+    }
+    return await _channel.invokeMethod<bool>('hasRecords', {
+          'environment': devMobile ? 'dev' : 'default',
+        }) ??
+        false;
+  }
+
   @override
   Future<BiblePlanStorageAccess> resolve() async {
     if (kIsWeb ||

@@ -114,6 +114,18 @@ void main() {
     }
   }
 
+  test('inactive hint skips private storage and catalog at startup', () async {
+    await Hive.box('settings').put('activeBiblePlans', false);
+    final scope = ProviderContainer(
+      overrides: [planMenuReadyProvider.overrideWith((_) => false)],
+    );
+    addTearDown(scope.dispose);
+    await restorePlanMenu(scope);
+    expect(await scope.read(pendingBiblePlansProvider.future), 0);
+    expect(scope.exists(biblePlanStoreProvider), isFalse);
+    expect(scope.exists(biblePlanCatalogProvider), isFalse);
+  });
+
   group('local reminders', () {
     setUp(() async {
       now = DateTime(2026, 12, 31, 23, 59);
@@ -148,6 +160,51 @@ void main() {
         expect(shifted.calendarDay('2027-03-29'), 2);
         final old = BiblePlanRun.fromJson(run.toJson()..remove('startedOn'));
         expect(old.calendarDay('2027-01-01'), 2);
+      },
+    );
+
+    test(
+      'badges count runs, including gaps and missed days, without notifications',
+      () async {
+        gateway.permission = false;
+        await container.read(biblePlanStoreProvider.future);
+        Future<int> pending() async {
+          await Future<void>.delayed(Duration.zero);
+          return container.read(pendingBiblePlansProvider.future);
+        }
+
+        expect(await pending(), 1);
+        expect(container.read(hasActiveBiblePlansProvider), isTrue);
+        await read(2);
+        expect(await pending(), 1); // a later day cannot cover day one
+        await read(0);
+        expect(await pending(), 0);
+        expect(container.read(hasActiveBiblePlansProvider), isTrue);
+        now = DateTime(2027, 1, 1);
+        container.invalidate(biblePlanTodayProvider);
+        expect(await pending(), 1);
+        final other = await store.start(year, actionId: newBiblePlanActionId());
+        expect(await pending(), 2);
+        await read(1);
+        expect(await pending(), 1);
+        now = DateTime(2027, 1, 2);
+        container.invalidate(biblePlanTodayProvider);
+        expect(await pending(), 1); // day three already closed
+        now = DateTime(2027, 1, 15);
+        container.invalidate(biblePlanTodayProvider);
+        expect(await pending(), 2);
+        for (final run in [other.run, session.run]) {
+          await store.setArchived(
+            run.id,
+            archived: true,
+            actionId: newBiblePlanActionId(),
+            expectedRev: run.rev,
+          );
+        }
+        expect(await pending(), 0);
+        expect(container.read(hasActiveBiblePlansProvider), isFalse);
+        expect(gateway.requests, 0);
+        expect(gateway.alarms, isEmpty);
       },
     );
 
@@ -314,7 +371,10 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: NovenaDayWatcher(
-            onRefresh: reminders.refresh,
+            onRefresh: () {
+              container.invalidate(biblePlanTodayProvider);
+              reminders.refresh();
+            },
             child: MaterialApp.router(routerConfig: router),
           ),
         ),
@@ -328,6 +388,12 @@ void main() {
         tester.widget<SwitchListTile>(key('plan-reminder-switch')).value,
         isFalse,
       );
+      await tester.tap(key('app-overflow-open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Біблійныя планы'), findsOneWidget);
+      expect(key('menu-readings-badge'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
       gateway.permission = true;
       await tester.tap(key('plan-reminder-switch'));
       await tester.pumpAndSettle();
@@ -344,7 +410,7 @@ void main() {
       expect(key('menu-novenas-badge'), findsNothing);
       expect(key('menu-readings-badge'), findsOneWidget);
       expect(key('novena-badge'), findsOneWidget);
-      await tester.tap(find.text('Планы чытання'));
+      await tester.tap(find.text('Біблійныя планы'));
       await tester.pumpAndSettle();
       expect(find.text('opened plans'), findsOneWidget);
       expect(reminders.count, 1);

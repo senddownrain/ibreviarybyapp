@@ -65,7 +65,7 @@ private object BiblePlanPrivateStorage {
             StandardMethodCodec.INSTANCE,
             messenger.makeBackgroundTaskQueue(),
         ).setMethodCallHandler { call, result ->
-            if (call.method != "resolve") {
+            if (call.method != "resolve" && call.method != "hasRecords") {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
@@ -75,7 +75,11 @@ private object BiblePlanPrivateStorage {
                     "dev" -> "malitounik-dev-bible-plans-private-v1"
                     else -> error("Invalid storage environment")
                 }
-                result.success(resolve(context, name))
+                if (call.method == "hasRecords") {
+                    result.success(File(context.noBackupFilesDir, "$name/bibleplanrecordsv1.hive").isFile)
+                } else {
+                    result.success(resolve(context, name))
+                }
             } catch (_: Exception) {
                 result.error("STORAGE", null, null)
             }
