@@ -111,6 +111,64 @@ class DiscoveryCoordinator {
   bool _isCurrent(DiscoveryContext context) =>
       _currentVisit == context.visitId && _currentScreen == context.screenId;
 
+  /// Cheap preflight, without data or layout. Wake once when a time-based
+  /// limit lifts, even if the person stays on this screen without interacting.
+  ({Set<String> ids, Duration? retry}) candidates(int visit, String screen) {
+    final ids = <String>{};
+    Duration? retry;
+    if (!isCurrentVisit(visit, screen) ||
+        _autoShownThisVisit ||
+        _requestInFlight ||
+        _presented != null ||
+        automaticBlocked) {
+      return (ids: ids, retry: null);
+    }
+    final context = DiscoveryContext(screenId: screen, visitId: visit);
+    final state = repository.state;
+    final now = clock.now();
+    for (final hint in catalog.all) {
+      if (hint.screenId != screen ||
+          hint.status != HintStatus.active ||
+          policy.historyReason(hint, state, repository.sessionIndex, visit) !=
+              null) {
+        continue;
+      }
+      final reason = policy.globalReason(
+        context: context,
+        state: state,
+        now: now,
+        sessionIndex: repository.sessionIndex,
+        sessionAutoShown: repository.sessionAutoShown,
+        autoShownThisVisit: false,
+        presenterBusy: false,
+        priority: hint.priority,
+      );
+      if (reason == null) {
+        ids.add(hint.id);
+        continue;
+      }
+      final int deadline;
+      if (reason == SuppressionReason.cooldown) {
+        deadline =
+            state.lastAutoShownAtMs! +
+            policy.interval(hint.priority).inMilliseconds;
+      } else if (reason == SuppressionReason.rollingQuota &&
+          policy.config.rollingLimit > 0) {
+        final stamps = state.autoShownAtMs.toList()..sort();
+        deadline =
+            stamps[stamps.length - policy.config.rollingLimit] +
+            policy.config.rollingWindow.inMilliseconds;
+      } else {
+        continue;
+      }
+      final delay = Duration(
+        milliseconds: deadline - now.millisecondsSinceEpoch,
+      );
+      if (retry == null || delay < retry) retry = delay;
+    }
+    return (ids: ids, retry: retry);
+  }
+
   /// What would be shown now. Side-effect free.
   HintDecision peek(DiscoveryContext context) {
     if (!_isCurrent(context)) {

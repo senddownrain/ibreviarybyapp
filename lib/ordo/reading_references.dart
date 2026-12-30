@@ -42,11 +42,20 @@ class ReadingCitation {
 }
 
 class ReadingReferenceDocument {
-  const ReadingReferenceDocument(this.id, this.title, this.year, this.rows);
+  const ReadingReferenceDocument(
+    this.id,
+    this.title,
+    this.year,
+    this.rows, {
+    this.variant,
+    this.purpose,
+  });
   final String id;
   final String title;
   final String? year;
   final List<ReadingCitation> rows;
+  final String? variant;
+  final String? purpose;
 }
 
 class OptionReadingReferences {
@@ -380,13 +389,18 @@ List<OptionReadingReferences> readingReferencesForDay(
     return const [];
   }
 
-  List<ReadingReferenceDocument> describe(Iterable<ParsedReading> list) => [
+  List<ReadingReferenceDocument> describe(
+    Iterable<ParsedReading> list,
+    Set<String> ownIds,
+  ) => [
     for (final doc in list)
       ReadingReferenceDocument(
         doc.id,
         doc.title ?? '',
         doc.year,
         _citations(doc),
+        variant: doc.variant,
+        purpose: ownIds.contains(doc.id) ? 'proper' : 'weekday',
       ),
   ];
 
@@ -405,6 +419,7 @@ List<OptionReadingReferences> readingReferencesForDay(
                 doc.id: doc,
         };
         final own = variants(ownMap.values.toList());
+        final ownIds = own.map((doc) => doc.id).toSet();
         final memorial = option.isMemorial;
         String status;
         if (option.kind == 'temporal' || memorial) {
@@ -428,9 +443,12 @@ List<OptionReadingReferences> readingReferencesForDay(
           status: status,
           documents: status == ReadingReferenceStatus.referenceOnly
               ? const []
-              : describe(chosen),
+              : describe(chosen, ownIds),
           alternatives: memorial
-              ? describe(own.where((doc) => !chosenIds.contains(doc.id)))
+              ? describe(
+                  own.where((doc) => !chosenIds.contains(doc.id)),
+                  ownIds,
+                )
               : const [],
           reference: (option.readingsReference ?? '').isNotEmpty && own.isEmpty
               ? option.readingsReference

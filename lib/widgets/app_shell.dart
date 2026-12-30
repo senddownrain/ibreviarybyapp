@@ -2,8 +2,11 @@ import 'package:mybrev_flutter/utils/picked_feast_readings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import 'package:mybrev_flutter/bible_personal/ui/bible_personal_routes.dart';
+import 'package:mybrev_flutter/bible_plans/reminders/plan_reminders.dart';
+import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
+import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
 import 'package:mybrev_flutter/discovery/p2_navigation.dart';
 import 'package:mybrev_flutter/discovery/tour/tour_host.dart';
 import 'package:mybrev_flutter/navigation/app_navigation.dart';
@@ -54,6 +57,15 @@ class _AppShellState extends ConsumerState<AppShell> with RestorationMixin {
   void initState() {
     super.initState();
     ref.read(liturgicalNavigationSyncProvider);
+    if (ref.read(biblePlansAvailableProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        restorePlanMenu(ProviderScope.containerOf(context, listen: false));
+        ref.read(planRemindersProvider).start((target) {
+          if (mounted) context.push(kBiblePlansLocation, extra: target);
+        });
+      });
+    }
     widget.shellState.setActiveBranch(widget.activeBranch);
     _rememberActiveBranch();
     _countBranchVisit();
@@ -166,6 +178,7 @@ class _AppShellState extends ConsumerState<AppShell> with RestorationMixin {
 
   @override
   Widget build(BuildContext context) {
+    final plansAvailable = ref.watch(biblePlansAvailableProvider);
     return AppNavigationScope(
       shell: widget.navigationShell,
       shellState: widget.shellState,
@@ -193,10 +206,18 @@ class _AppShellState extends ConsumerState<AppShell> with RestorationMixin {
                         height: 0,
                         child: AppReviewHost(child: SizedBox.shrink()),
                       ),
-                      const Positioned(
+                      Positioned(
                         width: 0,
                         height: 0,
-                        child: NovenaDayWatcher(child: SizedBox.shrink()),
+                        child: NovenaDayWatcher(
+                          onRefresh: !plansAvailable
+                              ? null
+                              : () {
+                                  ref.invalidate(biblePlanTodayProvider);
+                                  ref.read(planRemindersProvider).refresh();
+                                },
+                          child: const SizedBox.shrink(),
+                        ),
                       ),
                       Positioned.fill(
                         child: descriptor.reserveShellTopInset
@@ -301,15 +322,21 @@ class _FloatingDayButton extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => AdaptiveChromeSurface(
-    role: ChromeSurfaceRole.control,
-    borderRadius: BorderRadius.circular(24),
-    child: SizedBox.square(
-      dimension: 48,
-      child: IconButton(
+    role: ChromeSurfaceRole.group,
+    child: SizedBox(
+      height: 48,
+      child: TextButton.icon(
         key: const Key('hours-calendar-action'),
-        tooltip: 'Літургічны дзень',
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.symmetric(
+            horizontal: (28 - MediaQuery.textScalerOf(context).scale(14))
+                .clamp(0, 12)
+                .toDouble(),
+          ),
+        ),
         onPressed: onTap,
-        icon: const PhosphorIcon(PhosphorIconsRegular.calendarDots, size: 24),
+        icon: const Icon(Icons.calendar_month_outlined, size: 18),
+        label: const Text('Каляндар'),
       ),
     ),
   );

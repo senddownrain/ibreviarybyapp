@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
+import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
 import 'package:mybrev_flutter/novena/novena_providers.dart';
 import 'package:mybrev_flutter/novena/ui/novena_colors.dart';
 
@@ -14,8 +16,73 @@ bool novenaMenuHasActive(BuildContext context) {
       container.read(novenaProvider).active.isNotEmpty;
 }
 
-/// The quiet indicator on the menu button: novenas awaiting today. It sits
-/// inside the button, so it covers no text and hides with the chrome.
+bool plansInMenu(BuildContext context) {
+  final scope = context
+      .getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>();
+  if (scope == null) return false;
+  final container = (scope.widget as UncontrolledProviderScope).container;
+  return container.read(biblePlansAvailableProvider) &&
+      container.read(hasActiveBiblePlansProvider);
+}
+
+enum MenuTask { novenas, readings, all }
+
+class PendingBadge extends ConsumerWidget {
+  const PendingBadge(this.task, {super.key});
+  final MenuTask task;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final novenas =
+        task == MenuTask.readings || ref.watch(novenaBoxProvider) == null
+        ? 0
+        : ref
+              .watch(novenaProvider)
+              .needingAction(ref.watch(novenaTodayProvider));
+    final plans =
+        task == MenuTask.novenas || !ref.watch(biblePlansAvailableProvider)
+        ? 0
+        : ref.watch(pendingBiblePlansProvider).valueOrNull ?? 0;
+    final count = novenas + plans;
+    if (count == 0) return const SizedBox.shrink();
+    final colors = NovenaColors(Theme.of(context).colorScheme);
+    return IgnorePointer(
+      child: Semantics(
+        label: [
+          if (novenas > 0) 'Навэнны на сёння: $novenas',
+          if (plans > 0) 'Біблійныя планы на сёння: $plans',
+        ].join(', '),
+        excludeSemantics: true,
+        child: Container(
+          key: task == MenuTask.all
+              ? const Key('novena-badge')
+              : Key('menu-${task.name}-badge'),
+          constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(
+            color: colors.badge,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              '$count',
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                color: colors.badgeInk,
+                fontSize: 11,
+                height: 1.2,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class NovenaMenuBadge extends StatelessWidget {
   const NovenaMenuBadge({super.key, required this.child});
 
@@ -33,51 +100,7 @@ class NovenaMenuBadge extends StatelessWidget {
     return Stack(
       children: [
         child,
-        Positioned(
-          top: 3,
-          right: 3,
-          child: Consumer(
-            builder: (context, ref, _) {
-              if (ref.watch(novenaBoxProvider) == null) {
-                return const SizedBox.shrink();
-              }
-              final state = ref.watch(novenaProvider);
-              if (state.active.isEmpty) return const SizedBox.shrink();
-              final count = state.needingAction(ref.watch(novenaTodayProvider));
-              if (count == 0) return const SizedBox.shrink();
-              final colors = NovenaColors(Theme.of(context).colorScheme);
-              return IgnorePointer(
-                child: Semantics(
-                  label: 'Навэнны на сёння: $count',
-                  excludeSemantics: true,
-                  child: Container(
-                    key: const Key('novena-badge'),
-                    constraints: const BoxConstraints(
-                      minWidth: 16,
-                      minHeight: 16,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: colors.badge,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      '$count',
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        color: colors.badgeInk,
-                        fontSize: 11,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
+        const Positioned(top: 3, right: 3, child: PendingBadge(MenuTask.all)),
       ],
     );
   }

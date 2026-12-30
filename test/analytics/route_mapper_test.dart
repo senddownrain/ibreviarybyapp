@@ -73,6 +73,7 @@ void main() {
         '/prayers/compendium/question/5',
         '/prayers/category/abc',
         '/bible/search',
+        '/bible/personal/plans',
         '/bible?version=xx&book=gn&chapter=1',
         '/bible?version=bel&book=gn',
         '/unknown',

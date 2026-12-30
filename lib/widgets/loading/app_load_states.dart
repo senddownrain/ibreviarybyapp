@@ -17,8 +17,15 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 /// Shape of the quiet skeleton under a first load.
 enum LoadingShape { none, text, tiles }
 
+/// Mount/unmount of a first load. Background refreshes do not block reading.
+class AppLoadingChanged extends Notification {
+  const AppLoadingChanged(this.source, this.loading);
+  final BuildContext source;
+  final bool loading;
+}
+
 /// First load only — there is nothing to show yet.
-class AppLoadingState extends StatelessWidget {
+class AppLoadingState extends StatefulWidget {
   const AppLoadingState({
     super.key,
     this.label,
@@ -33,39 +40,62 @@ class AppLoadingState extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   @override
+  State<AppLoadingState> createState() => _AppLoadingState();
+}
+
+class _AppLoadingState extends State<AppLoadingState> {
+  @override
+  void initState() {
+    super.initState();
+    AppLoadingChanged(context, true).dispatch(context);
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    AppLoadingChanged(context, true).dispatch(context);
+  }
+
+  @override
+  void deactivate() {
+    AppLoadingChanged(context, false).dispatch(context);
+    super.deactivate();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     return Semantics(
       liveRegion: true,
-      label: label ?? 'Загрузка',
+      label: widget.label ?? 'Загрузка',
       child: Padding(
-        padding: padding,
+        padding: widget.padding,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(width: 132, child: AppProgressLine()),
-            if (label != null) ...[
+            if (widget.label != null) ...[
               const SizedBox(height: 14),
               ExcludeSemantics(
                 child: Text(
-                  label!,
+                  widget.label!,
                   textAlign: TextAlign.center,
                   style: text.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             ],
-            if (detail != null) ...[
+            if (widget.detail != null) ...[
               const SizedBox(height: 4),
               Text(
-                detail!,
+                widget.detail!,
                 textAlign: TextAlign.center,
                 style: text.bodySmall?.copyWith(color: cs.outline),
               ),
             ],
-            if (shape != LoadingShape.none) ...[
+            if (widget.shape != LoadingShape.none) ...[
               const SizedBox(height: 26),
-              LoadingPlaceholder(shape: shape),
+              LoadingPlaceholder(shape: widget.shape),
             ],
           ],
         ),

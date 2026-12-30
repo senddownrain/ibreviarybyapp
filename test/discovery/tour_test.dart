@@ -10,6 +10,8 @@ import 'package:mybrev_flutter/discovery/tour/tour_host.dart';
 import 'package:mybrev_flutter/discovery/tour/tour_policy.dart';
 import 'package:mybrev_flutter/discovery/tour/tour_steps.dart';
 import 'package:mybrev_flutter/navigation/app_navigation.dart';
+import 'package:mybrev_flutter/widgets/data_loading_notice.dart';
+import 'package:mybrev_flutter/widgets/loading/app_load_states.dart';
 
 import 'support.dart';
 
@@ -315,6 +317,203 @@ void main() {
       await settle(tester);
       expect(find.byKey(const Key('tour-invitation')), findsNothing);
       expect(saved(storage).tourStatus, TourStatus.notOffered);
+    });
+
+    testWidgets('in the background nothing is offered or used up; the card '
+        'comes after the return', (tester) async {
+      final storage = MemoryDiscoveryStorage();
+      final binding = tester.binding;
+      addTearDown(
+        () => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      await tester.pumpWidget(app(FakeShell(), storage));
+      await tester.pump(const Duration(milliseconds: 50));
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await settle(tester);
+      expect(find.byKey(const Key('tour-invitation')), findsNothing);
+      expect(saved(storage).tourStatus, TourStatus.notOffered);
+
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(find.byKey(const Key('tour-invitation')), findsOneWidget);
+    });
+
+    testWidgets(
+      'waits for real first load, even beyond the spinner retry limit',
+      (tester) async {
+        final storage = MemoryDiscoveryStorage();
+        final shell = FakeShell();
+        final loading = ValueNotifier(true);
+        await tester.pumpWidget(
+          app(
+            shell,
+            storage,
+            wrap: (_) => TourHost(
+              shell: shell,
+              child: Material(
+                child: Center(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: loading,
+                    builder: (_, busy, _) => busy
+                        ? const DataLoadingNotice(label: 'Адкрываем Біблію')
+                        : const AppRefreshBar(active: true),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await settle(tester);
+        await tester.pump(const Duration(minutes: 1));
+        expect(find.byType(DataLoadingNotice), findsOneWidget);
+        expect(find.byKey(const Key('tour-invitation')), findsNothing);
+        expect(saved(storage).tourStatus, TourStatus.notOffered);
+        loading.value = false;
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(saved(storage).tourStatus, TourStatus.notOffered);
+        await settle(tester);
+        expect(find.byKey(const Key('tour-invitation')), findsOneWidget);
+        expect(saved(storage).tourStatus, TourStatus.declined);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'nested filters defer a pending offer and cover no invitation',
+      (tester) async {
+        final storage = MemoryDiscoveryStorage();
+        final shell = FakeShell();
+        final nav = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          app(
+            shell,
+            storage,
+            wrap: (_) => TourHost(
+              shell: shell,
+              child: Navigator(
+                key: nav,
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (_) => FakeApp(shell: shell),
+                ),
+              ),
+            ),
+          ),
+        );
+        void filters() {
+          showModalBottomSheet<void>(
+            context: tester.element(find.byType(FakeApp)),
+            builder: (_) => const SizedBox(height: 180, child: Text('Фільтры')),
+          );
+        }
+
+        filters();
+        await tester.pumpAndSettle();
+        await settle(tester);
+        expect(find.byKey(const Key('tour-invitation')), findsNothing);
+        expect(saved(storage).tourStatus, TourStatus.notOffered);
+        nav.currentState!.pop();
+        await tester.pumpAndSettle();
+        await settle(tester);
+        expect(find.byKey(const Key('tour-invitation')), findsOneWidget);
+        filters();
+        await tester.pumpAndSettle();
+        expect(find.text('Фільтры'), findsOneWidget);
+        expect(find.byKey(const Key('tour-invitation')), findsNothing);
+        nav.currentState!.pop();
+        await tester.pumpAndSettle();
+        await settle(tester);
+        expect(find.byKey(const Key('tour-invitation')), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    for (final hidden in [false, true]) {
+      testWidgets('leave shell during first load (offstage: $hidden)', (
+        tester,
+      ) async {
+        final shell = FakeShell();
+        final storage = MemoryDiscoveryStorage();
+        await tester.pumpWidget(
+          app(
+            shell,
+            storage,
+            wrap: (_) => TourHost(
+              shell: shell,
+              child: Material(
+                child: Offstage(
+                  offstage: hidden,
+                  child: const Center(
+                    child: DataLoadingNotice(label: 'Адкрываем тэксты'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await settle(tester);
+        expect(
+          find.byKey(const Key('tour-invitation')),
+          hidden ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox());
+        expect(tester.takeException(), isNull);
+        expect(
+          saved(storage).tourStatus,
+          hidden ? TourStatus.declined : TourStatus.notOffered,
+        );
+      });
+    }
+
+    testWidgets('waits out a spinner or a sheet without using the offer up', (
+      tester,
+    ) async {
+      for (final busy in [
+        const CircularProgressIndicator(),
+        BottomSheet(
+          onClosing: () {},
+          builder: (_) => const SizedBox(height: 80),
+        ),
+      ]) {
+        final storage = MemoryDiscoveryStorage();
+        final shown = ValueNotifier(true);
+        await tester.pumpWidget(
+          app(
+            FakeShell(),
+            storage,
+            wrap: (child) => ValueListenableBuilder<bool>(
+              valueListenable: shown,
+              builder: (_, value, _) => TourHost(
+                shell: FakeShell(),
+                child: Material(
+                  child: Center(child: value ? busy : const SizedBox()),
+                ),
+              ),
+            ),
+          ),
+        );
+        await settle(tester);
+        expect(find.byKey(const Key('tour-invitation')), findsNothing);
+        expect(saved(storage).tourStatus, TourStatus.notOffered);
+
+        shown.value = false;
+        await settle(tester);
+        expect(find.byKey(const Key('tour-invitation')), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('an updated profile that never saw the tour is offered it', (
+      tester,
+    ) async {
+      final storage = MemoryDiscoveryStorage()
+        ..value = const DiscoveryState(
+          sessionCount: 40,
+          visits: {'branch.bible': 3},
+        ).encode();
+      await tester.pumpWidget(app(FakeShell(), storage));
+      await settle(tester);
+      expect(find.byKey(const Key('tour-invitation')), findsOneWidget);
     });
 
     testWidgets('hints switched off: no invitation', (tester) async {

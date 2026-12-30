@@ -21,6 +21,12 @@
 
 При слиянии веток и разрешении конфликтов сохранять утверждённую структуру. Согласованное изменение сопровождается обновлением контракта, тестов и эталонных снимков.
 
+## DEV
+
+Для develop см. HANDOFF_DEV_MOBILE.md и DEV_MOBILE_RUNBOOK.md. DEV — только MyBrev Test, malitounik-dev и DEV CDN V1. Не запускать старые конфиги для проверки DEV. Сохранять отдельные production и emulator guards. Не переносить Auth, grants, журналы и кэши между проектами. Проверять переход с прежней установки без удаления личных данных.
+WIF требует push в develop, environment development и .github/workflows/dev-infra.yml. Не менять путь и не подставлять repository secrets. Префикс DEV_ зарезервирован для environment development. Проверять тесты из runbook и содержимое подписанных пакетов до загрузки. Только alpha и внутренний TestFlight.
+iOS DEV подписывается в Codemagic workflow `ios-dev` с профилем `malitounik-dev-app-store`. Загрузку выполняет GitHub Actions после проверки IPA. При замене upload key Android используйте `DEV_ANDROID_DELIVERY_ENABLED` из runbook.
+
 ## Разработка и релизы
 
 Ведите разработку от `develop`. Для устройств и тестовых сборок используйте MyBrev Test и `malitounik-dev`. Сохраняйте привязки WIF к `.github/workflows/dev-infra.yml`, ветке `develop` и environment `development`. Запуски test-only и production для Android независимы. Пока Google не активировал DEV upload key, оставляйте `DEV_ANDROID_DELIVERY_ENABLED=false`.

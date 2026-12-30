@@ -107,7 +107,11 @@ final allPrayersProvider = Provider<List<Prayer>>((ref) {
     return const [];
   }
   final box = HiveService.prayersBox;
-  final access = ref.watch(priestAccessProvider);
+  final access = ref.watch(
+    priestAccessProvider.select(
+      (a) => (content: a.content, publicContent: a.publicContent),
+    ),
+  );
   final categories = HiveService.prayerCategoriesBox;
   final categoryDocs =
       access.content?.categories ??

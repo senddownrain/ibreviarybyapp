@@ -16,6 +16,7 @@ void main() {
     // intermediate variable or wrapper also change the inventory.
     const reviewed = {
       'lib/main.dart': <String, int>{},
+      'lib/services/firebase_bootstrap.dart': <String, int>{},
       'lib/providers/calendar_provider.dart': <String, int>{},
       'lib/utils/firestore_cache.dart': <String, int>{},
       'lib/utils/retry.dart': <String, int>{},

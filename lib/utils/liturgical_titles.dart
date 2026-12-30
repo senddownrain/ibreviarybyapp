@@ -85,7 +85,7 @@ String formatLiturgicalPeriodTitle({
           'lent' when week.isNotEmpty => '$week тыдзень Вялікага посту',
           'easter' when week.isNotEmpty => '$week велікодны тыдзень',
           'christmas' when week.isNotEmpty =>
-            '$week тыдзень перыяду Божага Нараджэння',
+            '$week тыдзень перыяду Нараджэння Пана',
           _ => periodLabelMap[periodType] ?? '',
         };
   final inlineDay = dayName.isEmpty

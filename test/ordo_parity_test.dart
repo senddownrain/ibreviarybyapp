@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybrev_flutter/ordo/engine.dart';
+import 'package:mybrev_flutter/ordo/notes.dart';
 
 import 'support/ordo_fixture.dart';
 
@@ -20,6 +21,27 @@ void main() {
   final fixture = ordoParityFixture();
   final engine = bundledOrdoEngine();
   final days = (fixture['days'] as Map).cast<String, dynamic>();
+  final review = Platform.environment['ORDO_03_ACCEPTANCE'] != null;
+
+  List<String?> bookValues(OrdoBooks? books) => [
+    books?.lectionaryVolume,
+    books?.hoursVolume,
+    books?.lectionarySupplement,
+  ];
+
+  List<List<Object?>> visibleNotes(OrdoDay day) {
+    final seen = <String>{};
+    final result = <List<Object?>>[];
+    for (final note in engine.notesOf(day)) {
+      final text = displayOrdoNoteText(note, day.date, day.diocese);
+      if (text == null ||
+          !seen.add('${note['category']}|${text.toLowerCase()}')) {
+        continue;
+      }
+      result.add([note['id'], text, isPeriodNote(note['selector'])]);
+    }
+    return result..sort((a, b) => '${a[0]}'.compareTo('${b[0]}'));
+  }
 
   Map<String, dynamic> optionOf(OrdoOption item, OrdoDay day) => {
     'id': item.id,
@@ -92,9 +114,41 @@ void main() {
         }(),
     ],
     'notes': [for (final note in engine.notesOf(day)) '${note['id']}']..sort(),
+    if (review) 'visibleNotes': visibleNotes(day),
+    if (review)
+      'noteDetails': [
+        for (final note in engine.notesOf(day))
+          [
+            note['id'],
+            (note['variants'] as List?)
+                    ?.whereType<Map>()
+                    .where((variant) => variant['diocese'] == day.diocese)
+                    .firstOrNull?['text'] ??
+                note['text'],
+            (note['scope'] as Map)['level'],
+            (note['selector'] as Map)['type'],
+          ],
+      ]..sort((a, b) => '${a[0]}'.compareTo('${b[0]}')),
+    if (review)
+      'booksContext': [
+        bookValues(engine.booksOf(day)),
+        bookValues(engine.booksForFirstVespers(day)),
+        for (final option in day.options)
+          [
+            option.id,
+            for (final purpose in [null, 'weekday', 'proper', 'common'])
+              bookValues(
+                engine.booksForReadings(day, option.id, purpose: purpose),
+              ),
+          ],
+        for (final variant in ['christmas-vigil', 'pentecost-vigil', 'vigil'])
+          bookValues(
+            engine.booksForReadings(day, day.primary.id, variant: variant),
+          ),
+      ],
   };
 
-  const fields = [
+  final fields = [
     'period',
     'periodPhase',
     'week',
@@ -113,59 +167,64 @@ void main() {
     'evening',
     'office',
     'notes',
+    if (review) ...['noteDetails', 'visibleNotes', 'booksContext'],
   ];
 
-  test('the Dart Ordo engine equals the web engine, 2025–2035 × 4 dioceses', () {
-    final mismatches = <String, List<String>>{};
-    var compared = 0;
-    final watch = Stopwatch()..start();
-    for (final MapEntry(key: diocese, value: list) in days.entries) {
-      for (final expected in (list as List).cast<Map<String, dynamic>>()) {
-        final date = expected['date'] as String;
-        final actual = actualOf(engine.resolve(date, diocese: diocese));
-        compared++;
-        for (final field in fields) {
-          final want = jsonEncode(expected[field]);
-          final got = jsonEncode(actual[field]);
-          if (want == got) continue;
-          if (kIntentionalDifferences.containsKey('$field|$date|$diocese')) {
-            continue;
+  test(
+    'the Dart Ordo engine equals the web engine, ${fixture['years']} × 4 dioceses',
+    () {
+      final mismatches = <String, List<String>>{};
+      var compared = 0;
+      final watch = Stopwatch()..start();
+      for (final MapEntry(key: diocese, value: list) in days.entries) {
+        for (final expected in (list as List).cast<Map<String, dynamic>>()) {
+          final date = expected['date'] as String;
+          final actual = actualOf(engine.resolve(date, diocese: diocese));
+          compared++;
+          for (final field in fields) {
+            final want = jsonEncode(expected[field]);
+            final got = jsonEncode(actual[field]);
+            if (want == got) continue;
+            if (kIntentionalDifferences.containsKey('$field|$date|$diocese')) {
+              continue;
+            }
+            mismatches
+                .putIfAbsent(field, () => [])
+                .add('$date $diocese\n  web:     $want\n  flutter: $got');
           }
-          mismatches
-              .putIfAbsent(field, () => [])
-              .add('$date $diocese\n  web:     $want\n  flutter: $got');
         }
       }
-    }
-    final summary = {
-      for (final entry in mismatches.entries) entry.key: entry.value.length,
-    };
-    if (Platform.environment['ORDO_PARITY_REPORT'] == '1') {
-      final report = File('reports/flutter-ordo-parity.json');
-      report.parent.createSync(recursive: true);
-      report.writeAsStringSync(
-        '${const JsonEncoder.withIndent('  ').convert({
-          'generatedFrom': {'snapshot': fixture['snapshot'], 'fixtureGeneratedAt': fixture['generatedAt']},
-          'years': fixture['years'],
-          'dioceses': fixture['dioceses'],
-          'daysCompared': compared,
-          'fieldsCompared': fields,
-          'mismatches': summary,
-          'mismatchExamples': {for (final entry in mismatches.entries) entry.key: entry.value.take(5).toList()},
-          'intentionalDifferences': kIntentionalDifferences,
-          'engineMilliseconds': watch.elapsedMilliseconds,
-        })}\n',
+      final summary = {
+        for (final entry in mismatches.entries) entry.key: entry.value.length,
+      };
+      if (Platform.environment['ORDO_PARITY_REPORT'] == '1') {
+        final report = File('reports/flutter-ordo-parity.json');
+        report.parent.createSync(recursive: true);
+        report.writeAsStringSync(
+          '${const JsonEncoder.withIndent('  ').convert({
+            'generatedFrom': {'snapshot': fixture['snapshot'], 'fixtureGeneratedAt': fixture['generatedAt']},
+            'years': fixture['years'],
+            'dioceses': fixture['dioceses'],
+            'daysCompared': compared,
+            'fieldsCompared': fields,
+            'mismatches': summary,
+            'mismatchExamples': {for (final entry in mismatches.entries) entry.key: entry.value.take(5).toList()},
+            'intentionalDifferences': kIntentionalDifferences,
+            'engineMilliseconds': watch.elapsedMilliseconds,
+          })}\n',
+        );
+      }
+      expect(compared, review ? 10228 : 16068);
+      expect(
+        mismatches,
+        isEmpty,
+        reason: mismatches.entries
+            .map(
+              (e) =>
+                  '${e.key}: ${e.value.length}\n${e.value.take(4).join('\n')}',
+            )
+            .join('\n\n'),
       );
-    }
-    expect(compared, 16068);
-    expect(
-      mismatches,
-      isEmpty,
-      reason: mismatches.entries
-          .map(
-            (e) => '${e.key}: ${e.value.length}\n${e.value.take(4).join('\n')}',
-          )
-          .join('\n\n'),
-    );
-  });
+    },
+  );
 }

@@ -43,15 +43,24 @@ class _PriestAccessSettingsSectionState
         if (access.registered) ...[
           const Text('Доступ актываваны'),
           const Text('Паўторна ўводзіць код не трэба.'),
-          if (nativeOffline && access.catalogLoading) ...[
+          if (nativeOffline &&
+              access.catalogLoading &&
+              !access.offlineReady) ...[
             const SizedBox(height: 8),
             const Text('Спампоўваем малітвы…'),
             const LinearProgressIndicator(),
           ] else if (access.offlineReady)
             const Text('Малітвы даступныя без інтэрнэту'),
+          if (nativeOffline)
+            TextButton(
+              onPressed: access.busy || access.catalogLoading
+                  ? null
+                  : ref.read(priestAccessProvider.notifier).refresh,
+              child: const Text('Праверыць абнаўленні'),
+            ),
           const SizedBox(height: 12),
           OutlinedButton(
-            onPressed: access.busy
+            onPressed: access.busy && !access.offlineReady
                 ? null
                 : () async {
                     final controller = ref.read(priestAccessProvider.notifier);
@@ -106,30 +115,45 @@ class _PriestAccessSettingsSectionState
           ),
           const SizedBox(height: 12),
           FilledButton(
-            onPressed: access.busy || access.quotaBlocked
+            onPressed:
+                access.busy || access.catalogLoading || access.quotaBlocked
                 ? null
                 : () async {
                     FocusScope.of(context).unfocus();
                     final submittedCode = _code.text;
                     _code.clear();
                     final controller = ref.read(priestAccessProvider.notifier);
-                    await controller.activate(submittedCode, _name.text);
-                    if (mounted &&
-                        ref.read(priestAccessProvider).registered &&
+                    final sent = await controller.activate(
+                      submittedCode,
+                      _name.text,
+                    );
+                    if (!mounted) return;
+                    if (!sent) {
+                      if (_code.text.isEmpty) _code.text = submittedCode;
+                      return;
+                    }
+                    if (ref.read(priestAccessProvider).registered &&
                         ref.read(priestAccessProvider).error == null) {
                       setState(() => _addingCode = false);
                     }
                   },
             child: const Text('Адкрыць доступ'),
           ),
+          if (access.catalogLoading) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Малітвы абнаўляюцца. Код можна будзе адправіць адразу пасля гэтага.',
+            ),
+          ],
           if (access.helpText.isNotEmpty) ...[
             const SizedBox(height: 8),
             const Text('Дзе атрымаць код?'),
             SelectableText(access.helpText),
           ],
         ],
-        if (access.busy) const LinearProgressIndicator(),
-        if (access.quotaBlocked)
+        if (access.busy && !access.offlineReady)
+          const LinearProgressIndicator(),
+        if (access.quotaBlocked && !access.offlineReady)
           TextButton(
             onPressed: ref.read(priestAccessProvider.notifier).retryAfterQuota,
             child: const Text('Паўтарыць праверку доступу'),

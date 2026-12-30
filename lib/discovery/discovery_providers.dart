@@ -67,7 +67,8 @@ final discoveryCoordinatorProvider = FutureProvider<DiscoveryCoordinator>((
 });
 
 /// What the real app installs on top of the inert defaults: the inline
-/// presenter and, in a local QA build only, the isolated test profile.
+/// presenter and, in a local QA build only, the isolated test profile with
+/// relaxed quotas.
 List<Override> discoveryAppOverrides() => [
   hintPresenterProvider.overrideWith((ref) {
     final presenter = InlineHintPresenter();

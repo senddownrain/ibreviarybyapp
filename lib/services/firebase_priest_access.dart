@@ -1,3 +1,5 @@
+import 'package:mybrev_flutter/services/firebase_bootstrap.dart';
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -31,16 +33,24 @@ class FirebasePriestAccess
   /// generation; no public Firestore list or marker read. Null: legacy.
   final Future<ReleaseV1PrayerCatalog> Function()? _publicCatalog;
 
+  /// One immutable public generation for both the marker and all membership
+  /// checks in a single synchronization. Never reuse it across checks.
+  bool get usesPublicRelease => _publicCatalog != null;
+  Future<ReleaseV1PrayerCatalog>? _generation;
+  void beginCatalogCheck() {
+    _generation = null;
+  }
+
   Future<ReleaseV1PrayerCatalog> _releaseV1Catalog() async {
     try {
-      return await _publicCatalog!();
+      return await (_generation ??= _publicCatalog!());
     } catch (error) {
       debugPrint('[PriestAccess] V1 public catalogue unavailable: $error');
       throw const PriestAccessException('OFFLINE');
     }
   }
 
-  static const appName = 'mybrev-priest';
+  static const appName = '${projectPrefix}mybrev-priest';
   static const _server = GetOptions(source: Source.server);
   static const _timeout = Duration(seconds: 15);
   static const _auditReads =
@@ -53,6 +63,7 @@ class FirebasePriestAccess
   final _catalogHttp = http.Client();
   platform.FirebaseFirestorePlatform? _privateDb;
   Future<void>? _initializing;
+  Future<void>? _attestation;
   Future<void> _clearing = Future<void>.value();
   bool _closed = false;
   late final AccessSetsV2Gateway accessSetsV2 = _FirebaseAccessSetsV2(this);
@@ -119,16 +130,15 @@ class FirebasePriestAccess
         (!kDebugMode ||
             !useEmulators ||
             !['localhost', '127.0.0.1', '10.0.2.2'].contains(host) ||
-            Firebase.app().options.projectId != 'demo-rules')) {
+            clientApp.options.projectId != 'demo-rules')) {
       throw const PriestAccessException('SERVICE_UNAVAILABLE');
     }
     _app =
         Firebase.apps.where((app) => app.name == appName).firstOrNull ??
-        await Firebase.initializeApp(
-          name: appName,
-          options: Firebase.app().options,
-        );
-    await activateFirebaseAppCheck(_app!);
+        await Firebase.initializeApp(name: appName, options: clientApp.options);
+    // Restoring native Auth must work before App Check can obtain a token.
+    // Network operations still wait for provider registration in _run.
+    if (kIsWeb) await activateFirebaseAppCheck(_app!);
     _auth = FirebaseAuth.instanceFor(app: _app!);
     // A fresh delegate is required after terminate: cloud_firestore caches its
     // high-level wrapper by app name, including a terminated web delegate.
@@ -172,9 +182,15 @@ class FirebasePriestAccess
     bool activation = false,
     bool readingGrant = false,
     bool timeoutTask = true,
+    bool localSession = false,
   }) async {
     try {
       await _initialize();
+      if (!kIsWeb && !localSession) {
+        await (_attestation ??= activateFirebaseAppCheck(
+          _app!,
+        )).timeout(_timeout);
+      }
       return timeoutTask ? await task().timeout(_timeout) : await task();
     } on PriestAccessException {
       rethrow;
@@ -198,8 +214,10 @@ class FirebasePriestAccess
               ? 'INVALID_CODE'
               : readingGrant
               ? 'GRANT_UNREADABLE'
-              : 'ACCESS_REQUIRED',
-        'unauthenticated' => 'ACCESS_REQUIRED',
+              : kIsWeb
+              ? 'ACCESS_REQUIRED'
+              : 'SERVICE_UNAVAILABLE',
+        'unauthenticated' => kIsWeb ? 'ACCESS_REQUIRED' : 'SERVICE_UNAVAILABLE',
         'unavailable' || 'deadline-exceeded' => 'OFFLINE',
         'resource-exhausted' => 'QUOTA_EXHAUSTED',
         _ => 'SERVICE_UNAVAILABLE',
@@ -220,7 +238,8 @@ class FirebasePriestAccess
   }
 
   @override
-  Future<String?> restoreSession() => _run(() async => _auth!.currentUser?.uid);
+  Future<String?> restoreSession() =>
+      _run(() async => _auth!.currentUser?.uid, localSession: true);
 
   @override
   Stream<String?> watchSession() =>
@@ -356,7 +375,7 @@ class FirebasePriestAccess
     try {
       final marker = await _serverRead(
         'public.prayerTagRevision',
-        () => (_publicDb ?? FirebaseFirestore.instance)
+        () => (_publicDb ?? clientDb)
             .doc('priestContentControl/publicPrayerTags')
             .get(_server)
             .timeout(_timeout),
@@ -410,7 +429,7 @@ class FirebasePriestAccess
     }
     try {
       // Ordinary readers do not need Anonymous Authentication.
-      final db = _publicDb ?? FirebaseFirestore.instance;
+      final db = _publicDb ?? clientDb;
       final elapsed = Stopwatch()..start();
       // Category ancestry and assignments determine which prayers may enter
       // the public cache. Avoid a full prayer read if that input is unusable.
@@ -499,6 +518,7 @@ class FirebasePriestAccess
       await _initializing;
       final app = _app;
       final db = _privateDb;
+      _attestation = null;
       _app = null;
       _auth = null;
       _privateDb = null;

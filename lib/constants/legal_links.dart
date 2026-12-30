@@ -1,4 +1,8 @@
-const kMyBrevWebBaseUrl = 'https://ibreviaryby.web.app';
+import 'package:mybrev_flutter/services/mobile_environment.dart';
+
+const kMyBrevWebBaseUrl = devMobile
+    ? 'https://malitounik-dev.web.app'
+    : 'https://ibreviaryby.web.app';
 
 /// Canonical public privacy document shared by MyBrev Web, Android and iOS.
 /// Firebase Hosting serves standalone HTML here without application scripts.

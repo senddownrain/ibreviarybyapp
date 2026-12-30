@@ -25,6 +25,33 @@ void main() {
   });
 
   test(
+    'preflight respects per-priority deadlines, history and session limit',
+    () async {
+      final visit = coordinator.beginVisit('prayers');
+      final hint = coordinator.catalog.byId('bible.navigation')!;
+      await repo.recordShown(hint, automatic: true);
+      final waiting = coordinator.candidates(visit, 'prayers');
+      expect(waiting.ids, isEmpty);
+      expect(waiting.retry, const Duration(minutes: 5));
+      clock.advance(waiting.retry!);
+      final ready = coordinator.candidates(visit, 'prayers');
+      expect(ready.ids, {'app.search'});
+      expect(ready.retry, const Duration(hours: 23, minutes: 55));
+      await repo.complete('app.search');
+      expect(coordinator.candidates(visit, 'prayers').ids, isEmpty);
+      clock.advance(ready.retry!);
+      expect(
+        coordinator.candidates(visit, 'prayers').ids,
+        contains('discover.bible'),
+      );
+      await repo.recordShown(hint, automatic: true);
+      final spent = coordinator.candidates(visit, 'prayers');
+      expect(spent.ids, isEmpty);
+      expect(spent.retry, isNull);
+    },
+  );
+
+  test(
     'eligible is not shown: a display counts only after it mounts',
     () async {
       presenter.mounts = false;

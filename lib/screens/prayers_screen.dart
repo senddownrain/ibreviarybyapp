@@ -419,6 +419,12 @@ class _PrayerCategoryScreenState extends ConsumerState<PrayerCategoryScreen> {
       ref.watch(prayerCatalogProvider),
       category,
       settings,
+      // Read before personal hiding: a hidden parent must not change the order.
+      parent: ref
+          .watch(visibleGlobalPrayerCategoriesProvider)
+          .valueOrNull
+          ?.where((candidate) => candidate.id == category.parentId)
+          .firstOrNull,
     );
     return _PrayerListPage(
       title: category.readerName,

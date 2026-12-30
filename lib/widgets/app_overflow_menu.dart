@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import 'package:mybrev_flutter/bible_personal/ui/bible_personal_routes.dart';
 import 'package:mybrev_flutter/feedback/feedback_models.dart';
 import 'package:mybrev_flutter/theme/platform_design.dart';
 import 'package:mybrev_flutter/novena/ui/novena_menu.dart';
@@ -18,8 +19,10 @@ class ReaderSecondaryAction {
     required this.label,
     required this.icon,
     required this.onSelected,
+    this.isBiblePlans = false,
   });
 
+  final bool isBiblePlans;
   final String label;
   final IconData icon;
   final VoidCallback onSelected;
@@ -98,6 +101,10 @@ class _AppOverflowMenuState extends State<AppOverflowMenu> {
         : feedbackLocationForMenuUri(_visibleUri(router));
     if (widget.showTextScale) analyticsFeature('text_settings_open');
     final showNovenas = router != null && novenaMenuHasActive(context);
+    final showPlans =
+        router != null &&
+        !actions.any((action) => action.isBiblePlans) &&
+        plansInMenu(context);
     final result = await showMenu<String>(
       context: context,
       useRootNavigator: true,
@@ -135,6 +142,7 @@ class _AppOverflowMenuState extends State<AppOverflowMenu> {
                 showTextScale: widget.showTextScale,
                 actions: actions,
                 showNovenas: showNovenas,
+                showPlans: showPlans,
                 showReport: reportLocation != null,
                 onSelected: (value) => Navigator.pop(popupContext, value),
               );
@@ -150,6 +158,8 @@ class _AppOverflowMenuState extends State<AppOverflowMenu> {
     if (!mounted || result == null) return;
     if (result == 'settings' || result == 'about' || result == 'novenas') {
       context.push('/$result');
+    } else if (result == 'plans') {
+      context.push(kBiblePlansLocation);
     } else if (result == 'report') {
       context.push(reportLocation!);
     } else {
@@ -202,6 +212,7 @@ class _OverflowContent extends StatelessWidget {
     required this.showTextScale,
     required this.actions,
     required this.showNovenas,
+    required this.showPlans,
     required this.showReport,
     required this.onSelected,
   });
@@ -209,6 +220,7 @@ class _OverflowContent extends StatelessWidget {
   final bool showTextScale;
   final List<ReaderSecondaryAction> actions;
   final bool showNovenas;
+  final bool showPlans;
   final bool showReport;
   final ValueChanged<String> onSelected;
 
@@ -224,12 +236,19 @@ class _OverflowContent extends StatelessWidget {
           if (showTextScale) _fontSizeRow(),
           for (var index = 0; index < actions.length; index++)
             if (actions[index].label != kReportErrorLabel)
-              _item(actions[index].label, actions[index].icon, '$index'),
+              _item(
+                actions[index].label,
+                actions[index].icon,
+                '$index',
+                readings: actions[index].isBiblePlans,
+              ),
           if (showTextScale ||
               actions.any((action) => action.label != kReportErrorLabel))
             const Divider(height: 16),
           if (showNovenas)
             _item('Мае навэнны', PhosphorIconsRegular.calendarCheck, 'novenas'),
+          if (showPlans)
+            _item('Біблійныя планы', PhosphorIconsRegular.listChecks, 'plans'),
           _item('Налады', PhosphorIconsRegular.gear, 'settings'),
           _item('Інфармацыя', PhosphorIconsRegular.info, 'about'),
           for (var index = 0; index < actions.length; index++)
@@ -335,13 +354,25 @@ class _OverflowContent extends StatelessWidget {
     ),
   );
 
-  Widget _item(String label, IconData icon, String value) => ListTile(
+  Widget _item(
+    String label,
+    IconData icon,
+    String value, {
+    bool readings = false,
+  }) => ListTile(
     minTileHeight: 48,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14),
     minLeadingWidth: 24,
     horizontalTitleGap: 10,
     leading: Icon(icon, size: 22),
     title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+    trailing: switch (value) {
+      'novenas' => const PendingBadge(MenuTask.novenas),
+      _ when readings || value == 'plans' => const PendingBadge(
+        MenuTask.readings,
+      ),
+      _ => null,
+    },
     onTap: () => onSelected(value),
   );
 }

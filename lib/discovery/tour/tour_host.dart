@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mybrev_flutter/discovery/discovery_context.dart';
 import 'package:mybrev_flutter/discovery/discovery_coordinator.dart';
 import 'package:mybrev_flutter/discovery/discovery_providers.dart';
 import 'package:mybrev_flutter/discovery/discovery_repository.dart';
@@ -13,6 +14,7 @@ import 'package:mybrev_flutter/discovery/tour/tour_policy.dart';
 import 'package:mybrev_flutter/discovery/tour/tour_steps.dart';
 import 'package:mybrev_flutter/navigation/app_navigation.dart';
 import 'package:mybrev_flutter/services/hive_service.dart';
+import 'package:mybrev_flutter/widgets/loading/app_load_states.dart';
 
 /// What the tour needs to know about the app shell. The production
 /// implementation lives in `app_shell.dart`; tests supply a fake.
@@ -44,6 +46,9 @@ final tourRequestProvider = StateProvider<int>((ref) => 0);
 
 /// Quiet delay before the invitation, restarted by any activity.
 const Duration kTourInviteSettle = Duration(milliseconds: 1500);
+
+/// How many more quiet delays to wait out a spinner or a sheet.
+const int kTourInviteBusyRetries = 20;
 
 /// How long a step waits for its control after a section switch.
 const Duration kTourAnchorWait = Duration(milliseconds: 2500);
@@ -84,6 +89,8 @@ class _TourHostState extends ConsumerState<TourHost>
   Timer? _poll;
   Timer? _pending;
   int _pendingTries = 0;
+  int _busyRetries = 0;
+  final _loads = <BuildContext>{};
   bool _staleChecked = false;
 
   @override
@@ -141,6 +148,7 @@ class _TourHostState extends ConsumerState<TourHost>
       hintOnScreen:
           ref.read(discoveryCoordinatorProvider).valueOrNull?.presented != null,
       tourRunning: _phase == _Phase.running,
+      appActive: appIsForeground,
     );
   }
 
@@ -152,6 +160,16 @@ class _TourHostState extends ConsumerState<TourHost>
       return;
     }
     _scheduleInvitation();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    if (state == AppLifecycleState.resumed) {
+      _scheduleInvitation();
+    } else {
+      _settle?.cancel();
+    }
   }
 
   @override
@@ -183,6 +201,7 @@ class _TourHostState extends ConsumerState<TourHost>
 
   void _scheduleInvitation() {
     _settle?.cancel();
+    _busyRetries = 0;
     if (_phase != _Phase.idle || !ref.read(tourEnabledProvider)) return;
     if (ref.read(tourInviteDeferredProvider)) return;
     final state = ref.read(discoveryStateProvider).valueOrNull;
@@ -192,16 +211,57 @@ class _TourHostState extends ConsumerState<TourHost>
     _settle = Timer(kTourInviteSettle, _offerNow);
   }
 
+  // A nested navigator can open a filter while the shell remains current.
+  // Check after layout, when an incoming sheet has its own render box.
+  void _surfaceChanged() {
+    if (_phase == _Phase.running) return;
+    _settle?.cancel();
+    // A loading child also notifies when the entire shell is being removed.
+    // Wait until after disposal before looking up any inherited providers.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !ref.read(tourEnabledProvider)) return;
+      if (_phase == _Phase.idle &&
+          _repository?.state.tourStatus != TourStatus.notOffered) {
+        return;
+      }
+      if (_phase == _Phase.inviting &&
+          (hasVisibleLoading(_loads) || hasVisibleSheetOrSpinner(context))) {
+        _closeInvitation();
+      }
+      _scheduleInvitation();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   void _offerNow() {
     if (!mounted || _phase != _Phase.idle) return;
     final repository = _repository;
     if (repository == null) return;
     if (tourOfferBlock(repository.state, _facts()) != null) return;
+    // A first load can take arbitrarily long. Its removal restarts settling.
+    if (hasVisibleLoading(_loads)) return;
+    // A spinner or a sheet: nothing is used up, look again a little later.
+    if (hasVisibleSheetOrSpinner(context)) {
+      if (++_busyRetries <= kTourInviteBusyRetries) {
+        _settle = Timer(kTourInviteSettle, _offerNow);
+      }
+      return;
+    }
     setState(() => _phase = _Phase.inviting);
     _setAutomaticBlocked(true);
     // The offer is used up as soon as it is on screen: ignoring it, leaving
     // the screen or killing the app never brings it back by itself.
-    unawaited(repository.setTourStatus(TourStatus.declined));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _phase != _Phase.inviting) return;
+      if (tourOfferBlock(repository.state, _facts()) != null ||
+          hasVisibleLoading(_loads) ||
+          hasVisibleSheetOrSpinner(context)) {
+        _closeInvitation();
+        _scheduleInvitation();
+        return;
+      }
+      unawaited(repository.setTourStatus(TourStatus.declined));
+    });
   }
 
   void _closeInvitation() {
@@ -401,7 +461,26 @@ class _TourHostState extends ConsumerState<TourHost>
         },
         child: Stack(
           children: [
-            Positioned.fill(child: widget.child),
+            Positioned.fill(
+              child: NotificationListener<AppLoadingChanged>(
+                onNotification: (event) {
+                  if (event.loading) {
+                    _loads.add(event.source);
+                  } else {
+                    _loads.remove(event.source);
+                  }
+                  _surfaceChanged();
+                  return false;
+                },
+                child: NotificationListener<NavigationNotification>(
+                  onNotification: (_) {
+                    _surfaceChanged();
+                    return false;
+                  },
+                  child: widget.child,
+                ),
+              ),
+            ),
             if (_phase == _Phase.inviting)
               TourInvitation(
                 dockTop: _dockTop(context),

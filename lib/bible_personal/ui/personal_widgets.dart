@@ -25,6 +25,7 @@ class PersonalPage extends StatelessWidget {
     this.actions,
     this.header,
     this.scrollKey,
+    this.showTextScale = false,
   });
 
   final String title;
@@ -35,9 +36,15 @@ class PersonalPage extends StatelessWidget {
   final Widget? header;
   final Key? scrollKey;
 
+  /// The reader's font and size in the menu, for pages with spiritual texts.
+  final bool showTextScale;
+
+  static const _headerFade = 16.0;
+
   @override
   Widget build(BuildContext context) {
     final gutter = personalGutter(context);
+    final background = Theme.of(context).scaffoldBackgroundColor;
     final top = MediaQuery.paddingOf(context).top + kFloatingAppBarContentInset;
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -45,6 +52,8 @@ class PersonalPage extends StatelessWidget {
         title,
         seasonColor: Colors.transparent,
         actions: actions,
+        showOverflow: showTextScale,
+        showTextScale: showTextScale,
       ),
       body: Align(
         alignment: Alignment.topCenter,
@@ -58,16 +67,42 @@ class PersonalPage extends StatelessWidget {
                   child: header,
                 ),
               Expanded(
-                child: ListView(
-                  key: scrollKey,
-                  padding: EdgeInsets.fromLTRB(
-                    gutter,
-                    header == null ? top : 8,
-                    gutter,
-                    // The shell adds its floating dock to this padding.
-                    24 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  children: children,
+                child: Stack(
+                  children: [
+                    ListView(
+                      key: scrollKey,
+                      padding: EdgeInsets.fromLTRB(
+                        gutter,
+                        header == null ? top : _headerFade,
+                        gutter,
+                        // The shell adds its floating dock to this padding.
+                        24 + MediaQuery.paddingOf(context).bottom,
+                      ),
+                      children: children,
+                    ),
+                    // Lines fade under the pinned header instead of being cut.
+                    if (header != null)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: _headerFade,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  background,
+                                  background.withValues(alpha: 0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -320,12 +355,12 @@ void openAnchorInBible(
     return;
   }
   final verse =
-      anchor.firstVerse ??
+      anchorFirstVerse(anchor) ??
       BibleRepository.getChapter(
         anchor.versionId,
         anchor.bookId,
         anchor.chapter,
-      ).firstOrNull?.verse;
+      ).firstOrNull?.id;
   ref.read(settingsProvider.notifier).setBibleVersion(anchor.versionId);
   context.go(
     BibleNavigation.route(

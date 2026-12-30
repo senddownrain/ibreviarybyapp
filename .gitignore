@@ -45,3 +45,6 @@ fastlane/screenshots
 fastlane/test_output
 fastlane/release-result-*.env
 /build-release-tmp/
+
+# Firebase SDK configs fetched for DEV only
+/.dev-config/

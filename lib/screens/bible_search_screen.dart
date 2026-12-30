@@ -175,7 +175,7 @@ class _BibleSearchScreenState extends ConsumerState<BibleSearchScreen> {
                                   versionId: widget.versionId,
                                   bookId: currentBook.id,
                                   chapter: item.chapter,
-                                  verse: item.verse.verse,
+                                  verse: item.verse.id,
                                 ),
                               ),
                             ),

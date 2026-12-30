@@ -9,6 +9,7 @@ class HintSurface {
   HintSurface({
     required this.context,
     required this.anchors,
+    this.initialRects = const {},
     required this.canSnooze,
     required this.onResponse,
     this.inline,
@@ -19,6 +20,9 @@ class HintSurface {
 
   /// Existing `Key`s of the real controls, by hint anchor id.
   final Map<String, List<Key>> anchors;
+
+  /// Measured by the host in this frame. Pointer hits still use live geometry.
+  final Map<String, Rect> initialRects;
   final bool Function(HintDefinition hint) canSnooze;
   final void Function(HintDefinition hint, HintResponse response) onResponse;
 
@@ -61,7 +65,9 @@ class CoachmarkPresenter implements HintPresenter {
       _shown = hint;
       return true;
     }
-    final rect = _anchorRect(surface, hint.anchorId);
+    final rect =
+        surface.initialRects[hint.anchorId] ??
+        _anchorRect(surface, hint.anchorId);
     final overlay = Overlay.maybeOf(surface.context, rootOverlay: true);
     if (rect == null || overlay == null) return false;
     final entry = OverlayEntry(

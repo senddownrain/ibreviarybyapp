@@ -1,3 +1,4 @@
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -60,7 +61,7 @@ class SealedProtectedCatalogStorage implements ProtectedCatalogStorage {
     required this.deleteKey,
   });
 
-  static const _version = 'mybrev-offline-catalog-v1';
+  static const _version = '${projectPrefix}mybrev-offline-catalog-v1';
   static const _maxBytes = 32 * 1024 * 1024;
   final Future<Directory> Function() directory;
   final Future<String?> Function() readKey;
@@ -95,18 +96,21 @@ class SealedProtectedCatalogStorage implements ProtectedCatalogStorage {
   Future<File> _file(bool staging) async {
     final folder = await directory();
     final name = staging ? 'staging' : 'catalog';
-    return File([folder.path, '$name.bin'].join(Platform.pathSeparator));
+    return File(
+      [folder.path, '$projectPrefix$name.bin'].join(Platform.pathSeparator),
+    );
   }
 
-  List<int> _derived(List<int> master, String purpose) =>
+  static List<int> _derived(List<int> master, String purpose) =>
       Hmac(sha256, master).convert(utf8.encode('$_version:$purpose')).bytes;
 
-  List<int> _tag(List<int> master, List<int> bytes, bool staging) => Hmac(
-    sha256,
-    _derived(master, staging ? 'staging-mac' : 'catalog-mac'),
-  ).convert(bytes).bytes;
+  static List<int> _tag(List<int> master, List<int> bytes, bool staging) =>
+      Hmac(
+        sha256,
+        _derived(master, staging ? 'staging-mac' : 'catalog-mac'),
+      ).convert(bytes).bytes;
 
-  bool _equal(List<int> a, List<int> b) {
+  static bool _equal(List<int> a, List<int> b) {
     if (a.length != b.length) return false;
     var difference = 0;
     for (var i = 0; i < a.length; i++) {
@@ -126,30 +130,40 @@ class SealedProtectedCatalogStorage implements ProtectedCatalogStorage {
       if (master.length != 32) return null;
       final bytes = await file.readAsBytes();
       if (bytes.length < 64 || bytes.length > _maxBytes) return null;
-      final cipherText = Uint8List.sublistView(bytes, 32);
-      if (cipherText.length % 16 != 0 ||
-          !_equal(
-            Uint8List.sublistView(bytes, 0, 32),
-            _tag(master, cipherText, staging),
-          )) {
-        return null;
-      }
-      final cipher = HiveAesCipher(_derived(master, 'encryption'));
-      final plain = Uint8List(cipherText.length);
-      final length = cipher.decrypt(cipherText, 0, cipherText.length, plain, 0);
-      final envelope =
-          jsonDecode(utf8.decode(Uint8List.sublistView(plain, 0, length)))
-              as Map<String, dynamic>;
-      if (envelope['version'] != _version) return null;
-      final snapshot = envelope['snapshot'] as Map<String, dynamic>;
-      if (envelope['contentVersion'] != _catalogVersion(snapshot)) return null;
-      return ProtectedCatalogSnapshot.fromJson(snapshot);
+      final input = (bytes, master, staging);
+      return bytes.length < 64 * 1024
+          ? _open(input)
+          : await compute(_open, input, debugLabel: 'Open protected catalog');
     } catch (_) {
       return null;
     }
   }
 
-  String _catalogVersion(Map<String, dynamic> snapshot) {
+  // Pass only value data, never platform channels, file handles or the
+  // storage callbacks. Small envelopes avoid isolate startup overhead.
+  static ProtectedCatalogSnapshot? _open((Uint8List, List<int>, bool) input) {
+    final (bytes, master, staging) = input;
+    final cipherText = Uint8List.sublistView(bytes, 32);
+    if (cipherText.length % 16 != 0 ||
+        !_equal(
+          Uint8List.sublistView(bytes, 0, 32),
+          _tag(master, cipherText, staging),
+        )) {
+      return null;
+    }
+    final cipher = HiveAesCipher(_derived(master, 'encryption'));
+    final plain = Uint8List(cipherText.length);
+    final length = cipher.decrypt(cipherText, 0, cipherText.length, plain, 0);
+    final envelope =
+        jsonDecode(utf8.decode(Uint8List.sublistView(plain, 0, length)))
+            as Map<String, dynamic>;
+    if (envelope['version'] != _version) return null;
+    final snapshot = envelope['snapshot'] as Map<String, dynamic>;
+    if (envelope['contentVersion'] != _catalogVersion(snapshot)) return null;
+    return ProtectedCatalogSnapshot.fromJson(snapshot);
+  }
+
+  static String _catalogVersion(Map<String, dynamic> snapshot) {
     Iterable<List<dynamic>> rows(String kind) sync* {
       final documents = snapshot[kind] as Map;
       final ids = documents.keys.cast<String>().toList()..sort();
@@ -184,6 +198,18 @@ class SealedProtectedCatalogStorage implements ProtectedCatalogStorage {
     }
     final master = base64Url.decode(encoded);
     if (master.length != 32) throw const FormatException('Invalid catalog key');
+    final bytes = await compute(_seal, (
+      value,
+      master,
+      staging,
+    ), debugLabel: 'Seal protected catalog');
+    final pending = File('${file.path}.new');
+    await pending.writeAsBytes(bytes, flush: true);
+    await pending.rename(file.path);
+  }
+
+  static Uint8List _seal((ProtectedCatalogSnapshot, List<int>, bool) input) {
+    final (value, master, staging) = input;
     final snapshot = value.toJson();
     final plain = Uint8List.fromList(
       utf8.encode(
@@ -201,12 +227,9 @@ class SealedProtectedCatalogStorage implements ProtectedCatalogStorage {
     final output = Uint8List(cipher.maxEncryptedSize(plain));
     final length = cipher.encrypt(plain, 0, plain.length, output, 0);
     final cipherText = Uint8List.sublistView(output, 0, length);
-    final pending = File('${file.path}.new');
-    await pending.writeAsBytes([
-      ..._tag(master, cipherText, staging),
-      ...cipherText,
-    ], flush: true);
-    await pending.rename(file.path);
+    return Uint8List(32 + length)
+      ..setRange(0, 32, _tag(master, cipherText, staging))
+      ..setRange(32, 32 + length, cipherText);
   }
 
   @override

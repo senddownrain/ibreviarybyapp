@@ -1,36 +1,46 @@
 import 'package:flutter/material.dart';
 
-/// Finds mounted widgets by the `Key` they already carry, so a hint can point
-/// at a real control without changing it.
-Element? findAnchorElement(BuildContext root, Key key) {
-  Element? found;
+/// Resolve controls and blockers together. Only dock controls can live
+/// outside the current screen. Never pick up another branch's controls.
+Map<Key, Element> findAnchorElements(
+  BuildContext root,
+  Set<Key> keys, {
+  Set<Key> shell = const {},
+}) {
+  final found = <Key, Element>{};
+  final missing = {...keys};
   void visit(Element element) {
-    if (found != null) return;
-    if (element.widget.key == key) {
-      found = element;
+    if (missing.isEmpty) return;
+    final widget = element.widget;
+    if (widget is Offstage && widget.offstage ||
+        widget is Visibility && !widget.visible) {
       return;
     }
-    element.visitChildren(visit);
+    final key = widget.key;
+    if (key != null && missing.remove(key)) found[key] = element;
+    if (missing.isNotEmpty) element.visitChildren(visit);
   }
 
   (root as Element).visitChildren(visit);
-  if (found != null) return found;
-  // Controls of the app shell (the dock) live outside the screen's subtree.
-  WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  missing.retainAll(shell);
+  if (missing.isNotEmpty) {
+    WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  }
   return found;
 }
 
-/// Screen rectangle of the anchor, or null when it is not laid out.
-Rect? findAnchorRect(BuildContext root, Key key) {
-  final element = findAnchorElement(root, key);
+Rect? anchorRect(Element? element) {
   final box = element?.renderObject;
   if (box is! RenderBox || !box.attached || !box.hasSize) return null;
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
+Rect? findAnchorRect(BuildContext root, Key key) =>
+    anchorRect(findAnchorElements(root, {key}, shell: {key})[key]);
+
 /// Runs the tap handler of the control that carries [key].
 bool invokeAnchor(BuildContext root, Key key) {
-  final widget = findAnchorElement(root, key)?.widget;
+  final widget = findAnchorElements(root, {key})[key]?.widget;
   final VoidCallback? onPressed = switch (widget) {
     ButtonStyleButton() => widget.onPressed,
     IconButton() => widget.onPressed,

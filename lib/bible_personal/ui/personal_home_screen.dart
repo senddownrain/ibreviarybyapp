@@ -8,6 +8,8 @@ import 'package:mybrev_flutter/bible_personal/ui/bookmarks_screen.dart';
 import 'package:mybrev_flutter/bible_personal/bible_anchor.dart';
 import 'package:mybrev_flutter/bible_personal/ui/notes_screen.dart';
 import 'package:mybrev_flutter/bible_personal/ui/personal_widgets.dart';
+import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
+import 'package:mybrev_flutter/bible_plans/ui/plans_entry.dart';
 import 'package:mybrev_flutter/navigation/bible_navigation.dart';
 import 'package:mybrev_flutter/providers/settings_provider.dart';
 import 'package:mybrev_flutter/repositories/bible_repository.dart';
@@ -57,6 +59,10 @@ class BiblePersonalHomeScreen extends ConsumerWidget {
       children: [
         _ContinueCard(location: last),
         const SizedBox(height: 12),
+        if (ref.watch(biblePlansAvailableProvider)) ...[
+          const BiblePlansEntry(location: kBiblePlansLocation),
+          const SizedBox(height: 12),
+        ],
         _SectionGrid(
           items: [
             _SectionItem(

@@ -50,6 +50,8 @@ class PrayerDetailScreen extends ConsumerStatefulWidget {
 
 class _PrayerDetailScreenState extends ConsumerState<PrayerDetailScreen> {
   final ScrollController _scrollController = ScrollController();
+  Prayer? _openPrayer;
+  int? _openGeneration;
   final MassNavigatorController _massNav = MassNavigatorController();
 
   /// Latin/English variant ids open the single Holy Mass reader.
@@ -135,7 +137,27 @@ class _PrayerDetailScreenState extends ConsumerState<PrayerDetailScreen> {
       ...localPrayers,
     ].where((p) => p.id == _readerPrayerId).firstOrNull;
     final Prayer p;
-    if (prayer?.priestOnly != false) {
+    // A native snapshot has already passed the session and integrity gates.
+    // Keep the reader mounted even while network authorization is refreshed.
+    final saved = prayer?.priestOnly != false
+        ? ref.watch(
+            priestAccessProvider.select(
+              (a) =>
+                  a.offlineReady && a.content?.prayers[_readerPrayerId] != null
+                  ? (a.generation, a.content!.prayers[_readerPrayerId]!)
+                  : null,
+            ),
+          )
+        : null;
+    if (saved == null ||
+        _openGeneration != saved.$1 ||
+        _openPrayer?.id != _readerPrayerId) {
+      _openPrayer = null;
+    }
+    if (saved != null) {
+      _openGeneration = saved.$1;
+      p = _openPrayer ??= Prayer.fromMap(saved.$2, _readerPrayerId);
+    } else if (prayer?.priestOnly != false) {
       final checked = ref.watch(protectedPrayerProvider(_readerPrayerId));
       if (checked.isLoading) {
         return const ReaderScaffold(

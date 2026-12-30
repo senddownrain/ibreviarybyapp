@@ -2,6 +2,7 @@ import 'package:firebase_app_check_platform_interface/firebase_app_check_platfor
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 
 const _appleAttestation = MethodChannel('by.mybrev/app_attest');
 
@@ -29,6 +30,12 @@ Future<void> activateFirebaseAppCheck(FirebaseApp app) async {
           : AppleProvider.appAttestWithDeviceCheckFallback,
     );
     await appCheck.setTokenAutoRefreshEnabled(true);
+    if (devMobile && kReleaseMode) {
+      final token = await appCheck.getToken(false);
+      debugPrint(
+        '[AppCheck] DEV ${app.name} token available: ${token?.isNotEmpty == true}',
+      );
+    }
     if (!kIsWeb &&
         kReleaseMode &&
         appFlavor == 'production' &&

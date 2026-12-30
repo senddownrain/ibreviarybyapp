@@ -54,6 +54,10 @@ val useFirebaseEmulators = "PRIEST_USE_EMULATORS=true" in dartDefines
 // Keep the default variant/output paths used by Fastlane, Codemagic and CI.
 // The production build command opts into the named store flavors.
 val useStoreFlavors = System.getenv("MYBREV_ANDROID_STORE_FLAVORS") == "1"
+val devMobile = "MYBREV_DEV_MOBILE=true" in dartDefines
+if (devMobile) {
+    check(useStoreFlavors && !useFirebaseEmulators) { "DEV requires the playtest flavor without emulators." }
+}
 val productionKeystore = providers.environmentVariable("PROD_ANDROID_KEYSTORE_PATH")
 val productionStorePassword = providers.environmentVariable("PROD_ANDROID_KEYSTORE_PASSWORD")
 val productionAlias = providers.environmentVariable("PROD_ANDROID_KEY_ALIAS")
@@ -69,13 +73,33 @@ val productionV1Root = "https://malitounik.by/content-release/v1/"
 val productionTransport = if ("MYBREV_MOBILE_TRANSPORT=release-v1" in dartDefines) "release-v1" else "legacy"
 
 afterEvaluate {
+    if (useStoreFlavors && !useFirebaseEmulators) {
+        tasks.withType<GoogleServicesTask>().matching { it.name.startsWith("processPlaytest") }.configureEach {
+            val devConfig = rootProject.file("../.dev-config/google-services.json")
+            googleServicesJsonFiles.set(listOf(devConfig))
+            doFirst {
+                val config = JsonSlurper().parse(devConfig) as Map<*, *>
+                val info = config["project_info"] as Map<*, *>
+                val client = (config["client"] as List<*>).filterIsInstance<Map<*, *>>()
+                    .map { it["client_info"] as Map<*, *> }.single {
+                        (it["android_client_info"] as Map<*, *>)["package_name"] == "by.mybrev.playtest2026"
+                    }
+                check(info["project_id"] == "malitounik-dev" && info["project_number"] == "1014733316034" &&
+                    client["mobilesdk_app_id"] == "1:1014733316034:android:e3d82eafa4759b2a2ec05b")
+                for (expected in listOf("MYBREV_DEV_MOBILE=true", "MYBREV_MOBILE_TRANSPORT=release-v1",
+                    "CONTENT_DELIVERY_MODE=release-v1", "CONTENT_RELEASE_V1_ROOT=https://malitounik-dev.web.app/content-release/v1/")) {
+                    check(dartDefines.filter { it.substringBefore("=") == expected.substringBefore("=") } == listOf(expected))
+                }
+            }
+        }
+    }
     if (useFirebaseEmulators) {
         val debugVariant = if (useStoreFlavors) "PlaytestDebug" else "Debug"
         tasks.named<GoogleServicesTask>("process${debugVariant}GoogleServices") {
             googleServicesJsonFiles.set(listOf(file("src/firebaseEmulator/google-services.json")))
         }
     }
-    if (useStoreFlavors) {
+    if (useStoreFlavors && !devMobile) {
         val verifyProduction = tasks.register("verifyProductionReleaseInputs") {
             doLast {
                 check(productionSourceSha.matches(Regex("[0-9a-f]{40}"))) {
@@ -230,8 +254,9 @@ android {
 
 androidComponents {
     if (useStoreFlavors) {
+        // AGP shares native tasks between flavors, so a DEV bundle would also run the production ones.
         beforeVariants(selector().withFlavor("store" to "production")) {
-            it.enable = it.buildType == "release"
+            it.enable = it.buildType == "release" && !devMobile
         }
     }
 }

@@ -1,3 +1,5 @@
+import 'package:mybrev_flutter/services/firebase_bootstrap.dart';
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -7,10 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Same emergency administrator UIDs as MyBrev Web. Ordinary priest device
 // grants do not give songbook access.
-const legacyAdminUids = <String>{
-  '64MeSP56IWVotVFG7bu8YKeLis12',
-  '7mszX2IiXHgjWxj0ZE5vEqdkmoD2',
-};
+const legacyAdminUids = devMobile
+    ? <String>{}
+    : <String>{'64MeSP56IWVotVFG7bu8YKeLis12', '7mszX2IiXHgjWxj0ZE5vEqdkmoD2'};
 
 bool isAdminRecord(String uid, Map<String, dynamic>? data) {
   if (legacyAdminUids.contains(uid)) return true;
@@ -33,38 +34,35 @@ final adminSongbookAccessProvider = StreamProvider<bool>((ref) {
     if (!controller.isClosed) controller.add(allowed);
   }
 
-  authSubscription = FirebaseAuth.instance.authStateChanges().listen(
-    (user) async {
-      final current = ++generation;
-      await roleSubscription?.cancel();
-      roleSubscription = null;
-      if (current != generation) return;
-      emit(false);
-      if (user == null || user.isAnonymous) return;
-      if (legacyAdminUids.contains(user.uid)) {
-        emit(true);
-        return;
-      }
-      roleSubscription = FirebaseFirestore.instance
-          .collection('admins')
-          .doc(user.uid)
-          .snapshots(includeMetadataChanges: true)
-          .listen(
-            (snapshot) {
-              if (current != generation) return;
-              if (snapshot.metadata.isFromCache) {
-                emit(false);
-                return;
-              }
-              emit(isAdminRecord(user.uid, snapshot.data()));
-            },
-            onError: (Object _) {
-              if (current == generation) emit(false);
-            },
-          );
-    },
-    onError: (Object _) => emit(false),
-  );
+  authSubscription = clientAuth.authStateChanges().listen((user) async {
+    final current = ++generation;
+    await roleSubscription?.cancel();
+    roleSubscription = null;
+    if (current != generation) return;
+    emit(false);
+    if (user == null || user.isAnonymous) return;
+    if (legacyAdminUids.contains(user.uid)) {
+      emit(true);
+      return;
+    }
+    roleSubscription = clientDb
+        .collection('admins')
+        .doc(user.uid)
+        .snapshots(includeMetadataChanges: true)
+        .listen(
+          (snapshot) {
+            if (current != generation) return;
+            if (snapshot.metadata.isFromCache) {
+              emit(false);
+              return;
+            }
+            emit(isAdminRecord(user.uid, snapshot.data()));
+          },
+          onError: (Object _) {
+            if (current == generation) emit(false);
+          },
+        );
+  }, onError: (Object _) => emit(false));
 
   ref.onDispose(() {
     ++generation;
