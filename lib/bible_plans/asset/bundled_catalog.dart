@@ -7,7 +7,7 @@ import 'package:mybrev_flutter/bible_plans/domain/corpus_index.dart';
 /// Digest of the exact catalog bytes approved for this build. Changing the
 /// asset without updating it (or the reverse) disables the bundled catalog.
 const bundledBiblePlanCatalogSha256 =
-    '9b484a35e908a1f7730e3d9fe649be9a74f6958165b633b59aab02876d67ebb1';
+    '936a71efa56776902071a99be0a5225d4299388cb4ac7988fd761072f4167297';
 
 /// Edition the catalog was validated on.
 const bundledBiblePlanCorpusSha256 = biblePlanCorpusSha256;
