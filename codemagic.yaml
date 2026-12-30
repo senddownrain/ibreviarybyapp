@@ -208,7 +208,7 @@ workflows:
     environment:
       flutter: 3.41.4
       xcode: '26.2'
-      cocoapods: default
+      cocoapods: '1.17.0'
       groups:
         - mybrev-ios-production
       ios_signing:
@@ -221,7 +221,23 @@ workflows:
             environment_variable: PROD_IOS_PROFILE_PATH
     scripts:
       - name: Build and verify the approved production IPA
-        script: python3 tool/release/mobile_production.py build-codemagic-ios
+        script: |
+          set -euo pipefail
+          # CocoaPods hashes pretty-printed local podspecs. JSON 2.8 changed
+          # empty arrays and objects, invalidating the locked plugin checksums.
+          gem install json --version 2.7.6 --no-document
+          pod_bin=$(mktemp -d)
+          cat > "$pod_bin/pod" <<'RUBY'
+          #!/usr/bin/env ruby
+          gem 'json', '2.7.6'
+          require 'json'
+          ARGV << '--deployment' if ARGV.first == 'install'
+          load Gem.activate_bin_path('cocoapods', 'pod', '1.17.0')
+          RUBY
+          chmod +x "$pod_bin/pod"
+          export PATH="$pod_bin:$PATH"
+          test "$(pod --version)" = 1.17.0
+          python3 tool/release/mobile_production.py build-codemagic-ios
     artifacts:
       - build/production-ios/*.ipa
       - build/production-ios/release-evidence.json
