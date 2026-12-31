@@ -1,0 +1,88 @@
+name: Attach iOS build 76 to App Store version 5.1.0
+on:
+  push:
+    branches: [codex/attach-ios-5-1-0-76]
+    paths: [.github/workflows/attach-ios-76.yml]
+permissions: {}
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ASC_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
+    steps:
+      - name: Save and verify the App Store build relationship
+        run: |
+          ruby <<'RUBY'
+          require 'openssl'
+          require 'base64'
+          require 'json'
+          require 'net/http'
+          require 'uri'
+
+          def b64(data)
+            Base64.urlsafe_encode64(data, padding: false)
+          end
+
+          def apple(path, query: {}, method: 'GET', body: nil)
+            now = Time.now.to_i
+            head = {alg: 'ES256', kid: ENV.fetch('ASC_ID'), typ: 'JWT'}
+            payload = {iss: ENV.fetch('ASC_ISSUER'), iat: now, exp: now + 600, aud: 'appstoreconnect-v1'}
+            signed = [b64(head.to_json), b64(payload.to_json)].join('.')
+            key = OpenSSL::PKey.read(Base64.decode64(ENV.fetch('ASC_KEY')))
+            der = key.dsa_sign_asn1(OpenSSL::Digest::SHA256.digest(signed))
+            raw = OpenSSL::ASN1.decode(der).value.map { |n| n.value.to_s(2).rjust(32, "\0") }.join
+            uri = URI("https://api.appstoreconnect.apple.com/v1/#{path}")
+            uri.query = URI.encode_www_form(query) unless query.empty?
+            request = Net::HTTP.const_get(method.capitalize).new(uri)
+            request['Authorization'] = "Bearer #{signed}.#{b64(raw)}"
+            if body
+              request['Content-Type'] = 'application/json'
+              request.body = body.to_json
+            end
+            result = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 15, read_timeout: 35) { |http| http.request(request) }
+            unless result.is_a?(Net::HTTPSuccess)
+              errors = JSON.parse(result.body).fetch('errors', []) rescue []
+              abort "Apple API HTTP #{result.code} for #{method} #{path}: #{errors.map { |x| [x['code'], x['title'], x['detail']].compact.join(' ') }.join(' / ')}"
+            end
+            result.body.nil? || result.body.empty? ? {} : JSON.parse(result.body)
+          end
+
+          apps = apple('apps', query: {'filter[bundleId]' => 'com.prayerbook.app'}).fetch('data')
+          abort 'Expected production app 6846332534' unless apps.size == 1 && apps.first['id'] == '6846332534'
+          app = apps.first.fetch('id')
+          result = apple('builds', query: {'filter[app]' => app, 'filter[version]' => '76', 'include' => 'preReleaseVersion'})
+          versions = (result['included'] || []).to_h { |v| [v['id'], v.fetch('attributes')] }
+          builds = result.fetch('data').select do |b|
+            ver = versions[b.dig('relationships','preReleaseVersion','data','id')]
+            ver && ver['version'] == '5.1.0' && ver['platform'] == 'IOS'
+          end
+          abort "Expected one build 5.1.0 (76), found #{builds.size}" unless builds.size == 1
+          build = builds.first
+          attrs = build.fetch('attributes')
+          puts "Build 5.1.0 (76), processing #{attrs['processingState']}"
+          abort 'Build is not eligible' unless attrs['processingState'] == 'VALID' && attrs['expired'] == false
+          drafts = apple("apps/#{app}/appStoreVersions", query: {'filter[platform]' => 'IOS', 'filter[versionString]' => '5.1.0'}).fetch('data')
+          abort 'Ambiguous App Store version' if drafts.size > 1
+          version = drafts.first
+          if version.nil?
+            version = apple('appStoreVersions', method: 'POST', body: {data: {
+              type: 'appStoreVersions', attributes: {platform: 'IOS', versionString: '5.1.0', releaseType: 'MANUAL'},
+              relationships: {app: {data: {type: 'apps', id: app}}}
+            }}).fetch('data')
+            puts 'Created iOS App Store version 5.1.0'
+          end
+          vid = version.fetch('id')
+          state = version.dig('attributes','appVersionState') || version.dig('attributes','appStoreState')
+          path = "appStoreVersions/#{vid}/relationships/build"
+          current = apple(path)['data']
+          if current&.fetch('id') != build.fetch('id')
+            abort "App Store version is not an editable draft: #{state}" unless %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED].include?(state)
+            apple(path, method: 'PATCH', body: {data: {type: 'builds', id: build.fetch('id')}})
+          end
+          confirmed = apple(path).fetch('data')
+          abort 'Build relationship verification failed' unless confirmed.fetch('id') == build.fetch('id')
+          puts "Verified version #{vid} has build #{confirmed.fetch('id')}, version state #{state}"
+          RUBY
