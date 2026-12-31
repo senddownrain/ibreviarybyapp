@@ -1,0 +1,92 @@
+name: Upload verified iOS 5.1.0 (76) to TestFlight
+on:
+  push:
+    branches: [codex/upload-ios-5-1-0-76]
+    paths: [.github/workflows/upload-ios-76.yml]
+permissions: {}
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/codex/upload-ios-5-1-0-76'
+    runs-on: macos-15
+    timeout-minutes: 22
+    env:
+      ARTIFACT_URL: ${{ secrets.IOS76_ARTIFACT_SOURCE }}
+      ASC_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
+    steps:
+      - name: Verify IPA and upload to Apple
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          export API_KEY_FILE="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_ID}.p8"
+          trap 'rm -f -- "$API_KEY_FILE" "$RUNNER_TEMP/76.ipa"' EXIT
+          printf %s "$ASC_KEY" | base64 --decode > "$API_KEY_FILE"
+          unset ASC_KEY
+          cat > "$RUNNER_TEMP/check_apple.rb" <<'RUBY'
+          require 'openssl'
+          require 'base64'
+          require 'json'
+          require 'net/http'
+          require 'uri'
+          def b64(data)
+            Base64.urlsafe_encode64(data, padding: false)
+          end
+          def lookup(path, query)
+            k = OpenSSL::PKey.read(File.read(ENV.fetch('API_KEY_FILE')))
+            now = Time.now.to_i
+            head = {alg: 'ES256', kid: ENV.fetch('ASC_ID'), typ: 'JWT'}
+            payload = {iss: ENV.fetch('ASC_ISSUER'), iat: now, exp: now + 600, aud: 'appstoreconnect-v1'}
+            signed = [b64(head.to_json), b64(payload.to_json)].join('.')
+            der = k.dsa_sign_asn1(OpenSSL::Digest::SHA256.digest(signed))
+            raw = OpenSSL::ASN1.decode(der).value.map { |n| n.value.to_s(2).rjust(32, "\0") }.join
+            uri = URI("https://api.appstoreconnect.apple.com/v1/#{path}")
+            uri.query = URI.encode_www_form(query)
+            result = Net::HTTP.get_response(uri, 'Authorization' => "Bearer #{signed}.#{b64(raw)}")
+            abort "Apple API HTTP #{result.code}" unless result.is_a?(Net::HTTPSuccess)
+            JSON.parse(result.body)
+          end
+          apps = lookup('apps', 'filter[bundleId]' => 'com.prayerbook.app').fetch('data')
+          abort 'Expected precisely one Apple app' unless apps.size == 1
+          app = apps.first.fetch('id')
+          puts "App Store Connect app ID #{app}"
+          result = lookup('builds', 'filter[app]' => app, 'filter[version]' => '76', 'include' => 'preReleaseVersion')
+          versions = (result['included'] || []).to_h { |v| [v['id'], v.fetch('attributes')] }
+          builds = result.fetch('data').select do |b|
+            ver = versions[b.dig('relationships','preReleaseVersion','data','id')]
+            ver && ver['version'] == '5.1.0' && ver['platform'] == 'IOS'
+          end
+          abort 'More than one matching Apple build' if builds.size > 1
+          if builds.empty?
+            puts 'BUILD_ABSENT'
+          else
+            b = builds.first
+            puts "APPLE_BUILD #{b.fetch('id')} #{b.dig('attributes','processingState')}"
+          end
+          RUBY
+          current=$(ruby "$RUNNER_TEMP/check_apple.rb")
+          printf '%s\n' "$current"
+          if ! grep -Fxq BUILD_ABSENT <<<"$current"; then
+            exit 0
+          fi
+          curl --fail --silent --location --retry 2 --proto '=https' --proto-redir '=https' --output "$RUNNER_TEMP/76.ipa" "$ARTIFACT_URL" || { echo 'Codemagic download failed'; exit 1; }
+          echo "afcf6b0da7a3ae3e3e7538ad8020389070d3b6ae5b2d787654959b2e0d8e128d  $RUNNER_TEMP/76.ipa" | shasum -a 256 -c
+          python3 - "$RUNNER_TEMP/76.ipa" <<'PY'
+          import sys, plistlib, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as ipa:
+              names = [name for name in ipa.namelist() if name.startswith('Payload/') and name.count('/') == 2 and name.endswith('.app/Info.plist')]
+              assert len(names) == 1
+              info = plistlib.loads(ipa.read(names[0]))
+              assert tuple(info[key] for key in ('CFBundleIdentifier', 'CFBundleShortVersionString', 'CFBundleVersion')) == ('com.prayerbook.app', '5.1.0', '76')
+          PY
+          xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/76.ipa" --apiKey "$ASC_ID" --apiIssuer "$ASC_ISSUER"
+          for attempt in {1..18}; do
+            current=$(ruby "$RUNNER_TEMP/check_apple.rb")
+            printf '%s\n' "$current"
+            if grep -Eq '^APPLE_BUILD .* VALID$' <<<"$current"; then exit 0; fi
+            if grep -Eq '^APPLE_BUILD .* (INVALID|FAILED)$' <<<"$current"; then exit 1; fi
+            sleep 35
+          done
+          echo 'Apple accepted the upload; processing still pending'
