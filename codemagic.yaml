@@ -202,9 +202,11 @@ workflows:
       - build/dev-ios/flutter-build.log
 
   ios-production-build:
-    name: iOS production IPA (build only)
+    name: iOS production IPA and TestFlight upload
     instance_type: mac_mini_m2
     max_build_duration: 60
+    integrations:
+      app_store_connect: MyBrev App Store Connect
     environment:
       flutter: 3.41.4
       xcode: '26.2'
@@ -241,3 +243,46 @@ workflows:
     artifacts:
       - build/production-ios/*.ipa
       - build/production-ios/release-evidence.json
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
+
+  ios-production-upload-76:
+    name: Upload existing iOS 5.1.0 (76) to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    integrations:
+      app_store_connect: MyBrev App Store Connect
+    scripts:
+      - name: Download and verify the existing signed IPA
+        script: |
+          set -euo pipefail
+          mkdir -p upload
+          curl --silent --fail --location --retry 2 --proto '=https' --proto-redir '=https' \
+            --output upload/Malitounik-5.1.0-76.ipa "${IOS76_DOWNLOAD_URL:?Missing authorized artifact URL}"
+          unset IOS76_DOWNLOAD_URL
+          echo 'afcf6b0da7a3ae3e3e7538ad8020389070d3b6ae5b2d787654959b2e0d8e128d  upload/Malitounik-5.1.0-76.ipa' | shasum -a 256 -c
+          python3 - <<'PY'
+          import plistlib
+          import zipfile
+          with zipfile.ZipFile('upload/Malitounik-5.1.0-76.ipa') as archive:
+              names = [name for name in archive.namelist()
+                       if name.startswith('Payload/') and name.count('/') == 2
+                       and name.endswith('.app/Info.plist')]
+              if len(names) != 1:
+                  raise SystemExit('Expected one application Info.plist')
+              info = plistlib.loads(archive.read(names[0]))
+              fields = ('CFBundleIdentifier', 'CFBundleShortVersionString', 'CFBundleVersion')
+              if tuple(info[key] for key in fields) != ('com.prayerbook.app', '5.1.0', '76'):
+                  raise SystemExit('IPA bundle ID or version mismatch')
+          print('Verified production IPA com.prayerbook.app 5.1.0 (76)')
+          PY
+    artifacts:
+      - upload/Malitounik-5.1.0-76.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
