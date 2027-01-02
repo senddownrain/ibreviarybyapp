@@ -1,5 +1,33 @@
 part of 'firebase_priest_access.dart';
 
+const _exclusiveRoot = 'accessExclusiveV2/catalog/';
+final _exclusiveId = RegExp(r'^sx-[a-f0-9]{32}$');
+final _exclusiveSet = RegExp(r'^sx-[a-f0-9]{32}-[1-9][0-9]*$');
+
+@visibleForTesting
+AccessIndexPage exclusiveIndexPage(
+  Map<String, dynamic>? index,
+  String setId,
+  AccessContentKind kind,
+  int pageSize,
+  String? after,
+) {
+  final ids = index?[kind.name];
+  if (!_exclusiveSet.hasMatch(setId) ||
+      index?['allowedSets'] is! List ||
+      !(index!['allowedSets'] as List).contains(setId) ||
+      ids is! List ||
+      !ids.every((id) => id is String && _exclusiveId.hasMatch(id))) {
+    throw const PriestAccessException('ACCESS_REQUIRED');
+  }
+  final page = ids
+      .cast<String>()
+      .where((id) => after == null || id.compareTo(after) > 0)
+      .take(pageSize)
+      .toList(growable: false);
+  return (ids: page, cursor: page.length == pageSize ? page.last : null);
+}
+
 /// Reads what a disabled profile denies. Firestore reports a failed App Check
 /// with the same `permission-denied`, so the denial counts as lost rights only
 /// if the device can still read its own grant right after it. Otherwise
@@ -26,14 +54,77 @@ class _FirebaseAccessSetsV2
   final FirebasePriestAccess _owner;
   static const _timeout = FirebasePriestAccess._timeout;
   bool _s1Confirmed = false;
+  String? _exclusiveUid;
+  String? _exclusiveProfile;
+  bool get _enabled =>
+      _owner._app?.options.projectId == 'malitounik-dev' &&
+      !const bool.fromEnvironment('PRIEST_USE_EMULATORS');
+
+  // Use the named device credentials for the existing V2 callable. Neither
+  // a proof nor a decrypted response enters the Firestore persistence layer.
+  Future<Map<String, dynamic>> _call(Map<String, dynamic> data) async {
+    final app = _owner._app!;
+    final user = _owner._auth?.currentUser;
+    if (!_enabled || user == null || !user.isAnonymous) {
+      throw const PriestAccessException('ACCESS_REQUIRED');
+    }
+    final token = await user.getIdToken();
+    final check = await FirebaseAppCheckPlatform.instanceFor(
+      app: app,
+    ).getToken(false);
+    if (token == null || check == null || check.isEmpty) {
+      throw const PriestAccessException('SERVICE_UNAVAILABLE');
+    }
+    _owner._own(user.uid);
+    final http.Response response;
+    try {
+      response = await _owner._catalogHttp
+          .post(
+            Uri.https(
+              'europe-west1-${app.options.projectId}.cloudfunctions.net',
+              '/accessCodesV2Admin',
+            ),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'X-Firebase-AppCheck': check,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'data': {...data, 'scope': 'superadmin_only'},
+            }),
+          )
+          .timeout(_timeout);
+    } on http.ClientException {
+      throw const PriestAccessException('OFFLINE');
+    }
+    _owner._own(user.uid);
+    if (response.statusCode == 403) {
+      throw const PriestAccessException('ACCESS_REQUIRED');
+    }
+    if (response.statusCode == 429) {
+      throw const PriestAccessException('QUOTA_EXHAUSTED');
+    }
+    if (response.statusCode != 200) {
+      throw const PriestAccessException('SERVICE_UNAVAILABLE');
+    }
+    final result = jsonDecode(utf8.decode(response.bodyBytes))['result'];
+    if (result is! Map<String, dynamic>) {
+      throw const PriestAccessException('SERVICE_UNAVAILABLE');
+    }
+    return result;
+  }
 
   platform.FirebaseFirestorePlatform get _db => _owner._privateDb!;
   platform.DocumentReferencePlatform get _mode =>
       _db.doc('priestContentControl/accessSetsV2');
-  platform.DocumentReferencePlatform _grant(String uid) =>
-      _db.doc('accessDeviceGrantsV2/$uid');
-  platform.DocumentReferencePlatform _entitlements(String profileId) =>
-      _db.doc('accessProfilesV2/$profileId/client/entitlements');
+  platform.DocumentReferencePlatform _grant(String uid, {bool? exclusive}) {
+    final root = (exclusive ?? (_exclusiveUid == uid)) ? _exclusiveRoot : '';
+    return _db.doc('${root}accessDeviceGrantsV2/$uid');
+  }
+
+  platform.DocumentReferencePlatform _entitlements(String profileId) => _db.doc(
+    '${_exclusiveId.hasMatch(profileId) ? _exclusiveRoot : ''}accessProfilesV2/$profileId/client/entitlements',
+  );
 
   Map<String, dynamic>? _data(platform.DocumentSnapshotPlatform snapshot) {
     if (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites) {
@@ -106,10 +197,22 @@ class _FirebaseAccessSetsV2
   @override
   Future<AccessV2Grant?> readGrant(String uid) => _owner._run(() async {
     _owner._own(uid);
-    return _grantData(
-      _data(await _owner._get('auth.v2Grant', _grant(uid))),
-      uid,
+    var data = _data(
+      await _owner._get('auth.v2Grant', _grant(uid, exclusive: false)),
     );
+    final exclusive = data == null && _enabled;
+    if (exclusive) {
+      data = _data(
+        await _owner._get('auth.v2Grant', _grant(uid, exclusive: true)),
+      );
+    }
+    _owner._own(uid);
+    final grant = _grantData(data, uid);
+    _exclusiveUid = exclusive && grant != null ? uid : null;
+    _exclusiveProfile = _exclusiveUid == uid
+        ? (data?['profileId'] as String?)
+        : null;
+    return grant;
   }, readingGrant: true);
 
   @override
@@ -121,6 +224,16 @@ class _FirebaseAccessSetsV2
     if (!grant.active) return null;
     // Legacy entitlement is verified independently and can remain available.
     return readUnlessRightsDenied(() async {
+      if (_exclusiveUid == uid) {
+        final id = _exclusiveProfile;
+        if (id == null || !_exclusiveId.hasMatch(id)) {
+          throw const PriestAccessException('GRANT_UNREADABLE');
+        }
+        return _entitlementData(
+          _data(await _owner._get('auth.entitlements', _entitlements(id))),
+          id,
+        );
+      }
       final code = _data(
         await _owner._get(
           'auth.codeProfile',
@@ -150,6 +263,28 @@ class _FirebaseAccessSetsV2
       if (previous != null) {
         _confirm(previous, code.codeId);
         return;
+      }
+      if (_enabled && code.canonical.startsWith('EXCLUSIVE-')) {
+        try {
+          await _call({
+            'action': 'activate',
+            'codeId': code.codeId,
+            'activationProof': accessSetsV2CodeProof(code.canonical),
+            'deviceName': deviceName.isEmpty ? 'Flutter' : deviceName,
+            'client': 'Flutter',
+            'platform': kIsWeb ? 'Web' : defaultTargetPlatform.name,
+          });
+          _confirm(await readGrant(uid), code.codeId);
+          return;
+        } on PriestAccessException catch (error) {
+          final confirmed = await readGrant(uid);
+          if (confirmed != null) {
+            _confirm(confirmed, code.codeId);
+            return;
+          }
+          // Older ordinary codes can have the same prefix.
+          if (error.code != 'ACCESS_REQUIRED') rethrow;
+        }
       }
       Object? commitError;
       try {
@@ -230,6 +365,15 @@ class _FirebaseAccessSetsV2
     if (!accessSetId.hasMatch(setId) || pageSize < 1 || pageSize > 100) {
       throw const PriestAccessException('SERVICE_UNAVAILABLE');
     }
+    if (_enabled && _exclusiveSet.hasMatch(setId)) {
+      final index = _data(
+        await _owner._get(
+          'index.${kind.name}',
+          _entitlements(setId.substring(0, 35)),
+        ),
+      );
+      return exclusiveIndexPage(index, setId, kind, pageSize, after);
+    }
     var query = _db
         .collection('accessSetsV2/$setId/${kind.name}')
         .orderBy([
@@ -251,6 +395,20 @@ class _FirebaseAccessSetsV2
     String id,
   ) => _owner._run(() async {
     if (id.isEmpty || id.contains('/')) return null;
+    if (_enabled && _exclusiveId.hasMatch(id)) {
+      if (_exclusiveUid == null) return null;
+      try {
+        final row = await _call({
+          'action': 'read',
+          'kind': kind.name,
+          'id': id,
+        });
+        return {...row, 'effectivePriestOnly': true};
+      } on PriestAccessException catch (error) {
+        if (error.code == 'ACCESS_REQUIRED') return null;
+        rethrow;
+      }
+    }
     try {
       final data = _data(
         await _owner._get(
@@ -281,7 +439,10 @@ class _FirebaseAccessSetsV2
     AccessContentKind kind,
     String id,
   ) => _owner._run(() async {
-    if (const bool.fromEnvironment('PRIEST_USE_EMULATORS')) return null;
+    if (_exclusiveId.hasMatch(id) ||
+        const bool.fromEnvironment('PRIEST_USE_EMULATORS')) {
+      return null;
+    }
     final user = _owner._auth?.currentUser;
     if (user == null) throw const PriestAccessException('ACCESS_REQUIRED');
     final token = await user.getIdToken();
