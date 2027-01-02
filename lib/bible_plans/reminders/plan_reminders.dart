@@ -159,8 +159,17 @@ class PlanReminders extends ChangeNotifier {
 
   String get _today => isoOf(_ref.read(biblePlanClockProvider)().toLocal());
 
-  Future<ReadingDestination?> _next(BiblePlanStore store, String id) async {
-    final session = await store.session(id);
+  Future<ReadingDestination?> _next(
+    BiblePlanStore store,
+    String id, {
+    bool opening = false,
+  }) async {
+    final session = opening
+        ? await store.readingSession(
+            id,
+            () => _ref.read(biblePlanCatalogProvider.future),
+          )
+        : await store.session(id);
     if (store.activeRun(session.run.planId)?.id != id ||
         store.reminderMinute(id) == null) {
       return null;
@@ -182,7 +191,7 @@ class PlanReminders extends ChangeNotifier {
     try {
       final store = await _attach();
       if (store.reminderMinute(id) == null) return null;
-      final target = await _next(store, id);
+      final target = await _next(store, id, opening: true);
       return target != null && _from(target).compareTo(_today) <= 0
           ? target
           : null;

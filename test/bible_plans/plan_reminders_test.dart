@@ -17,6 +17,7 @@ import 'package:mybrev_flutter/bible_plans/storage/plan_box.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
+import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 import 'package:mybrev_flutter/novena/novena_providers.dart';
 import 'package:mybrev_flutter/novena/novena_session.dart';
 import 'package:mybrev_flutter/novena/novena_store.dart';
@@ -74,9 +75,12 @@ void main() {
   });
   tearDownAll(Hive.close);
 
-  void launch() {
+  void launch({Future<BiblePlanCatalog> Function()? local}) {
     container = ProviderContainer(
       overrides: [
+        biblePlanCatalogProvider.overrideWith(
+          (_) => local?.call() ?? plans.catalog(),
+        ),
         biblePlanClockProvider.overrideWithValue(() => now),
         biblePlansAvailableProvider.overrideWithValue(true),
         biblePlanStoreProvider.overrideWith((_) async => store),
@@ -144,6 +148,40 @@ void main() {
       container.dispose();
       await store.close();
     });
+
+    test(
+      'BIBLE-07 notification opens corrected day without refreshing the catalog on schedule',
+      () async {
+        final root =
+            jsonDecode(utf8.decode((await plans.catalog()).canonicalBytes))
+                as Map;
+        final plan = root['plans'][0] as Map;
+        plan['revision'] = 2;
+        plan['days'][0]['title'] = 'Праўка';
+        final result = await loadBiblePlanCatalog(
+          jcsBytes(root),
+          corpus: (await plans.corpus(week.corpusSha256))!,
+          expectedCorpusSha256: week.corpusSha256,
+        );
+        expect(result.catalog, isNotNull);
+        container.dispose();
+        var calls = 0;
+        launch(
+          local: () async {
+            calls++;
+            return result.catalog!;
+          },
+        );
+        await reminders.start((_) {});
+        await reminders.set(session.run.id, 500);
+        await reminders.refresh();
+        expect(calls, 0);
+        final target = await reminders.resolve(gateway.alarms.single.token);
+        expect(target!.session.displayDay(target.dayId).title, 'Праўка');
+        expect(calls, 1);
+        expect(store.reminderMinute(session.run.id), 500);
+      },
+    );
 
     test(
       'day one survives travel, midnight, spring shift and a year boundary',

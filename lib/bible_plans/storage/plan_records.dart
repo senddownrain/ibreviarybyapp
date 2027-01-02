@@ -359,7 +359,25 @@ typedef BiblePlanJournal = ({
 
 /// A run together with its pinned, revalidated plan.
 final class BiblePlanSession {
-  const BiblePlanSession(this.run, this.plan);
+  const BiblePlanSession(this.run, this.plan) : _editorial = null;
+  const BiblePlanSession.withEditorial(this.run, this.plan, this._editorial);
+  final BiblePlan? _editorial;
+
+  BiblePlanDay displayDay(String id) {
+    final original = plan.plan.daysById[id]!;
+    final texts = _editorial?.daysById[id];
+    if (texts == null) return original;
+    return BiblePlanDay(
+      id: id,
+      readings: original.readings,
+      groups: original.groups,
+      title: texts.title,
+      before: texts.before,
+      after: texts.after,
+      question: texts.question,
+      prayer: texts.prayer,
+    );
+  }
 
   final BiblePlanRun run;
   final ValidatedBiblePlan plan;

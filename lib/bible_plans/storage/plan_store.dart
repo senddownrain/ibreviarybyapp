@@ -25,6 +25,7 @@ import 'dart:typed_data';
 import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/domain/corpus_index.dart';
+import 'package:mybrev_flutter/bible_plans/domain/editorial.dart';
 import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 import 'package:mybrev_flutter/ordo/dates.dart';
 
@@ -325,6 +326,32 @@ final class BiblePlanStore {
     _sessions[run.planSha256] = plan;
     return BiblePlanSession(run, plan);
   });
+
+  /// Read the local catalog once per opening, outside the storage queue.
+  /// Only the original validated snapshot is cached by session().
+  Future<BiblePlanSession> readingSession(
+    String runId,
+    Future<BiblePlanCatalog> Function() localCatalog,
+  ) async {
+    final pinned = await session(runId);
+    bool active() => activeRun(pinned.run.planId)?.id == runId;
+    if (!active()) return pinned;
+    try {
+      final current = (await localCatalog()).plansById[pinned.run.planId];
+      if (current != null &&
+          await compatibleEditorialRevision(pinned.plan, current) &&
+          active()) {
+        return BiblePlanSession.withEditorial(
+          pinned.run,
+          pinned.plan,
+          current.plan,
+        );
+      }
+    } catch (_) {
+      // A catalog failure must never block access to a valid local snapshot.
+    }
+    return pinned;
+  }
 
   /// Restoring is refused while another run of the plan is active.
   Future<BiblePlanRun> setArchived(
@@ -672,7 +699,9 @@ final class BiblePlanStore {
       updatedAt: now,
       planTitle: current?.planTitle ?? plan!.title,
       dayNumber: current?.dayNumber ?? plan!.days.indexOf(item!) + 1,
-      dayTitle: current == null ? item!.title : current.dayTitle,
+      dayTitle: current == null
+          ? session!.displayDay(dayId).title
+          : current.dayTitle,
       readings:
           current?.readings ??
           [for (final reading in item!.readings) reading.address],

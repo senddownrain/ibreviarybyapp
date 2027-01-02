@@ -31,7 +31,7 @@ void main() {
         'mary-to-jesus-new-year-7':
             '448c17339c09d0be43746661fb85085e8406c0aa32f3f3d817de36d8b9df7a77',
         'bible-365-malitounik':
-            '88fee121b8105c541fba5087a35066be10e07b7c2451f246f3570b5a1295485b',
+            'f1fb4b2ab990b0460604413b67ecd719962ed9893feb3e3c9c2a464460aec5a2',
       },
     );
     final sizes = {
