@@ -414,8 +414,7 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
               : access.legacy?.active == true),
       canAddCode: access == null
           ? (_checkpoint?['canAddCode'] == true)
-          : access.mode == AccessSetsMode.canonical &&
-                (access.legacy == null || access.grant == null),
+          : access.mode == AccessSetsMode.canonical,
     );
   }
 
@@ -939,9 +938,7 @@ class PriestAccessController extends StateNotifier<PriestAccessState> {
             'mode': mode.name,
             'checkedAt': _now().millisecondsSinceEpoch,
             'pending': true,
-            'canAddCode':
-                mode == AccessSetsMode.canonical &&
-                (access?.legacy == null || access?.grant == null),
+            'canAddCode': mode == AccessSetsMode.canonical,
             'publicRevision': _publicTagRevision,
             'protectedRevisions': _protectedTagRevisions,
           };

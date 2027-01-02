@@ -125,6 +125,24 @@ class TestAccessSets implements AccessSetsV2Gateway {
 }
 
 void main() {
+  test(
+    'universal V2 refresh discovers new sets and keeps the private revision',
+    () {
+      final projection = AccessEntitlements('sx-${'0' * 32}', [
+        'sx-${'0' * 32}-2',
+      ], 2);
+      final first = mergeUniversalProjection(projection, ['priest']);
+      final next = mergeUniversalProjection(projection, ['priest', 'new-book']);
+      expect(first.allowedSets, isNot(contains('new-book')));
+      expect(next.allowedSets, containsAll([...first.allowedSets, 'new-book']));
+      expect(next.revision, 2);
+      expect(
+        () => mergeUniversalProjection(projection, ['bad/path']),
+        throwsA(isA<PriestAccessException>()),
+      );
+    },
+  );
+
   test('exclusive V2 projection pages, revision and public boundary', () async {
     final profile = 'sx-${'a' * 32}';
     final set = '$profile-2';

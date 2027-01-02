@@ -4,6 +4,23 @@ const _exclusiveRoot = 'accessExclusiveV2/catalog/';
 final _exclusiveId = RegExp(r'^sx-[a-f0-9]{32}$');
 final _exclusiveSet = RegExp(r'^sx-[a-f0-9]{32}-[1-9][0-9]*$');
 
+// The callable recomputes ordinary membership at each check. Only the
+// exclusive part has a stored projection and a live revision listener.
+@visibleForTesting
+AccessEntitlements mergeUniversalProjection(
+  AccessEntitlements projection,
+  Object? sets,
+) {
+  if (sets is! List ||
+      !sets.every((id) => id is String && accessSetId.hasMatch(id))) {
+    throw const PriestAccessException('SERVICE_UNAVAILABLE');
+  }
+  return AccessEntitlements(projection.profileId, {
+    ...projection.allowedSets,
+    ...sets.cast<String>(),
+  }, projection.revision);
+}
+
 @visibleForTesting
 AccessIndexPage exclusiveIndexPage(
   Map<String, dynamic>? index,
@@ -56,6 +73,7 @@ class _FirebaseAccessSetsV2
   bool _s1Confirmed = false;
   String? _exclusiveUid;
   String? _exclusiveProfile;
+  bool _universal = false;
   bool get _enabled =>
       _owner._app?.options.projectId == 'malitounik-dev' &&
       !const bool.fromEnvironment('PRIEST_USE_EMULATORS');
@@ -200,12 +218,15 @@ class _FirebaseAccessSetsV2
     var data = _data(
       await _owner._get('auth.v2Grant', _grant(uid, exclusive: false)),
     );
-    final exclusive = data == null && _enabled;
-    if (exclusive) {
-      data = _data(
+    var exclusive = false;
+    if (_enabled && data?['status'] != 'active') {
+      final private = _data(
         await _owner._get('auth.v2Grant', _grant(uid, exclusive: true)),
       );
+      exclusive = private != null;
+      data = private ?? data;
     }
+    _universal = exclusive && data?['universal'] == true;
     _owner._own(uid);
     final grant = _grantData(data, uid);
     _exclusiveUid = exclusive && grant != null ? uid : null;
@@ -229,10 +250,16 @@ class _FirebaseAccessSetsV2
         if (id == null || !_exclusiveId.hasMatch(id)) {
           throw const PriestAccessException('GRANT_UNREADABLE');
         }
-        return _entitlementData(
+        final projection = _entitlementData(
           _data(await _owner._get('auth.entitlements', _entitlements(id))),
           id,
         );
+        if (!_universal) return projection;
+        final catalog = await _call({
+          'action': 'catalogSets',
+          'codeId': grant.codeId,
+        });
+        return mergeUniversalProjection(projection, catalog['sets']);
       }
       final code = _data(
         await _owner._get(
@@ -260,14 +287,16 @@ class _FirebaseAccessSetsV2
     () async {
       _owner._own(uid);
       final previous = await readGrant(uid);
-      if (previous != null) {
+      final universal = _enabled && code.canonical.startsWith('UNIVERSAL-');
+      if (previous != null && (!universal || previous.codeId == code.codeId)) {
         _confirm(previous, code.codeId);
         return;
       }
-      if (_enabled && code.canonical.startsWith('EXCLUSIVE-')) {
+      if (universal || (_enabled && code.canonical.startsWith('EXCLUSIVE-'))) {
         try {
           await _call({
             'action': 'activate',
+            if (previous != null) 'replaceCodeId': previous.codeId,
             'codeId': code.codeId,
             'activationProof': accessSetsV2CodeProof(code.canonical),
             'deviceName': deviceName.isEmpty ? 'Flutter' : deviceName,
@@ -561,11 +590,13 @@ class _FirebaseAccessSetsV2
         );
         if (entitlements != null) {
           final profileId = entitlements.profileId;
-          listen(
-            'watch.entitlements',
-            _entitlements(profileId),
-            (data) => entitlements.matches(_entitlementData(data, profileId)),
-          );
+          final universal = _universal;
+          listen('watch.entitlements', _entitlements(profileId), (data) {
+            final latest = _entitlementData(data, profileId);
+            return universal
+                ? latest.revision == entitlements.revision
+                : entitlements.matches(latest);
+          });
         }
         subscriptions.add(
           _owner._auth!.idTokenChanges().listen((user) {
