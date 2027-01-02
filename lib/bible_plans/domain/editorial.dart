@@ -41,7 +41,7 @@ Future<bool> compatibleEditorialRevision(
           jcsEncode(pinned.bookIdsByVersion)) {
     return false;
   }
-  final pair = (pinned.canonicalBytes, candidate.canonicalBytes);
+  final pair = (pinned.scheduleBytes, candidate.scheduleBytes);
   // Keep the full annual comparison off the UI isolate.
   if (pair.$1.length + pair.$2.length > 64 * 1024) return compute(_equal, pair);
   return _equal(pair);

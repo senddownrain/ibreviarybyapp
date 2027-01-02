@@ -13,6 +13,8 @@ import 'model.dart';
 import 'range.dart';
 import 'strict_json.dart';
 
+part 'packages.dart';
+
 enum BiblePlanCatalogSource { draft, published, approvedArchive }
 
 final class BiblePlanCatalog {
@@ -36,6 +38,22 @@ final class BiblePlanCatalog {
   final Uint8List canonicalBytes;
   final String sha256;
 
+  BiblePlanCatalog withPackages(List<ValidatedBiblePlan> additions) {
+    final ids = plansById.keys.toSet();
+    for (final item in additions) {
+      _require(ids.add(item.plan.id) && item.corpusSha256 == corpusSha256);
+    }
+    // Preserve the v1 envelope used by the legacy transport.
+    return additions.isEmpty
+        ? this
+        : BiblePlanCatalog._(
+            [...plans, ...additions],
+            recommendations,
+            corpusSha256,
+            canonicalBytes,
+          );
+  }
+
   List<ValidatedBiblePlan> recommendedFirst(DateTime localDate) {
     final active = {
       for (final item in recommendations)
@@ -51,9 +69,20 @@ final class BiblePlanCatalog {
 /// Data for a local plan snapshot. The 01K schema, locale and book map
 /// apply to every result of this loader.
 final class ValidatedBiblePlan {
-  ValidatedBiblePlan._(this.plan, Uint8List bytes, this._corpus)
-    : canonicalBytes = bytes.asUnmodifiableView(),
-      planSha256 = sha256Hex(bytes);
+  final Uint8List scheduleBytes;
+  final Map<String, Uint8List> objects;
+  ValidatedBiblePlan._(
+    this.plan,
+    Uint8List bytes,
+    this._corpus, {
+    Uint8List? schedule,
+    Map<String, Uint8List> objects = const {},
+  }) : scheduleBytes = (schedule ?? bytes).asUnmodifiableView(),
+       objects = Map.unmodifiable(
+         objects.map((k, v) => MapEntry(k, v.asUnmodifiableView())),
+       ),
+       canonicalBytes = bytes.asUnmodifiableView(),
+       planSha256 = sha256Hex(bytes);
 
   final BiblePlan plan;
   final Uint8List canonicalBytes;

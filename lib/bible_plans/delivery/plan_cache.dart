@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:hive/hive.dart';
 import 'package:mybrev_flutter/services/mobile_environment.dart';
+import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
+import 'package:mybrev_flutter/bible_plans/domain/corpus_index.dart';
 
 /// Which slot is in use. [previous] is the pointer of the other slot.
 typedef BiblePlanCacheState = ({
@@ -25,6 +27,38 @@ abstract interface class BiblePlanCache {
 /// a write relies on. It holds public catalogs only, no personal records.
 final class HiveBiblePlanCache implements BiblePlanCache {
   static const boxName = '${projectPrefix}bible_plans_delivery_v1';
+
+  BiblePackageStore? _packages;
+  BiblePackageStore packages(BiblePlanCorpusIndex corpus) {
+    final existing = _packages;
+    if (existing != null &&
+        existing.corpus.corpusSha256 == corpus.corpusSha256) {
+      return existing;
+    }
+    final prefix = 'v2:${corpus.corpusSha256}:';
+    return _packages = BiblePackageStore(
+      (key, limit) async {
+        final value = await (await _box).get('v2:blob:$key');
+        if (value is! List<int> || value.length > limit) return null;
+        return Uint8List.fromList(value);
+      },
+      (key, bytes) async {
+        final box = await _box;
+        await box.put('v2:blob:$key', bytes);
+        await box.flush();
+      },
+      (id) async {
+        final state = await (await _box).get('$prefix$id');
+        return state is List ? state.whereType<String>().take(2).toList() : [];
+      },
+      (id, roots) async {
+        final box = await _box;
+        await box.put('$prefix$id', roots);
+        await box.flush();
+      },
+      corpus,
+    );
+  }
 
   Future<LazyBox>? _opening;
   Future<LazyBox> get _box async {

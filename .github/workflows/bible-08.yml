@@ -16,5 +16,5 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: flutter analyze --no-pub lib/bible_plans test/bible_plans/legacy_test.dart
-      - run: flutter test --no-pub test/bible_plans/legacy_test.dart test/bible_plans/editorial_test.dart test/bible_plans/plan_store_test.dart test/bible_plans/plan_reminders_test.dart test/bible_plans/plan_journey_test.dart test/bible_plans/plan_journal_test.dart
+      - run: flutter analyze --no-pub lib/bible_plans test/bible_plans/legacy_test.dart test/bible_plans/packages_test.dart
+      - run: flutter test --no-pub test/bible_plans/legacy_test.dart test/bible_plans/packages_test.dart test/bible_plans/editorial_test.dart test/bible_plans/plan_store_test.dart test/bible_plans/plan_reminders_test.dart test/bible_plans/plan_journey_test.dart test/bible_plans/plan_journal_test.dart

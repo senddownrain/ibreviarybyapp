@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/domain/corpus_index.dart';
-import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 
 import 'legacy_dev.dart';
 
@@ -81,21 +80,34 @@ class BundledBiblePlans {
   }
 
   /// DEV previews are local. Published revisions keep priority by ID.
-  Future<BiblePlanCatalog> withLegacyDrafts(BiblePlanCatalog current) async {
-    final raw =
-        jsonDecode(utf8.decode(current.canonicalBytes)) as Map<String, dynamic>;
-    final plans = raw['plans'] as List;
-    final drafts = jsonDecode(legacyDevJson) as List;
-    plans.addAll(drafts.where((p) => !current.plansById.containsKey(p['id'])));
-    if (plans.length == current.plans.length) return current;
-    final index = await corpus(current.corpusSha256);
-    if (index == null) return current;
-    final result = await loadBiblePlanCatalog(
-      jcsBytes(raw),
-      corpus: index,
-      expectedCorpusSha256: current.corpusSha256,
-    );
-    return result.catalog ?? current;
+  Future<BiblePlanCatalog> withLegacyDrafts(
+    BiblePlanCatalog current, {
+    BiblePackageStore Function(BiblePlanCorpusIndex)? cache,
+  }) async {
+    final edition = await corpus(current.corpusSha256);
+    if (edition == null) return current;
+    Future<Uint8List?> read(String sha, int limit) async =>
+        utf8.encode(legacyObjects[sha]!);
+    final index = await BiblePackageIndex.open(legacyRoot, read, edition);
+    final store = cache?.call(edition);
+    final additions = <ValidatedBiblePlan>[];
+    for (final id in index.entries.keys) {
+      if (!current.plansById.containsKey(id)) {
+        try {
+          additions.add(
+            await (store?.install(index, id, read) ?? index.load(id, read)),
+          );
+        } catch (_) {
+          final prior = await store?.saved(id);
+          if (prior != null) {
+            additions.add(prior);
+          } else {
+            additions.add(await index.load(id, read));
+          }
+        }
+      }
+    }
+    return current.withPackages(additions);
   }
 
   Future<Uint8List> _read(String asset) async {

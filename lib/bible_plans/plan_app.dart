@@ -61,9 +61,15 @@ List<Override> biblePlanAppOverrides({bool? supported}) => [
   biblePlanNotesEnabledProvider.overrideWithValue(supported ?? _supported),
   biblePlanCatalogProvider.overrideWith((ref) async {
     final bundled = ref.watch(_bundledPlansProvider);
+    final cache = ref.watch(biblePlanCacheProvider);
     final current =
         await ref.watch(_deliveryProvider)?.saved() ?? await bundled.catalog();
-    if (devMobile) return bundled.withLegacyDrafts(current);
+    if (devMobile) {
+      return bundled.withLegacyDrafts(
+        current,
+        cache: cache is HiveBiblePlanCache ? cache.packages : null,
+      );
+    }
     return current;
   }),
   biblePlanCatalogCheckProvider.overrideWith((ref) {

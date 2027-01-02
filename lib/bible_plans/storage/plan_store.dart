@@ -258,6 +258,14 @@ final class BiblePlanStore {
 
   Future<void> _pin(ValidatedBiblePlan plan) async {
     final sha = plan.planSha256;
+    for (final entry in plan.objects.entries) {
+      final key = 'v2:${entry.key}';
+      await _guard(() => _box.writeBlob(key, utf8.decode(entry.value)));
+      final saved = await _box.readBlob(key);
+      if (saved == null || sha256Hex(utf8.encode(saved)) != entry.key) {
+        _fail(BiblePlanStoreError.write);
+      }
+    }
     if (await _pinned(sha) != null) return;
     final text = utf8.decode(plan.canonicalBytes);
     var count = 0;
@@ -311,13 +319,27 @@ final class BiblePlanStore {
     if (bytes == null) _fail(BiblePlanStoreError.corrupt);
     final corpus = await _corpus(run.corpusSha256);
     if (corpus == null) _fail(BiblePlanStoreError.corpusUnavailable);
-    final result = await restoreBiblePlanSnapshot(
-      bytes,
-      expectedPlanSha256: run.planSha256,
-      corpus: corpus,
-      expectedCorpusSha256: run.corpusSha256,
-    );
-    final plan = result.catalog?.plans.single;
+    ValidatedBiblePlan? plan;
+    if (bytes.length <= 8192 &&
+        (jsonDecode(utf8.decode(bytes)) as Map)['format'] == 2) {
+      try {
+        plan = await readPlanPackage(run.planSha256, (sha, limit) async {
+          if (sha == run.planSha256) return bytes;
+          final value = await _box.readBlob('v2:$sha');
+          return value == null ? null : utf8.encode(value);
+        }, corpus);
+      } catch (_) {
+        _fail(BiblePlanStoreError.corrupt);
+      }
+    } else {
+      final result = await restoreBiblePlanSnapshot(
+        bytes,
+        expectedPlanSha256: run.planSha256,
+        corpus: corpus,
+        expectedCorpusSha256: run.corpusSha256,
+      );
+      plan = result.catalog?.plans.single;
+    }
     if (plan == null ||
         plan.plan.id != run.planId ||
         plan.plan.revision != run.revision ||
