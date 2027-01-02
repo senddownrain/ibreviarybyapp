@@ -128,7 +128,11 @@ final pendingBiblePlansProvider = FutureProvider<int>((ref) async {
   for (final item in active) {
     final due = item.run.calendarDay(today);
     if (due <= 0) continue;
-    if (item.closedDays < due) {
+    if (item.run.cyclic) {
+      if (store.currentCycle(item.run.id) < due) count++;
+      continue;
+    }
+    if (item.closedDays < due && !item.run.hasRest) {
       count++;
       continue;
     }
@@ -137,7 +141,9 @@ final pendingBiblePlansProvider = FutureProvider<int>((ref) async {
       final session = await store.session(item.run.id);
       if (session.plan.plan.days
           .take(due)
-          .any((day) => !store.day(item.run.id, day.id).closed)) {
+          .any(
+            (day) => !day.isRest && !store.day(item.run.id, day.id).closed,
+          )) {
         count++;
       }
     } on BiblePlanStoreException {

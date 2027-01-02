@@ -34,6 +34,7 @@ String biblePlanReadingLabel(
 /// The readings of a whole day in one line for lists: «Роду 1–2 · Псальм 19».
 /// Whole chapters that follow each other are joined.
 String biblePlanDaySummary(BiblePlanDay day, BiblePlanVersion version) {
+  if (day.isRest) return 'Дзень адпачынку';
   final result = <String>[];
   BiblePlanAddress? first;
   BiblePlanAddress? last;

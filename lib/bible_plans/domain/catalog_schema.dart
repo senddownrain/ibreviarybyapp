@@ -167,8 +167,14 @@ BiblePlanDay readBiblePlanDay(
     raw,
     path,
     {'id', 'readings'},
-    {'groups', 'title', 'before', 'after', 'question', 'prayer'},
+    {'groups', 'rest', 'title', 'before', 'after', 'question', 'prayer'},
   );
+  if (raw.containsKey('rest') &&
+      (raw['rest'] != true ||
+          readings.isNotEmpty ||
+          raw.containsKey('groups'))) {
+    rejectBiblePlan('READINGS', path);
+  }
   final groups = <BiblePlanGroup>[];
   if (raw.containsKey('groups')) {
     final rawGroups = planList(
@@ -229,6 +235,20 @@ BiblePlan readBiblePlan(
       .where((kind) => kind.name == raw['kind'])
       .firstOrNull;
   if (kind == null) rejectBiblePlan('KIND', '$path/kind');
+  if (days.isNotEmpty && days.every((day) => day.isRest))
+    rejectBiblePlan('READINGS', path);
+  if (kind == BiblePlanKind.cyclic && days.isNotEmpty) {
+    final counts = List.filled(8, 0);
+    for (final day in days) {
+      final match = RegExp(r'^g([1-8])-p([0-9]{4})$').firstMatch(day.id);
+      if (match == null ||
+          ++counts[int.parse(match[1]!) - 1] != int.parse(match[2]!) ||
+          day.readings.length != 1 ||
+          day.groups.isNotEmpty)
+        rejectBiblePlan('READINGS', path);
+    }
+    if (counts.contains(0)) rejectBiblePlan('READINGS', path);
+  }
   return BiblePlan(
     id: id,
     revision: _number(raw['revision'], '$path/revision', 'REVISION'),

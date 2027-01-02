@@ -200,7 +200,10 @@ class _ActiveCardState extends ConsumerState<_ActiveCard> {
           style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 10),
-        BiblePlanProgress(done: widget.item.closedDays, total: run.dayCount),
+        if (run.cyclic)
+          Text('Завершана дзён: ${widget.item.closedDays}')
+        else
+          BiblePlanProgress(done: widget.item.closedDays, total: run.dayCount),
         const SizedBox(height: 14),
         FilledButton(
           key: Key('bible-plan-continue-${run.planId}'),
@@ -252,7 +255,9 @@ class _PlanCard extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Дзён у плане: ${plan.plan.days.length}',
+          plan.plan.cyclic
+              ? 'Бестэрміновы план'
+              : 'Дзён у плане: ${plan.plan.days.length}',
           style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
       ],
@@ -282,7 +287,7 @@ class _HistoryCard extends ConsumerWidget {
           title: Text(item.run.title),
           subtitle: Text(
             '${completed ? 'Завершаны' : 'У архіве'} · '
-            'дзён: ${item.closedDays} з ${item.run.dayCount}',
+            'дзён: ${item.closedDays}${item.run.cyclic ? '' : ' з ${item.run.dayCount}'}',
           ),
           onTap: () async {
             final session = await runBiblePlanChange(
@@ -346,7 +351,7 @@ class _BiblePlanAboutScreenState extends ConsumerState<BiblePlanAboutScreen> {
       context,
       BiblePlanDayScreen(
         session: session,
-        dayId: session.plan.plan.days.first.id,
+        dayId: session.plan.plan.dayAt(0).id,
       ),
     );
   }
@@ -412,8 +417,11 @@ class _BiblePlanAboutScreenState extends ConsumerState<BiblePlanAboutScreen> {
             'знікнуць, калі выдаліць праграму.',
           ),
         ),
-        const PersonalSectionLabel('Дні'),
-        for (var i = 0; i < plan.days.length; i++)
+        if (plan.cyclic)
+          BiblePlanDayRow(number: 1, day: plan.dayAt(0))
+        else
+          const PersonalSectionLabel('Дні'),
+        for (var i = 0; !plan.cyclic && i < plan.days.length; i++)
           BiblePlanDayRow(number: i + 1, day: plan.days[i]),
       ],
     );

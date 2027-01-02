@@ -44,7 +44,7 @@ class _BiblePlanReadingScreenState
 
   String get _runId => widget.session.run.id;
   BiblePlanStore get _store => ref.read(biblePlanStoreProvider).requireValue;
-  BiblePlanDay get _day => widget.session.plan.plan.daysById[widget.dayId]!;
+  BiblePlanDay get _day => widget.session.plan.plan.dayFor(widget.dayId)!;
   List<BiblePlanPart> _parts(int reading) =>
       widget.session.plan.partsFor(widget.dayId, reading, _version);
 

@@ -62,6 +62,7 @@ final class BiblePlanRun {
     required this.corpusSha256,
     required this.title,
     required this.dayCount,
+    this.hasRest = false,
     required this.startedAt,
     this.startedOn,
     this.replaces,
@@ -75,7 +76,10 @@ final class BiblePlanRun {
   final String planSha256;
   final String corpusSha256;
   final String title;
+  // Zero denotes a run without a terminal day.
   final int dayCount;
+  final bool hasRest;
+  bool get cyclic => dayCount == 0;
   final DateTime startedAt;
   // Older runs only stored the instant. New runs keep day one across travel.
   final String? startedOn;
@@ -96,6 +100,7 @@ final class BiblePlanRun {
     corpusSha256: corpusSha256,
     title: title,
     dayCount: dayCount,
+    hasRest: hasRest,
     startedAt: startedAt,
     startedOn: startedOn,
     replaces: replaces,
@@ -112,6 +117,7 @@ final class BiblePlanRun {
     'corpusSha256': corpusSha256,
     'title': title,
     'dayCount': dayCount,
+    if (hasRest) 'hasRest': true,
     'startedAt': startedAt.toIso8601String(),
     'startedOn': ?startedOn,
     'replaces': ?replaces,
@@ -133,6 +139,7 @@ final class BiblePlanRun {
       corpusSha256: json['corpusSha256'] as String,
       title: json['title'] as String,
       dayCount: json['dayCount'] as int,
+      hasRest: json['hasRest'] == true,
       startedAt: _time(json['startedAt'])!,
       startedOn: date,
       replaces: json['replaces'] as String?,
@@ -364,8 +371,8 @@ final class BiblePlanSession {
   final BiblePlan? _editorial;
 
   BiblePlanDay displayDay(String id) {
-    final original = plan.plan.daysById[id]!;
-    final texts = _editorial?.daysById[id];
+    final original = plan.plan.dayFor(id)!;
+    final texts = _editorial?.dayFor(id);
     if (texts == null) return original;
     return BiblePlanDay(
       id: id,

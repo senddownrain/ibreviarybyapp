@@ -1,6 +1,6 @@
 import 'book_ids.dart';
 
-enum BiblePlanKind { thematic, sequential }
+enum BiblePlanKind { thematic, sequential, cyclic }
 
 enum BiblePlanGroupKind { oldTestament, wisdom, newTestament }
 
@@ -64,6 +64,7 @@ final class BiblePlanDay {
        groups = List.unmodifiable(groups);
 
   final String id;
+  bool get isRest => readings.isEmpty;
   final List<BiblePlanReading> readings;
   final List<BiblePlanGroup> groups;
   final String? title;
@@ -91,6 +92,43 @@ final class BiblePlan {
   final String description;
   final List<BiblePlanDay> days;
   final Map<String, BiblePlanDay> daysById;
+
+  bool get cyclic => kind == BiblePlanKind.cyclic;
+  late final _tracks = [
+    for (var i = 1; i <= 8; i++)
+      days.where((day) => day.id.startsWith('g$i-')).toList(growable: false),
+  ];
+
+  int indexFor(String id) =>
+      cyclic ? int.parse(id.substring(6)) - 1 : days.indexOf(daysById[id]!);
+
+  BiblePlanDay? dayFor(String id) {
+    if (!cyclic) return daysById[id];
+    if (!RegExp(r'^cycle-[1-9][0-9]*$').hasMatch(id)) return null;
+    final number = int.tryParse(id.substring(6));
+    if (number == null) return null;
+    return dayAt(number - 1);
+  }
+
+  /// Each track wraps independently. The stored day ID and the pinned
+  /// schedule reproduce the exact same eight positions after a restart.
+  BiblePlanDay dayAt(int index) {
+    if (!cyclic) return days[index];
+    final positions = [
+      for (final track in _tracks) track[index % track.length],
+    ];
+    final focus = positions[index % positions.length];
+    return BiblePlanDay(
+      id: 'cycle-${index + 1}',
+      readings: positions.map((entry) => entry.readings.single),
+      groups: const [],
+      title: focus.title,
+      before: focus.before,
+      after: focus.after,
+      question: focus.question,
+      prayer: focus.prayer,
+    );
+  }
 }
 
 final class BiblePlanRecommendation {

@@ -74,7 +74,7 @@ final class ValidatedBiblePlan {
     int readingIndex,
     BiblePlanVersion version,
   ) {
-    final day = plan.daysById[dayId];
+    final day = plan.daysById[dayId] ?? plan.dayFor(dayId);
     if (day == null) rejectBiblePlan('DAY', '');
     if (readingIndex < 0 || readingIndex >= day.readings.length) {
       rejectBiblePlan('READING', '');
@@ -311,6 +311,7 @@ final class _CatalogValidator {
           '$dayPath/readings',
           32,
           'READINGS',
+          allowEmpty: day['rest'] == true,
         );
         final readings = <BiblePlanReading>[];
         for (final (readingIndex, value) in values.indexed) {

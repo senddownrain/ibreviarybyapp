@@ -40,7 +40,7 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
   final _conclusion = GlobalKey();
 
   String get _runId => widget.session.run.id;
-  BiblePlanDay get _day => widget.session.plan.plan.daysById[widget.dayId]!;
+  BiblePlanDay get _day => widget.session.plan.plan.dayFor(widget.dayId)!;
 
   Future<void> _change<T>(
     Object target,
@@ -84,8 +84,10 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
     ref.watch(biblePlanChangesProvider);
     final store = ref.watch(biblePlanStoreProvider).valueOrNull;
     final days = widget.session.plan.plan.days;
-    final number = days.indexOf(_day) + 1;
-    final title = 'Дзень $number з ${days.length}';
+    final number = widget.session.plan.plan.indexFor(widget.dayId) + 1;
+    final title = widget.session.run.cyclic
+        ? 'Дзень $number'
+        : 'Дзень $number з ${days.length}';
     if (store == null) return PersonalPage(title: title, children: const []);
     final BiblePlanDayState state;
     try {
@@ -160,8 +162,18 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
           ),
         BiblePlanText(day.before),
         PersonalSectionLabel(
-          'Чытанні · ${state.read.length} з ${day.readings.length}',
+          day.isRest
+              ? 'Дзень адпачынку'
+              : 'Чытанні · ${state.read.length} з ${day.readings.length}',
         ),
+        if (day.isRest)
+          TextButton(
+            onPressed: () => openBiblePlanPage<void>(
+              context,
+              BiblePlanDaysScreen(session: widget.session),
+            ),
+            child: const Text('Вярнуцца да прапушчаных чытанняў'),
+          ),
         ..._readings(day, state, version, store, archived),
         if (!allRead) ...[
           const SizedBox(height: 16),
@@ -346,14 +358,17 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
         style: Theme.of(context).textTheme.titleMedium,
       ),
     ),
-    if (number < days.length) ...[
+    if (widget.session.run.cyclic || number < days.length) ...[
       const SizedBox(height: 12),
       OutlinedButton(
         key: const Key('bible-plan-next-day'),
         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
         onPressed: () => replaceBiblePlanPage(
           context,
-          BiblePlanDayScreen(session: widget.session, dayId: days[number].id),
+          BiblePlanDayScreen(
+            session: widget.session,
+            dayId: widget.session.plan.plan.dayAt(number).id,
+          ),
         ),
         child: const Text('Наступны дзень', textAlign: TextAlign.center),
       ),
