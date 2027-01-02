@@ -13,6 +13,7 @@ import 'package:mybrev_flutter/bible_plans/ui/journal/journal_provider.dart';
 import 'package:mybrev_flutter/bible_plans/ui/journal/journal_widgets.dart';
 import 'package:mybrev_flutter/bible_plans/ui/journey/journey_hooks.dart';
 import 'package:mybrev_flutter/providers/content_updates_provider.dart';
+import 'package:mybrev_flutter/services/mobile_environment.dart';
 
 final _bundledPlansProvider = Provider<BundledBiblePlans>(
   (ref) => BundledBiblePlans(),
@@ -58,11 +59,13 @@ List<Override> biblePlanAppOverrides({bool? supported}) => [
   if (_supported) planMenuReadyProvider.overrideWith((_) => false),
   biblePlansAvailableProvider.overrideWithValue(supported ?? _supported),
   biblePlanNotesEnabledProvider.overrideWithValue(supported ?? _supported),
-  biblePlanCatalogProvider.overrideWith(
-    (ref) async =>
-        await ref.watch(_deliveryProvider)?.saved() ??
-        await ref.watch(_bundledPlansProvider).catalog(),
-  ),
+  biblePlanCatalogProvider.overrideWith((ref) async {
+    final bundled = ref.watch(_bundledPlansProvider);
+    final current =
+        await ref.watch(_deliveryProvider)?.saved() ?? await bundled.catalog();
+    if (devMobile) return bundled.withLegacyDrafts(current);
+    return current;
+  }),
   biblePlanCatalogCheckProvider.overrideWith((ref) {
     final delivery = ref.watch(_deliveryProvider);
     if (delivery == null) return;

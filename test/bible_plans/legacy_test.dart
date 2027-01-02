@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybrev_flutter/bible_plans/asset/bundled_catalog.dart';
 import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
@@ -11,7 +10,6 @@ import 'package:mybrev_flutter/content/release_v1/jcs.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final assets = BundledBiblePlans();
-  final path = Platform.environment['BIBLE_08_CATALOG'];
   final box = MemoryBiblePlanBox();
   Future<BiblePlanStore> open() =>
       BiblePlanStore.open(box, corpus: assets.corpus);
@@ -30,13 +28,36 @@ void main() {
   test(
     'Legacy schedules resolve every part offline in both versions',
     () async {
-      final result = await check(jsonDecode(File(path!).readAsStringSync()));
-      expect(
-        result.catalog,
-        isNotNull,
-        reason: result.issues.take(3).map((i) => i.code).toString(),
-      );
-      for (final entry in result.catalog!.plans) {
+      final original = await assets.catalog();
+      final preview = await assets.withLegacyDrafts(original);
+      expect(preview.plans, hasLength(original.plans.length + 6));
+      expect(await assets.withLegacyDrafts(preview), same(preview));
+      for (final before in original.plans) {
+        expect(
+          preview.plansById[before.plan.id]!.planSha256,
+          before.planSha256,
+        );
+      }
+      final two = preview.plansById['legacy-bible-two-years']!.plan;
+      expect(two.days.where((day) => day.isRest), hasLength(103));
+      final cycle = preview.plansById['legacy-eight-bookmarks']!.plan;
+      expect(cycle.days, hasLength(1328));
+      for (final (i, length) in [
+        117,
+        187,
+        100,
+        310,
+        150,
+        163,
+        258,
+        43,
+      ].indexed) {
+        expect(
+          cycle.dayAt(length).readings[i],
+          same(cycle.dayAt(0).readings[i]),
+        );
+      }
+      for (final entry in preview.plans) {
         for (final day in entry.plan.days) {
           for (var i = 0; i < day.readings.length; i++) {
             for (final v in BiblePlanVersion.values) {
@@ -49,7 +70,6 @@ void main() {
         }
       }
     },
-    skip: path == null,
   );
 
   test(

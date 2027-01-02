@@ -267,7 +267,20 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
     BiblePlanStore store,
     bool archived,
   ) {
-    final starts = <int, String>{};
+    const tracks = [
+      'Евангеллі і Дзеі Апосталаў',
+      'Пяцікніжжа',
+      'Пасланні Паўла і Пасланне да Габрэяў',
+      'Гістарычныя кнігі',
+      'Псальмы',
+      'Кнігі мудрасці',
+      'Прарокі',
+      'Саборныя пасланні і Апакаліпсіс',
+    ];
+    final starts = <int, String>{
+      if (widget.session.run.cyclic)
+        for (final (index, label) in tracks.indexed) index: label,
+    };
     var start = 0;
     for (final group in day.groups) {
       starts[start] = _groupNames[group.kind]!;

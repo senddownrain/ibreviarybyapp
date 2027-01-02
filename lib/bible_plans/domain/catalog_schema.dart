@@ -235,8 +235,9 @@ BiblePlan readBiblePlan(
       .where((kind) => kind.name == raw['kind'])
       .firstOrNull;
   if (kind == null) rejectBiblePlan('KIND', '$path/kind');
-  if (days.isNotEmpty && days.every((day) => day.isRest))
+  if (days.isNotEmpty && days.every((day) => day.isRest)) {
     rejectBiblePlan('READINGS', path);
+  }
   if (kind == BiblePlanKind.cyclic && days.isNotEmpty) {
     final counts = List.filled(8, 0);
     for (final day in days) {
@@ -244,8 +245,9 @@ BiblePlan readBiblePlan(
       if (match == null ||
           ++counts[int.parse(match[1]!) - 1] != int.parse(match[2]!) ||
           day.readings.length != 1 ||
-          day.groups.isNotEmpty)
+          day.groups.isNotEmpty) {
         rejectBiblePlan('READINGS', path);
+      }
     }
     if (counts.contains(0)) rejectBiblePlan('READINGS', path);
   }
