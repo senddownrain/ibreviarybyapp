@@ -185,7 +185,7 @@ class PlanReminders extends ChangeNotifier {
   String _from(ReadingDestination target) {
     final plan = target.session.plan.plan;
     final index = plan.indexFor(target.dayId);
-    return addDays(target.session.run.startDate, index);
+    return target.session.run.dueOn(index);
   }
 
   Future<ReadingDestination?> resolve(String token) async {

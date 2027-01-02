@@ -144,6 +144,16 @@ void main() {
         expectedRev: null,
       );
       final id = cycle.run.id;
+      for (var i = 0; i < 400; i++) {
+        final due = cycle.run.dueOn(i);
+        expect(DateTime.parse(due).weekday, isNot(DateTime.sunday));
+        expect(cycle.run.calendarDay(due), i + 1);
+        if (DateTime.parse(due).weekday == DateTime.saturday) {
+          final sunday = DateTime.parse(due).add(const Duration(days: 1));
+          expect(cycle.run.calendarDay(sunday.toIso8601String()), i + 1);
+          expect(store.currentCycle(id), 0);
+        }
+      }
       for (int g = 1; g <= 8; g++) {
         expect(
           cycle.plan.plan.dayAt(1092).readings[g - 1].address.chapter,

@@ -84,7 +84,18 @@ final class BiblePlanRun {
   // Older runs only stored the instant. New runs keep day one across travel.
   final String? startedOn;
   String get startDate => startedOn ?? isoOf(startedAt.toLocal());
-  int calendarDay(String today) => 1 + diffDays(today, startDate);
+  // Sunday is available for catching up. It never creates another due set.
+  int calendarDay(String today) {
+    final days = 1 + diffDays(today, startDate);
+    if (!cyclic || days <= 0) return days;
+    return days - (days + isoWeekday(startDate) - 1) ~/ 7;
+  }
+
+  String dueOn(int index) {
+    if (!cyclic) return addDays(startDate, index);
+    final first = isSundayIso(startDate) ? addDays(startDate, 1) : startDate;
+    return addDays(first, index + (index + isoWeekday(first) - 1) ~/ 6);
+  }
 
   /// The active run this one took over from. One record starts the new run and
   /// retires the old one, so an interruption cannot leave two active runs.

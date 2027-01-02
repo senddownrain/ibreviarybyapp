@@ -6,6 +6,7 @@ import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:mybrev_flutter/bible_plans/ui/plan_reference.dart';
 import 'package:mybrev_flutter/novena/ui/novena_colors.dart';
+import 'package:mybrev_flutter/ordo/dates.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'journey_hooks.dart';
@@ -296,6 +297,12 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
               key: const Key('bible-plan-run-status'),
             ),
           ),
+        if (plan.cyclic &&
+            item.status == BiblePlanRunStatus.active &&
+            isSundayIso(ref.watch(biblePlanTodayProvider)))
+          const Text(
+            'Нядзеля — дзень адпачынку. Можна вярнуцца да прапушчаных чытанняў.',
+          ),
         if (plan.cyclic)
           Text(
             'Завершана дзён: ${item.closedDays} · Прачытана раздзелаў: ${store.chaptersRead(runId)}',
@@ -327,7 +334,13 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
             i,
             plan.dayAt(i),
             current: next != null && plan.indexFor(next.id) == i,
-            missed: i + 1 < today,
+            missed: plan.cyclic
+                ? item.run
+                              .dueOn(i)
+                              .compareTo(ref.watch(biblePlanTodayProvider)) <
+                          0 &&
+                      today > 0
+                : i + 1 < today,
           ),
       ],
     );
