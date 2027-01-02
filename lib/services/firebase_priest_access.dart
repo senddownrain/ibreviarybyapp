@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart'
     as platform;
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_app_check_platform_interface/firebase_app_check_platform_interface.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -400,6 +401,7 @@ class FirebasePriestAccess
       return Map.fromEntries(
         await Future.wait(
           sets.map((set) async {
+            if (_exclusiveSet.hasMatch(set)) return MapEntry(set, 0);
             final marker = await _get(
               'protected.prayerTagRevision',
               db.doc(

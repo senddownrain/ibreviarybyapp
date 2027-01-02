@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mybrev_flutter/providers/priest_access_provider.dart';
 import 'package:mybrev_flutter/services/access_sets_v2_code.dart';
 import 'package:mybrev_flutter/services/access_sets_v2_gateway.dart';
+import 'package:mybrev_flutter/services/firebase_priest_access.dart';
 import 'package:mybrev_flutter/services/priest_access_gateway.dart';
 
 import 'priest_access_test.dart'
@@ -124,6 +125,41 @@ class TestAccessSets implements AccessSetsV2Gateway {
 }
 
 void main() {
+  test('exclusive V2 projection pages, revision and public boundary', () async {
+    final profile = 'sx-${'a' * 32}';
+    final set = '$profile-2';
+    final first = 'sx-${'b' * 32}';
+    final second = 'sx-${'c' * 32}';
+    final index = {
+      'allowedSets': [set],
+      'prayers': [first, second],
+    };
+    const kind = AccessContentKind.prayers;
+    final page = exclusiveIndexPage(index, set, kind, 1, null);
+    expect(page.ids, [first]);
+    expect(exclusiveIndexPage(index, set, kind, 2, page.cursor).ids, [second]);
+    expect(
+      () => exclusiveIndexPage(index, '$profile-1', kind, 2, null),
+      throwsA(isA<PriestAccessException>()),
+    );
+    final private = {'accessLevel': 'superadmin_only', 'text': privateMarker};
+    final content = PrayerAccessContent({first: private}, {profile: private});
+    expect(content.publicOnly.prayers, isEmpty);
+    expect(content.publicOnly.categories, isEmpty);
+    final gateway = TestAccessSets()..indexes[set] = [first, second];
+    final catalog = IndexedAccessSetsCatalog(gateway);
+    const empty = PrayerAccessContent({}, {});
+    final accepted = await catalog.open({set}, () => true).load(empty);
+    expect(accepted.prayers.keys, unorderedEquals([first, second]));
+    expect(
+      await catalog.open({'marian'}, () => true).readPrayer(first, empty),
+      isNull,
+    );
+    expect(
+      await catalog.open({'$profile-3'}, () => true).readPrayer(first, empty),
+      isNull,
+    );
+  });
   test('quota stops the payload queue and disables automatic retry', () async {
     final legacy = SparkGateway();
     final v2 = TestAccessSets();

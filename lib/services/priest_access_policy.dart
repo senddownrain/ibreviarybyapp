@@ -12,6 +12,7 @@ class PriestAccessPolicy {
   final Map<String, bool> _valid = {};
 
   bool _markedRestricted(Map document) =>
+      document['accessLevel'] == 'superadmin_only' ||
       document['priestOnly'] == true ||
       document['effectivePriestOnly'] == true ||
       document['accessSchemaVersion'] == 2 ||
