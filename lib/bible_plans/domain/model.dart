@@ -117,7 +117,14 @@ final class BiblePlan {
     final positions = [
       for (final track in _tracks) track[index % track.length],
     ];
-    final focus = positions[index % positions.length];
+    // Shift the first group each round. A fixed eight-day rotation would
+    // permanently hide half of the reflections on a track of even length.
+    final count = positions.length;
+    final start = (index + index ~/ count) % count;
+    var focus = positions[start];
+    for (var i = 1; i < count && focus.title == null; i++) {
+      focus = positions[(start + i) % count];
+    }
     return BiblePlanDay(
       id: 'cycle-${index + 1}',
       readings: positions.map((entry) => entry.readings.single),

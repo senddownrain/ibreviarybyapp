@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybrev_flutter/bible_plans/asset/bundled_catalog.dart';
+import 'package:mybrev_flutter/bible_plans/asset/legacy_dev.dart';
 import 'package:mybrev_flutter/bible_plans/domain/book_ids.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_box.dart';
@@ -42,6 +43,15 @@ void main() {
       expect(two.days.where((day) => day.isRest), hasLength(103));
       final cycle = preview.plansById['legacy-eight-bookmarks']!.plan;
       expect(cycle.days, hasLength(1328));
+      final fixture = await base();
+      final marked = jsonDecode(legacyDevJson).last as Map<String, dynamic>;
+      for (final entry in marked['days'] as List) {
+        entry['title'] = entry['id'];
+      }
+      fixture['plans'] = [marked];
+      final rotating = (await check(fixture)).catalog!.plans.single.plan;
+      final seen = {for (var i = 0; i < 64 * 310; i++) rotating.dayAt(i).title};
+      expect(seen, equals(cycle.daysById.keys.toSet()));
       for (final (i, length) in [
         117,
         187,
