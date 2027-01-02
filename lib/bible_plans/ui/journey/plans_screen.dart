@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mybrev_flutter/bible_plans/delivery/remote_packages.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mybrev_flutter/bible_personal/ui/personal_widgets.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
@@ -86,6 +87,8 @@ class BiblePlansScreen extends ConsumerWidget {
             ];
           },
         ),
+        if (ref.watch(remoteBiblePackagesProvider) case final remote?)
+          _RemotePlans(remote),
         if (past.isNotEmpty) ...[
           const PersonalSectionLabel('Гісторыя'),
           for (final item in past) ...[
@@ -200,7 +203,10 @@ class _ActiveCardState extends ConsumerState<_ActiveCard> {
           style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 10),
-        BiblePlanProgress(done: widget.item.closedDays, total: run.dayCount),
+        if (run.cyclic)
+          Text('Завершана дзён: ${widget.item.closedDays}')
+        else
+          BiblePlanProgress(done: widget.item.closedDays, total: run.dayCount),
         const SizedBox(height: 14),
         FilledButton(
           key: Key('bible-plan-continue-${run.planId}'),
@@ -252,7 +258,9 @@ class _PlanCard extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Дзён у плане: ${plan.plan.days.length}',
+          plan.plan.cyclic
+              ? 'Бестэрміновы план'
+              : 'Дзён у плане: ${plan.plan.days.length}',
           style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
       ],
@@ -282,7 +290,7 @@ class _HistoryCard extends ConsumerWidget {
           title: Text(item.run.title),
           subtitle: Text(
             '${completed ? 'Завершаны' : 'У архіве'} · '
-            'дзён: ${item.closedDays} з ${item.run.dayCount}',
+            'дзён: ${item.closedDays}${item.run.cyclic ? '' : ' з ${item.run.dayCount}'}',
           ),
           onTap: () async {
             final session = await runBiblePlanChange(
@@ -346,7 +354,7 @@ class _BiblePlanAboutScreenState extends ConsumerState<BiblePlanAboutScreen> {
       context,
       BiblePlanDayScreen(
         session: session,
-        dayId: session.plan.plan.days.first.id,
+        dayId: session.plan.plan.dayAt(0).id,
       ),
     );
   }
@@ -412,8 +420,11 @@ class _BiblePlanAboutScreenState extends ConsumerState<BiblePlanAboutScreen> {
             'знікнуць, калі выдаліць праграму.',
           ),
         ),
-        const PersonalSectionLabel('Дні'),
-        for (var i = 0; i < plan.days.length; i++)
+        if (plan.cyclic)
+          BiblePlanDayRow(number: 1, day: plan.dayAt(0))
+        else
+          const PersonalSectionLabel('Дні'),
+        for (var i = 0; !plan.cyclic && i < plan.days.length; i++)
           BiblePlanDayRow(number: i + 1, day: plan.days[i]),
       ],
     );
@@ -466,6 +477,109 @@ class _Description extends StatelessWidget {
               child: const Text('The Bible in a Year · Ascension'),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _RemotePlans extends ConsumerStatefulWidget {
+  const _RemotePlans(this.remote);
+  final RemoteBiblePackages remote;
+  @override
+  ConsumerState<_RemotePlans> createState() => _RemotePlansState();
+}
+
+class _RemotePlansState extends ConsumerState<_RemotePlans> {
+  BiblePackageIndex? index;
+  bool busy = false;
+  String? message;
+  Future<void> perform(Future<void> Function() action, String done) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      message = null;
+    });
+    try {
+      await action();
+      if (mounted) {
+        ref.invalidate(biblePlanCatalogProvider);
+        message = done;
+      }
+    } catch (_) {
+      message =
+          'Не ўдалося абнавіць планы. Захаваныя чытанні даступныя без інтэрнэту.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final available = index;
+    return Column(
+      children: [
+        OutlinedButton(
+          onPressed: busy
+              ? null
+              : () => perform(() async {
+                  index = await widget.remote.list();
+                }, 'Выберыце план для спампоўвання.'),
+          child: const Text('Праверыць даступныя планы'),
+        ),
+        if (busy) const LinearProgressIndicator(),
+        if (message != null) Text(message!),
+        if (available != null)
+          const Text(
+            'Каб вярнуць папярэднюю рэдакцыю, націсніце і ўтрымлівайце назву плана.',
+          ),
+        if (available != null)
+          for (final row in available.entries.entries)
+            ListTile(
+              title: Text(row.value['title'] as String),
+              subtitle: Text('Рэдакцыя ${row.value['revision']}'),
+              trailing: IconButton(
+                tooltip: 'Спампаваць або аднавіць',
+                icon: const Icon(Icons.download),
+                onPressed: busy
+                    ? null
+                    : () => perform(
+                        () => widget.remote.install(available, row.key),
+                        'План захаваны.',
+                      ),
+              ),
+              onLongPress: busy
+                  ? null
+                  : () async {
+                      final roots = await widget.remote.store.pointer(row.key);
+                      if (!context.mounted || roots.length != 2) return;
+                      final yes = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Вярнуцца да папярэдняй рэдакцыі?'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Скасаваць'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('Вярнуцца'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (yes == true && mounted) {
+                        await perform(
+                          () => widget.remote.store.rollback(row.key),
+                          'Папярэдняя рэдакцыя адноўлена.',
+                        );
+                      }
+                    },
+            ),
       ],
     );
   }

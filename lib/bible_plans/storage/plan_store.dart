@@ -189,7 +189,7 @@ final class BiblePlanStore {
       closedDays: closed,
       status: retired
           ? BiblePlanRunStatus.archived
-          : closed >= run.dayCount
+          : !run.cyclic && closed >= run.dayCount
           ? BiblePlanRunStatus.completed
           : BiblePlanRunStatus.active,
     );
@@ -242,7 +242,8 @@ final class BiblePlanStore {
       planSha256: plan.planSha256,
       corpusSha256: plan.corpusSha256,
       title: plan.plan.title,
-      dayCount: plan.plan.days.length,
+      hasRest: plan.plan.days.any((day) => day.isRest),
+      dayCount: plan.plan.cyclic ? 0 : plan.plan.days.length,
       startedAt: start.toUtc(),
       startedOn: isoOf(start),
       replaces: active?.id,
@@ -257,6 +258,14 @@ final class BiblePlanStore {
 
   Future<void> _pin(ValidatedBiblePlan plan) async {
     final sha = plan.planSha256;
+    for (final entry in plan.objects.entries) {
+      final key = 'v2:${entry.key}';
+      await _guard(() => _box.writeBlob(key, utf8.decode(entry.value)));
+      final saved = await _box.readBlob(key);
+      if (saved == null || sha256Hex(utf8.encode(saved)) != entry.key) {
+        _fail(BiblePlanStoreError.write);
+      }
+    }
     if (await _pinned(sha) != null) return;
     final text = utf8.decode(plan.canonicalBytes);
     var count = 0;
@@ -310,17 +319,31 @@ final class BiblePlanStore {
     if (bytes == null) _fail(BiblePlanStoreError.corrupt);
     final corpus = await _corpus(run.corpusSha256);
     if (corpus == null) _fail(BiblePlanStoreError.corpusUnavailable);
-    final result = await restoreBiblePlanSnapshot(
-      bytes,
-      expectedPlanSha256: run.planSha256,
-      corpus: corpus,
-      expectedCorpusSha256: run.corpusSha256,
-    );
-    final plan = result.catalog?.plans.single;
+    ValidatedBiblePlan? plan;
+    if (bytes.length <= 8192 &&
+        (jsonDecode(utf8.decode(bytes)) as Map)['format'] == 2) {
+      try {
+        plan = await readPlanPackage(run.planSha256, (sha, limit) async {
+          if (sha == run.planSha256) return bytes;
+          final value = await _box.readBlob('v2:$sha');
+          return value == null ? null : utf8.encode(value);
+        }, corpus);
+      } catch (_) {
+        _fail(BiblePlanStoreError.corrupt);
+      }
+    } else {
+      final result = await restoreBiblePlanSnapshot(
+        bytes,
+        expectedPlanSha256: run.planSha256,
+        corpus: corpus,
+        expectedCorpusSha256: run.corpusSha256,
+      );
+      plan = result.catalog?.plans.single;
+    }
     if (plan == null ||
         plan.plan.id != run.planId ||
         plan.plan.revision != run.revision ||
-        plan.plan.days.length != run.dayCount) {
+        (plan.plan.cyclic ? 0 : plan.plan.days.length) != run.dayCount) {
       _fail(BiblePlanStoreError.corrupt);
     }
     _sessions[run.planSha256] = plan;
@@ -465,7 +488,7 @@ final class BiblePlanStore {
     required String? expectedRev,
   }) => _changeDay(session, dayId, actionId, expectedRev, (current) {
     if (current.closed) return null;
-    final readings = session.plan.plan.daysById[dayId]!.readings.length;
+    final readings = session.plan.plan.dayFor(dayId)!.readings.length;
     for (var i = 0; i < readings; i++) {
       if (!current.read.contains(i)) _fail(BiblePlanStoreError.invalid);
     }
@@ -490,7 +513,7 @@ final class BiblePlanStore {
     _action(actionId);
     final run = _run(session.run.id);
     if (run.planSha256 != session.plan.planSha256 ||
-        !session.plan.plan.daysById.containsKey(dayId)) {
+        session.plan.plan.dayFor(dayId) == null) {
       _fail(BiblePlanStoreError.invalid);
     }
     final current = day(run.id, dayId);
@@ -499,6 +522,11 @@ final class BiblePlanStore {
     final before = _summary(run).status;
     if (before == BiblePlanRunStatus.archived) {
       _fail(BiblePlanStoreError.archived);
+    }
+    if (run.cyclic &&
+        !current.closed &&
+        session.plan.plan.indexFor(dayId) > currentCycle(run.id)) {
+      _fail(BiblePlanStoreError.invalid);
     }
     final next = change(current);
     if (next == null) return current;
@@ -532,7 +560,7 @@ final class BiblePlanStore {
     int reading,
     BiblePlanVersion version,
   ) {
-    final readings = session.plan.plan.daysById[dayId]?.readings ?? const [];
+    final readings = session.plan.plan.dayFor(dayId)?.readings ?? const [];
     if (reading < 0 || reading >= readings.length) {
       _fail(BiblePlanStoreError.invalid);
     }
@@ -570,11 +598,34 @@ final class BiblePlanStore {
   /// The place the reader left, also when that day is closed by now.
   BiblePlanPosition? position(String runId) => _positions[runId];
 
+  int chaptersRead(String id) =>
+      (_days[id]?.values ?? const <BiblePlanDayState>[]).fold(
+        0,
+        (total, state) => total + state.read.length,
+      );
+
+  int currentCycle(String id) {
+    var index = 0;
+    while (day(id, 'cycle-${index + 1}').closed) {
+      index++;
+    }
+    return index;
+  }
+
   /// First day not closed; in it the reading that was left open, else the first
   /// unmarked one, else the conclusion. Null when every day is closed.
-  BiblePlanResume? resume(BiblePlanSession session, BiblePlanVersion version) {
+  BiblePlanResume? resume(
+    BiblePlanSession session,
+    BiblePlanVersion version, {
+    bool skipRest = false,
+  }) {
     final runId = session.run.id;
-    for (final item in session.plan.plan.days) {
+    final plan = session.plan.plan;
+    final candidates = plan.cyclic
+        ? [plan.dayAt(currentCycle(runId))]
+        : plan.days;
+    for (final item in candidates) {
+      if (skipRest && item.isRest) continue;
       final state = day(runId, item.id);
       if (state.closed) continue;
       final saved = _positions[runId];
@@ -688,7 +739,7 @@ final class BiblePlanStore {
     if (text.trim().isEmpty) _fail(BiblePlanStoreError.invalid);
     final now = _now;
     final plan = session?.run.id == runId ? session!.plan.plan : null;
-    final item = plan?.daysById[dayId];
+    final item = plan?.dayFor(dayId);
     if (current == null && item == null) _fail(BiblePlanStoreError.invalid);
     final note = BiblePlanNote(
       runId: runId,
@@ -698,7 +749,7 @@ final class BiblePlanStore {
       createdAt: current?.createdAt ?? now,
       updatedAt: now,
       planTitle: current?.planTitle ?? plan!.title,
-      dayNumber: current?.dayNumber ?? plan!.days.indexOf(item!) + 1,
+      dayNumber: current?.dayNumber ?? plan!.indexFor(dayId) + 1,
       dayTitle: current == null
           ? session!.displayDay(dayId).title
           : current.dayTitle,

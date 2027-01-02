@@ -257,7 +257,7 @@ class _BiblePlanJournalEditorState extends ConsumerState<BiblePlanJournalEditor>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final plan = widget.session?.plan.plan;
-    final day = plan?.daysById[widget.dayId];
+    final day = plan?.dayFor(widget.dayId);
     final note = _note;
     final readings =
         note?.readings ??
@@ -293,7 +293,7 @@ class _BiblePlanJournalEditorState extends ConsumerState<BiblePlanJournalEditor>
             Text(
               biblePlanDayHeading(
                 note?.dayNumber ??
-                    (day == null ? 0 : plan!.days.indexOf(day) + 1),
+                    (day == null ? 0 : plan!.indexFor(widget.dayId) + 1),
                 note == null
                     ? widget.session?.displayDay(widget.dayId).title
                     : note.dayTitle,

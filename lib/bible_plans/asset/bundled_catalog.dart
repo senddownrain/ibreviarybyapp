@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mybrev_flutter/bible_plans/domain/catalog.dart';
 import 'package:mybrev_flutter/bible_plans/domain/corpus_index.dart';
+
+import 'legacy_dev.dart';
 
 /// Digest of the exact catalog bytes approved for this build. Changing the
 /// asset without updating it (or the reverse) disables the bundled catalog.
@@ -73,6 +77,37 @@ class BundledBiblePlans {
       throw const FormatException('Bundled Bible plans failed validation');
     }
     return catalog;
+  }
+
+  /// DEV previews are local. Published revisions keep priority by ID.
+  Future<BiblePlanCatalog> withLegacyDrafts(
+    BiblePlanCatalog current, {
+    BiblePackageStore Function(BiblePlanCorpusIndex)? cache,
+  }) async {
+    final edition = await corpus(current.corpusSha256);
+    if (edition == null) return current;
+    Future<Uint8List?> read(String sha, int limit) async =>
+        utf8.encode(legacyObjects[sha]!);
+    final index = await BiblePackageIndex.open(legacyRoot, read, edition);
+    final store = cache?.call(edition);
+    final additions = <ValidatedBiblePlan>[];
+    for (final id in index.entries.keys) {
+      if (!current.plansById.containsKey(id)) {
+        try {
+          additions.add(
+            await (store?.install(index, id, read) ?? index.load(id, read)),
+          );
+        } catch (_) {
+          final prior = await store?.saved(id);
+          if (prior != null) {
+            additions.add(prior);
+          } else {
+            additions.add(await index.load(id, read));
+          }
+        }
+      }
+    }
+    return current.withPackages(additions);
   }
 
   Future<Uint8List> _read(String asset) async {

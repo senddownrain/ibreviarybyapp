@@ -58,7 +58,7 @@ class _BiblePlansEntryState extends ConsumerState<BiblePlansEntry> {
             title: Text('Працягнуць план', style: title),
             subtitle: Text(
               '${active.run.title}\n'
-              'Пройдзена дзён: ${active.closedDays} з ${active.run.dayCount}',
+              'Пройдзена дзён: ${active.closedDays}${active.run.cyclic ? '' : ' з ${active.run.dayCount}'}',
             ),
             trailing: Icon(
               Icons.chevron_right_rounded,

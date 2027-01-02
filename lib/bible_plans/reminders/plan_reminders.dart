@@ -174,14 +174,18 @@ class PlanReminders extends ChangeNotifier {
         store.reminderMinute(id) == null) {
       return null;
     }
-    final next = store.resume(session, _ref.read(biblePlanVersionProvider));
+    final next = store.resume(
+      session,
+      _ref.read(biblePlanVersionProvider),
+      skipRest: true,
+    );
     return next == null ? null : ReadingDestination(session, next.dayId);
   }
 
   String _from(ReadingDestination target) {
     final plan = target.session.plan.plan;
-    final index = plan.days.indexOf(plan.daysById[target.dayId]!);
-    return addDays(target.session.run.startDate, index);
+    final index = plan.indexFor(target.dayId);
+    return target.session.run.dueOn(index);
   }
 
   Future<ReadingDestination?> resolve(String token) async {

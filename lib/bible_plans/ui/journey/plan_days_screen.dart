@@ -6,6 +6,7 @@ import 'package:mybrev_flutter/bible_plans/storage/plan_providers.dart';
 import 'package:mybrev_flutter/bible_plans/storage/plan_store.dart';
 import 'package:mybrev_flutter/bible_plans/ui/plan_reference.dart';
 import 'package:mybrev_flutter/novena/ui/novena_colors.dart';
+import 'package:mybrev_flutter/ordo/dates.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'journey_hooks.dart';
@@ -51,7 +52,7 @@ class BiblePlanDayRow extends ConsumerWidget {
               (parts) => parts.values.any((p) => p.isNotEmpty),
             ) ??
             false);
-    final overdue = missed && !closed && state != null;
+    final overdue = !day.isRest && missed && !closed && state != null;
     final accent = closed
         ? colors.completed
         : started
@@ -227,6 +228,9 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
     }
     // A run replaced by a newer one has no archive date of its own.
     final archived = item.run.archivedAt != null;
+    final visibleDays = plan.cyclic
+        ? store.currentCycle(runId) + 1
+        : plan.days.length;
     final today = item.status == BiblePlanRunStatus.active
         ? item.run.calendarDay(ref.watch(biblePlanTodayProvider))
         : 0;
@@ -293,7 +297,18 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
               key: const Key('bible-plan-run-status'),
             ),
           ),
-        BiblePlanProgress(done: item.closedDays, total: item.run.dayCount),
+        if (plan.cyclic &&
+            item.status == BiblePlanRunStatus.active &&
+            isSundayIso(ref.watch(biblePlanTodayProvider)))
+          const Text(
+            'Нядзеля — дзень адпачынку. Можна вярнуцца да прапушчаных чытанняў.',
+          ),
+        if (plan.cyclic)
+          Text(
+            'Завершана дзён: ${item.closedDays} · Прачытана раздзелаў: ${store.chaptersRead(runId)}',
+          )
+        else
+          BiblePlanProgress(done: item.closedDays, total: item.run.dayCount),
         if (reminder != null && item.status == BiblePlanRunStatus.active) ...[
           const SizedBox(height: 12),
           reminder(context, item.run),
@@ -306,20 +321,26 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
             style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: () => _open(next),
             child: Text(
-              'Працягнуць: дзень ${plan.days.indexOf(next) + 1}',
+              'Працягнуць: дзень ${plan.indexFor(next.id) + 1}',
               textAlign: TextAlign.center,
             ),
           ),
           const SizedBox(height: 16),
         ],
-        for (var i = 0; i < plan.days.length; i++)
+        for (var i = 0; i < visibleDays; i++)
           _day(
             store,
             runId,
             i,
-            plan.days[i],
-            current: plan.days[i] == next,
-            missed: i + 1 < today,
+            plan.dayAt(i),
+            current: next != null && plan.indexFor(next.id) == i,
+            missed: plan.cyclic
+                ? item.run
+                              .dueOn(i)
+                              .compareTo(ref.watch(biblePlanTodayProvider)) <
+                          0 &&
+                      today > 0
+                : i + 1 < today,
           ),
       ],
     );
@@ -332,7 +353,7 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
         widget.session,
         ref.watch(biblePlanVersionProvider),
       );
-      return next == null ? null : plan.daysById[next.dayId];
+      return next == null ? null : plan.dayFor(next.dayId);
     } on BiblePlanStoreException {
       // The damaged day itself explains it.
       return null;
