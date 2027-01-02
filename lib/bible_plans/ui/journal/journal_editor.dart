@@ -294,7 +294,9 @@ class _BiblePlanJournalEditorState extends ConsumerState<BiblePlanJournalEditor>
               biblePlanDayHeading(
                 note?.dayNumber ??
                     (day == null ? 0 : plan!.days.indexOf(day) + 1),
-                note == null ? day?.title : note.dayTitle,
+                note == null
+                    ? widget.session?.displayDay(widget.dayId).title
+                    : note.dayTitle,
               ),
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,

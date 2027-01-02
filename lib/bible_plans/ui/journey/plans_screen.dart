@@ -150,10 +150,13 @@ Future<void> continueBiblePlan(
   WidgetRef ref,
   String runId,
 ) async {
-  final session = await runBiblePlanChange(
-    context,
-    () async => (await ref.read(biblePlanStoreProvider.future)).session(runId),
-  );
+  final session = await runBiblePlanChange(context, () async {
+    final store = await ref.read(biblePlanStoreProvider.future);
+    return store.readingSession(
+      runId,
+      () => ref.read(biblePlanCatalogProvider.future),
+    );
+  });
   if (session == null || !context.mounted) return;
   final store = ref.read(biblePlanStoreProvider).requireValue;
   final next = store.resume(session, ref.read(biblePlanVersionProvider));

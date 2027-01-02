@@ -360,7 +360,7 @@ class _BiblePlanDaysScreenState extends ConsumerState<BiblePlanDaysScreen> {
     }
     return BiblePlanDayRow(
       number: index + 1,
-      day: day,
+      day: widget.session.displayDay(day.id),
       state: state,
       current: current,
       missed: missed,

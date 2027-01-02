@@ -147,6 +147,90 @@ void main() {
       confirmRestart: confirm,
     );
 
+    test('BIBLE-07 incompatibility anywhere keeps every pinned day', () async {
+      final pinned = await start(plan);
+      final id = pinned.run.id;
+      Future<BiblePlanCatalog> replacement(Map<String, Object> value) async {
+        final result = await loadBiblePlanCatalog(
+          jcsBytes({
+            'schemaVersion': 2,
+            'locale': 'be',
+            'bookIdScheme': 'bel',
+            'bookIdsByVersion': biblePlanBookIdsByVersion,
+            'plans': [value],
+          }),
+          corpus: corpus,
+          expectedCorpusSha256: biblePlanCorpusSha256,
+        );
+        expect(
+          result.catalog,
+          isNotNull,
+          reason: result.issues.map((i) => i.toJson()).toString(),
+        );
+        return result.catalog!;
+      }
+
+      for (final update in <void Function(Map p, List days, Map first)>[
+        (p, d, r) => p['id'] = 'other',
+        (p, d, r) => p['revision'] = 1,
+        (p, d, r) => p['title'] = 'Іншы',
+        (p, d, r) => p['description'] = 'Іншае',
+        (p, d, r) => d[1]['id'] = 'three',
+        (p, d, r) => d.removeLast(),
+        (p, d, r) => d.insert(0, d.removeLast()),
+        (p, d, r) => d[0]['groups'] = [
+          {'kind': 'newTestament', 'count': 1},
+          {'kind': 'wisdom', 'count': 1},
+        ],
+        (p, d, r) => r['book'] = 'lk',
+        (p, d, r) => r['chapter'] = 2,
+        (p, d, r) => r['lastVerse'] = 4,
+        (p, d, r) => d[0]['readings'][1]['byVersion']['ru'].removeLast(),
+      ]) {
+        final raw =
+            jsonDecode(jsonEncode(source('demo', 2, before: 'Новае')))
+                as Map<String, dynamic>;
+        final days = raw['days'] as List;
+        update(raw, days, days[0]['readings'][0] as Map);
+        final loaded = await replacement(raw.cast<String, Object>());
+        final result = await store.readingSession(id, () async => loaded);
+        expect(result.displayDay('one').before, isNull);
+      }
+    });
+
+    test(
+      'BIBLE-07 archived, completed and replacement runs stay pinned',
+      () async {
+        final s = await start(plan);
+        Future<BiblePlanCatalog> never() async {
+          fail('historical catalog access');
+        }
+
+        await store.setArchived(
+          s.run.id,
+          archived: true,
+          actionId: newBiblePlanActionId(),
+          expectedRev: s.run.rev,
+        );
+        var calls = 0;
+        Future<BiblePlanCatalog> counting() {
+          calls++;
+          return never();
+        }
+
+        await store.readingSession(s.run.id, counting);
+        final next = await start(plan, confirm: true);
+        await readDay(store, next, 'one');
+        await readDay(store, next, 'two');
+        await store.readingSession(next.run.id, counting);
+        final fresh = await start(revised, confirm: true);
+        expect(fresh.displayDay('one').before, 'Новае');
+        await start(revised, confirm: true);
+        await store.readingSession(fresh.run.id, counting);
+        expect(calls, 0);
+      },
+    );
+
     test('L01 parts of two translations are never added up', () async {
       final session = await start(plan);
       final id = session.run.id;

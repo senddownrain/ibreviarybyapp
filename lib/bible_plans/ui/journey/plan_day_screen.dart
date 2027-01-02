@@ -103,7 +103,7 @@ class _BiblePlanDayScreenState extends ConsumerState<BiblePlanDayScreen> {
         .firstWhere((item) => item.run.id == _runId)
         .status;
     final archived = status == BiblePlanRunStatus.archived;
-    final day = _day;
+    final day = widget.session.displayDay(widget.dayId);
     final text = Theme.of(context).textTheme;
     final allRead = state.read.length == day.readings.length;
     final next = _next(store, version, state);

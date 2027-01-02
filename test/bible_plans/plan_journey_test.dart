@@ -83,6 +83,7 @@ void main() {
   late BiblePlanCorpusIndex corpus;
   late BiblePlanCatalog catalog;
   late BiblePlanCatalog real;
+  late BiblePlanCatalog corrected;
 
   setUpAll(() async {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -182,6 +183,18 @@ void main() {
         {'planId': 'demo', 'from': '12-26', 'through': '01-07'},
       ],
     );
+    final demo =
+        jsonDecode(utf8.decode(catalog.plansById['demo']!.canonicalBytes))
+            as Map;
+    demo['revision'] = 2;
+    (demo['days'][0] as Map<String, dynamic>).addAll({
+      'title': 'Загаловак',
+      'before': 'Уводзіны',
+      'after': 'Пасля',
+      'question': 'Пытанне дня?',
+      'prayer': 'Малітва дня',
+    });
+    corrected = await load([demo]);
     // The approved annual text; the three days wait for BIBLE-02C.
     final path = Platform.environment['BIBLE_PLAN_ANNUAL'];
     if (path != null) {
@@ -315,6 +328,35 @@ void main() {
     await tap(tester, 'bible-plan-demo');
     await tap(tester, 'bible-plan-start');
   }
+
+  testWidgets('BIBLE-07 reopened run uses current texts in day and list', (
+    tester,
+  ) async {
+    await pump(tester, plans: corrected);
+    final started = store.start(
+      catalog.plansById['demo']!,
+      actionId: newBiblePlanActionId(),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+    await started;
+    final original = Map.of(box.records);
+    await tap(tester, 'bible-plan-continue-demo');
+    for (final text in [
+      'Загаловак',
+      'Уводзіны',
+      'Пасля',
+      'Пытанне дня?',
+      'Малітва дня',
+    ]) {
+      expect(find.text(text), findsOneWidget);
+    }
+    await tap(tester, 'bible-plan-all-days');
+    expect(find.text('Дзень 1. Загаловак'), findsOneWidget);
+    await tap(tester, 'bible-plan-day-one');
+    expect(find.text('Уводзіны'), findsOneWidget);
+    expect(box.records, original);
+  });
 
   testWidgets('season first, start, both readings, conclusion, next day, end', (
     tester,
