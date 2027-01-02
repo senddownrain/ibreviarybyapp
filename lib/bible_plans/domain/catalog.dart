@@ -39,15 +39,19 @@ final class BiblePlanCatalog {
   final String sha256;
 
   BiblePlanCatalog withPackages(List<ValidatedBiblePlan> additions) {
-    final ids = plansById.keys.toSet();
+    final ids = <String>{};
     for (final item in additions) {
-      _require(ids.add(item.plan.id) && item.corpusSha256 == corpusSha256);
+      _require(
+        ids.add(item.plan.id) &&
+            item.corpusSha256 == corpusSha256 &&
+            (plansById[item.plan.id]?.plan.revision ?? 0) < item.plan.revision,
+      );
     }
     // Preserve the v1 envelope used by the legacy transport.
     return additions.isEmpty
         ? this
         : BiblePlanCatalog._(
-            [...plans, ...additions],
+            [...plans.where((p) => !ids.contains(p.plan.id)), ...additions],
             recommendations,
             corpusSha256,
             canonicalBytes,

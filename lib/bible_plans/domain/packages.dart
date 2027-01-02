@@ -163,6 +163,20 @@ class BiblePackageStore {
   final BiblePlanCorpusIndex corpus;
   Future<void> _tail = Future.value();
 
+  Future<void> maintenance(Future<void> Function() task) {
+    final next = _tail.then((_) => task());
+    _tail = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> rollback(String id) => maintenance(() async {
+    final roots = await pointer(id);
+    _require(roots.length == 2);
+    final prior = await readPlanPackage(roots.last, read, corpus);
+    _require(prior.plan.id == id);
+    await activate(id, roots.reversed.toList());
+  });
+
   Future<ValidatedBiblePlan?> saved(String id) async {
     for (final root in (await pointer(id)).take(2)) {
       try {
@@ -180,6 +194,7 @@ class BiblePackageStore {
     String id,
     PackageRead download, {
     bool rollback = false,
+    bool requireComplete = false,
   }) {
     final next = _tail.then((_) async {
       _require(index.corpus.corpusSha256 == corpus.corpusSha256);
@@ -190,6 +205,19 @@ class BiblePackageStore {
         _require((entry['revision'] as int) > prior.plan.revision);
       }
       final loaded = await index.load(id, download);
+      if (requireComplete) {
+        _require(
+          loaded.plan.days.every(
+            (day) => [
+              day.title,
+              day.before,
+              day.after,
+              day.question,
+              day.prayer,
+            ].every((v) => v != null && v.trim().isNotEmpty),
+          ),
+        );
+      }
       for (final blob in loaded.objects.entries) {
         await write(blob.key, blob.value);
       }
